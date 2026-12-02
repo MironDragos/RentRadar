@@ -23,6 +23,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     };
     for (const [k, l] of Object.entries(seed)) {
       await saveListing(l, pool);
+      // The repost appears a day after the original was last seen.
+      if (k === "canonical") await pool.query("UPDATE listing SET last_check = CURRENT_DATE - 1");
       ids[k] = (await pool.query("SELECT id FROM listing WHERE id_extern = $1", [l.id_extern])).rows[0].id;
     }
   });

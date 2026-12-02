@@ -62,6 +62,7 @@ export function planLinks(rows: PlanRow[], rules: RepostRules = REPOST_RULES): L
   const canonicalOf = new Map<number, number>();
   const groups = new Map<number, PlanRow[]>(); // canonical id → ads in order
   const buckets = new Map<string, PlanRow[]>();
+  const groupLastSeen = new Map<number, Date>(); // canonical id → latest last_check
 
   for (const row of ordered) {
     if (JUNK_OFFER_TYPES.includes(row.offer_type)) {
@@ -70,9 +71,12 @@ export function planLinks(rows: PlanRow[], rules: RepostRules = REPOST_RULES): L
     }
     const key = bucketKey(row);
     const earlier = buckets.get(key) ?? [];
+    // Like the scraper's canonical row, an apartment counts as last seen when
+    // ANY of its ads was, so a new ad can't join while another copy is online.
+    const apartmentLastSeen = (e: PlanRow) => groupLastSeen.get(canonicalOf.get(e.id)!)!;
     const match = earlier
       .filter((e) =>
-        isRepostMatch(fields(row), { ...fields(e), lastSeen: e.last_check }, row.first_date, rules),
+        isRepostMatch(fields(row), { ...fields(e), lastSeen: apartmentLastSeen(e) }, row.first_date, rules),
       )
       .sort((a, b) => b.last_check.getTime() - a.last_check.getTime() || b.id - a.id)[0];
 
@@ -80,6 +84,8 @@ export function planLinks(rows: PlanRow[], rules: RepostRules = REPOST_RULES): L
     canonicalOf.set(row.id, canonicalId);
     if (match) plan.links.push({ id: row.id, canonicalId });
     groups.set(canonicalId, [...(groups.get(canonicalId) ?? []), row]);
+    const seen = groupLastSeen.get(canonicalId);
+    if (!seen || row.last_check > seen) groupLastSeen.set(canonicalId, row.last_check);
     buckets.set(key, [...earlier, row]);
   }
 

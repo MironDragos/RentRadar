@@ -56,8 +56,19 @@ describe("planLinks", () => {
     expect(plan.links).toEqual([]);
   });
   it("takes the current state from the newest active ad when the newest ad is offline", () => {
-    const a = ad({ from: 0, to: 50, active: true });
+    const a = ad({ from: 0, to: 10, active: true });
     const b = ad({ from: 15, to: 30, active: false });
     expect(planLinks([a, b]).canonicalUpdates).toEqual([{ canonicalId: a.id, fromId: a.id }]);
+  });
+  it("does not link ads that were online at the same time", () => {
+    const a = ad({ from: 0, to: 30 });
+    const b = ad({ from: 15, to: 40 });
+    expect(planLinks([a, b]).links).toEqual([]);
+  });
+  it("does not link an ad that overlaps another ad already in the apartment", () => {
+    const a = ad({ from: 0, to: 10 });
+    const b = ad({ from: 15, to: 40 });
+    const c = ad({ from: 16, to: 30 });
+    expect(planLinks([a, b, c]).links).toEqual([{ id: b.id, canonicalId: a.id }]);
   });
 });
