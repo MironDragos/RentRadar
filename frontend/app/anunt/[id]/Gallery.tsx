@@ -10,8 +10,8 @@ export default function Gallery({ images, alt }: { images: string[]; alt: string
 
   if (urls.length === 0) {
     return (
-      <div className="flex aspect-[4/3] w-full items-center justify-center rounded-sm border border-dashed border-rule bg-sheet text-sm text-ink-3">
-        Anunțul nu are poze
+      <div className="flex aspect-[16/7] w-full items-center justify-center rounded-md border border-rule bg-sheet text-sm text-ink-3 lg:aspect-[4/3]">
+        Fără poze
       </div>
     );
   }
@@ -20,7 +20,7 @@ export default function Gallery({ images, alt }: { images: string[]; alt: string
   return (
     <div>
       <div
-        className="relative overflow-hidden rounded-sm bg-sheet outline-none"
+        className="relative overflow-hidden rounded-md bg-black/90 outline-none"
         tabIndex={0}
         role="region"
         aria-roledescription="galerie"
@@ -43,14 +43,14 @@ export default function Gallery({ images, alt }: { images: string[]; alt: string
         {urls.length > 1 && (
           <>
             <button type="button" onClick={() => go(-1)} aria-label="Poza anterioară"
-              className="absolute left-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-sm bg-paper/85 text-ink hover:bg-paper">
+              className="absolute left-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-sm bg-sheet/90 text-ink hover:bg-sheet">
               <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 1L2 8l6 7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
             </button>
             <button type="button" onClick={() => go(1)} aria-label="Poza următoare"
-              className="absolute right-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-sm bg-paper/85 text-ink hover:bg-paper">
+              className="absolute right-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-sm bg-sheet/90 text-ink hover:bg-sheet">
               <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 1l6 7-6 7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
             </button>
-            <span className="money absolute bottom-2 right-2 rounded-sm bg-paper/85 px-1.5 py-0.5 text-xs text-ink">
+            <span className="money absolute bottom-2 right-2 rounded-sm bg-sheet/90 px-1.5 py-0.5 text-xs text-ink">
               {i + 1} / {urls.length}
             </span>
           </>

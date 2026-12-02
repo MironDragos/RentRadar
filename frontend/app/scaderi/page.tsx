@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Badge from "../components/Badge";
 import EmptyState from "../components/EmptyState";
+import CardGrid from "../components/CardGrid";
 import ListingCard from "../components/ListingCard";
 import Pagination from "../components/Pagination";
 import ParamSelect from "../components/ParamSelect";
@@ -36,14 +37,14 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
-      <h1 className="text-3xl sm:text-4xl">Scăderi de preț</h1>
+      <h1 className="text-2xl sm:text-3xl">Prețuri scăzute</h1>
       <p className="mt-2 max-w-2xl text-ink-2">
         Anunțuri încă active care și-au scăzut prețul în ultimele 30 de zile, cele mai recente primele.
         Republicările aceluiași apartament sunt socotite împreună.
       </p>
 
       <Suspense>
-        <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-y border-rule py-3">
+        <div className="panel mt-5 flex flex-wrap gap-x-5 gap-y-2 p-3 sm:p-4">
           <ParamSelect name="tip" label="Ofertă" allLabel="Vânzare și chirie" options={[["vanzare", "Vânzare"], ["chirie", "Chirie"]]} />
           <ParamSelect name="proprietate" label="Tip" allLabel="Toate" options={[["apartament", "Apartamente"], ["case", "Case"]]} />
           <ParamSelect name="zona" label="Zona" allLabel="Toate zonele"
@@ -51,11 +52,11 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
           <ParamSelect name="minim" label="Scădere" allLabel="Oricât" options={[["5", "cel puțin 5%"], ["10", "cel puțin 10%"]]} />
         </div>
       </Suspense>
-      <p className="py-3 text-sm text-ink-2"><span className="font-semibold text-ink">{num(drops.total)}</span> anunțuri cu prețul scăzut</p>
+      <p className="py-4 text-ink-2"><span className="money text-lg font-bold text-ink">{num(drops.total)}</span> anunțuri cu prețul scăzut</p>
 
       {drops.items.length ? (
         <>
-          <div className="border-t border-rule">
+          <CardGrid>
             {drops.items.map((x, i) => {
               const before = x.price + (x.last_drop_amount ?? 0);
               const p = x.last_drop_amount ? (x.last_drop_amount / before) * 100 : null;
@@ -64,7 +65,7 @@ export default async function DropsPage({ searchParams }: { searchParams: Promis
                   note={p !== null && p >= 1 ? <Badge tone="drop">−{pct(p)}</Badge> : undefined} />
               );
             })}
-          </div>
+          </CardGrid>
           <Pagination page={drops.page} total={drops.total} pageSize={drops.pageSize} path="/scaderi" params={flat(sp)} />
         </>
       ) : (
