@@ -34,10 +34,10 @@ async function cardPage(q: Record<string, unknown>, extra: string, order: string
   const k = params.length;
   const [items, total] = await Promise.all([
     DB.query(
-      `SELECT ${CARD_COLUMNS} FROM listing_enriched ${where} ORDER BY ${order} LIMIT $${k + 1} OFFSET $${k + 2}`,
+      `SELECT ${CARD_COLUMNS} FROM listing_card ${where} ORDER BY ${order} LIMIT $${k + 1} OFFSET $${k + 2}`,
       [...params, f.pageSize, (f.page - 1) * f.pageSize],
     ),
-    DB.query(`SELECT count(*)::int AS n FROM listing_enriched ${where}`, params),
+    DB.query(`SELECT count(*)::int AS n FROM listing_card ${where}`, params),
   ]);
   return { items: items.rows.map(toCard), total: total.rows[0].n, page: f.page, pageSize: f.pageSize };
 }
@@ -88,7 +88,7 @@ async function byRooms(city: string, zone: string | null) {
             count(*) FILTER (WHERE offer_type = 'Vând')::int AS count,
             round(avg(price_per_m2) FILTER (WHERE offer_type = 'Vând' AND ${notJunk("price_per_m2")})) AS sale_avg_m2,
             round(avg(price) FILTER (WHERE offer_type = 'De închiriat lunar' AND ${notJunk("price_per_m2")})) AS rent_avg
-     FROM listing_enriched
+     FROM listing_card
      WHERE canonical_id IS NULL AND active AND kind_group = 'apartments'
        AND ($1::text IS NULL OR slugify(city) = $1) AND ($2::text IS NULL OR zone = $2)
      GROUP BY rooms_group ORDER BY rooms_group`,
@@ -127,13 +127,13 @@ export function mountMarket(v2: Router) {
       const noZone = buildWhere(f, { zones: true });
       const noCity = buildWhere(f, { zones: true, city: true });
       const [cities, zones, ranges] = await Promise.all([
-        DB.query(`SELECT city AS name, count(*)::int AS count FROM listing_enriched ${noCity.sql}
+        DB.query(`SELECT city AS name, count(*)::int AS count FROM listing_card ${noCity.sql}
                   AND city IS NOT NULL GROUP BY city ORDER BY count DESC`, noCity.params),
-        DB.query(`SELECT zone AS name, city, count(*)::int AS count FROM listing_enriched ${noZone.sql}
+        DB.query(`SELECT zone AS name, city, count(*)::int AS count FROM listing_card ${noZone.sql}
                   AND zone IS NOT NULL GROUP BY zone, city ORDER BY count DESC`, noZone.params),
         DB.query(`SELECT min(price) AS pmin, max(price) AS pmax, min(m2) AS mmin, max(m2) AS mmax,
                          min(land_area) AS lmin, max(land_area) AS lmax
-                  FROM listing_enriched ${all.sql}`, all.params),
+                  FROM listing_card ${all.sql}`, all.params),
       ]);
       const r = ranges.rows[0];
       res.json({
@@ -154,7 +154,7 @@ export function mountMarket(v2: Router) {
     handle(async (req, res) => {
       const city = citySlug(req.query as Record<string, unknown>);
       const r = await DB.query(
-        `SELECT zone AS name, ${ZONE_NUMBERS} FROM listing_enriched
+        `SELECT zone AS name, ${ZONE_NUMBERS} FROM listing_card
          WHERE canonical_id IS NULL AND active AND offer_type <> 'De închiriat pe zi'
            AND ($1::text IS NULL OR slugify(city) = $1) AND zone IS NOT NULL
          GROUP BY zone ORDER BY active DESC`,
@@ -187,7 +187,7 @@ export function mountMarket(v2: Router) {
 
       const [numbers, trend, rooms, deals, newest] = await Promise.all([
         DB.query(
-          `SELECT ${ZONE_NUMBERS} FROM listing_enriched
+          `SELECT ${ZONE_NUMBERS} FROM listing_card
            WHERE canonical_id IS NULL AND active AND offer_type <> 'De închiriat pe zi'
              AND ($1::text IS NULL OR slugify(city) = $1) AND zone = $2`,
           [zc, z.zone],
@@ -224,7 +224,7 @@ export function mountMarket(v2: Router) {
                         AND offer_type = 'Vând' AND ${notJunk("price_per_m2")})) AS sale_avg_m2,
                   round(avg(price) FILTER (WHERE active AND kind_group = 'apartments'
                         AND offer_type = 'De închiriat lunar' AND ${notJunk("price_per_m2")})) AS rent_avg
-           FROM listing_enriched WHERE ${base}`,
+           FROM listing_card WHERE ${base}`,
           [city],
         ),
         saleTrend(city, null),
@@ -240,7 +240,7 @@ export function mountMarket(v2: Router) {
         byRooms(city, null),
         DB.query(
           `SELECT housing_type, count(*)::int AS count, round(avg(price_per_m2)) AS sale_avg_m2
-           FROM listing_enriched
+           FROM listing_card
            WHERE ${base} AND active AND kind_group = 'apartments' AND offer_type = 'Vând'
              AND housing_type IS NOT NULL AND housing_type <> '' AND ${notJunk("price_per_m2")}
            GROUP BY housing_type ORDER BY count DESC`,
@@ -251,13 +251,13 @@ export function mountMarket(v2: Router) {
                   round(avg(price_per_m2) FILTER (WHERE active AND offer_type = 'Vând' AND ${notJunk("price_per_m2")})) AS sale_avg_m2,
                   round(avg(price) FILTER (WHERE active AND offer_type = 'Vând' AND ${notJunk("price_per_m2")})) AS sale_avg,
                   round(avg(price) FILTER (WHERE active AND offer_type = 'De închiriat lunar')) AS rent_avg
-           FROM listing_enriched WHERE ${base} AND kind_group = 'houses'`,
+           FROM listing_card WHERE ${base} AND kind_group = 'houses'`,
           [city],
         ),
         DB.query(
           `WITH days AS (SELECT d::date AS d FROM generate_series(CURRENT_DATE - $2::int, CURRENT_DATE, interval '1 day') d),
            new_per_day AS (
-             SELECT first_seen AS d, count(*)::int AS n FROM listing_enriched
+             SELECT first_seen AS d, count(*)::int AS n FROM listing_card
              WHERE canonical_id IS NULL AND ($1::text IS NULL OR slugify(city) = $1) AND first_seen >= CURRENT_DATE - $2::int
              GROUP BY first_seen),
            active_per_day AS (

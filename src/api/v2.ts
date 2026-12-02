@@ -28,7 +28,7 @@ v2.get(
       const k = where.params.length;
       const [pts, counts] = await Promise.all([
         DB.query(
-          `SELECT id, lat, lon, price, property_kind AS kind FROM listing_enriched
+          `SELECT id, lat, lon, price, property_kind AS kind FROM listing_card
            ${where.sql} AND lat IS NOT NULL AND lon IS NOT NULL
            ORDER BY ${SORTS[f.sort]} LIMIT $${k + 1}`,
           [...where.params, MAP_POINT_LIMIT],
@@ -36,7 +36,7 @@ v2.get(
         DB.query(
           `SELECT count(*) FILTER (WHERE lat IS NOT NULL AND lon IS NOT NULL)::int AS with_coords,
                   count(*) FILTER (WHERE lat IS NULL OR lon IS NULL)::int AS without
-           FROM listing_enriched ${where.sql}`,
+           FROM listing_card ${where.sql}`,
           where.params,
         ),
       ]);
@@ -52,11 +52,11 @@ v2.get(
     const n = where.params.length;
     const [items, total] = await Promise.all([
       DB.query(
-        `SELECT ${CARD_COLUMNS} FROM listing_enriched ${where.sql}
+        `SELECT ${CARD_COLUMNS} FROM listing_card ${where.sql}
          ORDER BY ${SORTS[f.sort]} LIMIT $${n + 1} OFFSET $${n + 2}`,
         [...where.params, f.pageSize, (f.page - 1) * f.pageSize],
       ),
-      DB.query(`SELECT count(*)::int AS n FROM listing_enriched ${where.sql}`, where.params),
+      DB.query(`SELECT count(*)::int AS n FROM listing_card ${where.sql}`, where.params),
     ]);
     res.json({ items: items.rows.map(toCard), total: total.rows[0].n, page: f.page, pageSize: f.pageSize });
   }),
@@ -78,7 +78,7 @@ v2.get(
               coalesce(images, '{}') AS images,
               lat, lon, link, to_char(last_check, 'YYYY-MM-DD') AS last_check, posted_at,
               kind_group, rooms_group
-       FROM listing_enriched WHERE id = $1`,
+       FROM listing_card WHERE id = $1`,
       [id],
     );
     const row = r.rows[0];
@@ -98,7 +98,7 @@ v2.get(
         [id],
       ),
       DB.query(
-        `SELECT ${CARD_COLUMNS} FROM listing_enriched
+        `SELECT ${CARD_COLUMNS} FROM listing_card
          WHERE canonical_id IS NULL AND active AND id <> $1
            AND city IS NOT DISTINCT FROM $2 AND zone = $3 AND offer_type = $4
            AND kind_group = $5 AND rooms_group = $6
