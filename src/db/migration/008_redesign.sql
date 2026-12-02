@@ -80,7 +80,12 @@ reposts AS (
 )
 SELECT b.*,
   round(g.avg_ppm, 2) AS zone_avg_price_m2,
-  CASE WHEN g.avg_ppm IS NULL OR b.price_per_m2 IS NULL THEN NULL
+  -- A junk price (ruin, land sale, typo) gets no discount, so it's never a "deal".
+  CASE WHEN g.avg_ppm IS NULL OR b.price_per_m2 IS NULL
+         OR (b.offer_type = 'Vând' AND b.kind_group = 'apartments' AND b.price_per_m2 < 500)
+         OR (b.offer_type = 'Vând' AND b.kind_group = 'houses' AND b.price_per_m2 < 300)
+         OR (b.offer_type = 'De închiriat lunar' AND b.price_per_m2 < 2)
+       THEN NULL
        ELSE round((1 - b.price_per_m2 / g.avg_ppm) * 100, 1) END AS discount_pct,
   d.amount AS last_drop_amount,
   d.date_change AS last_drop_date,
