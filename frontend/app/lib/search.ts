@@ -76,6 +76,8 @@ export function toApiParams(url: Record<string, string | string[] | undefined>):
       if (Object.hasOwn(f.values, raw)) out[f.api] = f.values[raw]!;
     } else if (validFree(f.api, raw)) out[f.api] = raw;
   }
+  // A single room is always "1 room": a rooms filter could only zero the results.
+  if (out.kind === "room") delete out.rooms;
   return out;
 }
 

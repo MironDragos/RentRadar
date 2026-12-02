@@ -7,7 +7,7 @@ import SaveButton from "../../components/SaveButton";
 import { getListing, type ListingDetail } from "../../lib/api";
 import { eur, eurM2, isHouseKind, kindLabel, num, relDate, shortDate } from "../../lib/format";
 import { photoUrl } from "../../lib/photos";
-import { slugify } from "../../lib/slug";
+import { zoneHref, zoneSearchHref } from "../../lib/links";
 import Gallery from "./Gallery";
 import MiniMap from "./MiniMap";
 import PriceHistoryChart from "./PriceHistoryChart";
@@ -74,7 +74,7 @@ export default async function ListingPage({ params }: Props) {
     ...(x.housing_type && HOUSING[x.housing_type] ? [["Fond", HOUSING[x.housing_type]!] as [string, string]] : []),
     ...(x.land_area ? [["Teren", `${String(Number(x.land_area)).replace(".", ",")} ari`] as [string, string]] : []),
     ...(x.levels ? [["Niveluri", String(x.levels)] as [string, string]] : []),
-    ...(x.zone ? [["Zona", <Link key="z" className="underline" href={`/zone/${slugify(x.zone)}`}>{x.zone}</Link>] as [string, React.ReactNode]] : []),
+    ...(x.zone ? [["Zona", <Link key="z" className="underline" href={zoneHref(x.zone, x.city)}>{x.zone}</Link>] as [string, React.ReactNode]] : []),
     ...(x.city ? [["Oraș", x.city] as [string, string]] : []),
     ...(address ? [["Adresă", address] as [string, string]] : []),
     ...(x.posted_at ? [["Publicat pe 999.md", shortDate(x.posted_at)] as [string, string]] : []),
@@ -84,7 +84,7 @@ export default async function ListingPage({ params }: Props) {
 
   return (
     <main className="mx-auto max-w-7xl px-4 pb-10 pt-5 sm:px-6">
-      <Link href={x.zone ? `/cauta?zona=${slugify(x.zone)}` : "/cauta"} className="text-sm text-ink-2 hover:text-ink">
+      <Link href={x.zone ? zoneSearchHref(x.zone, x.city) : "/cauta"} className="text-sm text-ink-2 hover:text-ink">
         ← {x.zone ? `Anunțuri în ${x.zone}` : "Înapoi la căutare"}
       </Link>
 
@@ -118,7 +118,8 @@ export default async function ListingPage({ params }: Props) {
             <ShareButton title={headline(x)} />
           </div>
 
-          {x.price_per_m2 && x.zone_avg_price_m2 && (
+          {/* Only when the API trusts the comparison: no junk prices, no daily rents. */}
+          {x.price_per_m2 && x.zone_avg_price_m2 && x.discount_pct !== null && x.offer_type !== "De închiriat pe zi" && (
             <section className="mt-7">
               <h2 className="section-head text-lg">Față de zonă</h2>
               <div className="mt-3">

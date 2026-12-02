@@ -1,6 +1,7 @@
 "use client";
 /** Saved listing ids, kept in this browser only. */
 import { useSyncExternalStore } from "react";
+import { swapSaved } from "./savedIds";
 
 const KEY = "rr:saved";
 const EVENT = "rr:saved-change";
@@ -53,6 +54,11 @@ export function useSaved(): number[] {
 export function toggleSaved(id: number) {
   const ids = read();
   write(ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids]);
+}
+
+/** Replaces saved reposts by their apartment in one write. */
+export function replaceSaved(redirects: Map<number, number>) {
+  if (redirects.size) write(swapSaved(read(), redirects));
 }
 
 export function removeSaved(id: number) {

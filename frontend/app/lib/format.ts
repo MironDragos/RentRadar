@@ -9,7 +9,9 @@ const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite
 
 export const num = (n: number | null | undefined) => (ok(n) ? group(n) : "");
 export const eur = (n: number | null | undefined) => (ok(n) ? `${group(n)} €` : "");
-export const eurM2 = (n: number | null | undefined) => (ok(n) ? `${group(n)} €/m²` : "");
+/** Rent-sized values (under 100 €/m²) keep one decimal: "5,3 €/m²". */
+export const eurM2 = (n: number | null | undefined) =>
+  !ok(n) ? "" : Math.abs(n) < 100 ? `${(Math.round(n * 10) / 10).toString().replace(".", ",")} €/m²` : `${group(n)} €/m²`;
 export const pct = (n: number | null | undefined) => (ok(n) ? `${Math.round(n)}%` : "");
 
 const MONTHS = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"];

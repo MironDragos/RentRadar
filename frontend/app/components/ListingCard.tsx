@@ -98,11 +98,3 @@ export default function ListingCard({ item, variant = "row", note, priority = fa
   );
 }
 
-/** "12% sub media (2 camere, Botanica: 1.180 €/m²)" for deal lists. */
-export function dealReference(x: CardItem): string {
-  if (x.discount_pct === null || !x.zone_avg_price_m2) return "";
-  const group = x.property_kind === "room" ? "camere" :
-    ["house", "duplex", "townhouse"].includes(x.property_kind) ? "case" :
-    x.rooms && x.rooms >= 4 ? "4+ camere" : x.rooms === 1 ? "1 cameră" : `${num(x.rooms ?? 1)} camere`;
-  return `${pct(x.discount_pct)} sub media (${group}${x.zone ? `, ${x.zone}` : ""}: ${eurM2(x.zone_avg_price_m2)})`;
-}

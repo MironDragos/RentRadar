@@ -3,8 +3,8 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMapEvents } from "react-leaflet";
+import { useEffect, useMemo, useState } from "react";
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { MapPoints } from "../lib/api";
 import { eur, kindLabel, num } from "../lib/format";
 
@@ -81,6 +81,16 @@ function Layer({ points }: { points: Point[] }) {
   );
 }
 
+/** react-leaflet reads bounds only at mount; refit when the filtered points change. */
+function FitToPoints({ points, bounds }: { points: Point[]; bounds: L.LatLngBounds | undefined }) {
+  const map = useMap();
+  useEffect(() => {
+    if (bounds) map.fitBounds(bounds);
+    else if (points.length === 1) map.setView([points[0]!.lat, points[0]!.lon], 15);
+  }, [map, points, bounds]);
+  return null;
+}
+
 export default function MapView({ points }: { points: Point[] }) {
   const bounds = useMemo(() => {
     if (points.length < 2) return undefined;
@@ -99,6 +109,7 @@ export default function MapView({ points }: { points: Point[] }) {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <Layer points={points} />
+      <FitToPoints points={points} bounds={bounds} />
     </MapContainer>
   );
 }
