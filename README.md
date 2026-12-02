@@ -78,12 +78,13 @@ npm install
 cd frontend && npm install && cd ..
 
 # 2. Database
-docker compose up -d          # local Postgres, or point DATABASE_URL at Supabase
-# run the SQL files in src/db/migration/ in order against your database
+docker compose up -d          # local Postgres 17 on port 5433 (user/password/db: rentradar)
+# apply src/db/migration/*.sql in name order (000_baseline.sql mirrors the prod schema):
+for f in src/db/migration/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 
 # 3. Environment variables
 # root .env
-DATABASE_URL=postgres://user:password@localhost:5432/rentradar
+DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar
 PORT=3001
 FRONTEND_URL=http://localhost:3000
 
@@ -95,6 +96,8 @@ npm start            # API on http://localhost:3001
 npm run scrape        # one-off scrape run (needs Playwright browsers: npx playwright install)
 cd frontend && npm run dev   # frontend on http://localhost:3000
 ```
+
+**Tests:** `npm test` runs the unit tests. `npm run test:db` also runs the integration tests against the local Docker database (it wipes and re-creates its schema). Tests refuse to connect to any Supabase URL.
 
 The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), not continuously — `npm run scrape` does a single full pass and exits.
 

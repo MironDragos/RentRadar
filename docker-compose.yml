@@ -1,16 +1,17 @@
 services:
   postgres:
-    image: postgres:16
+    # Same major version as production (Supabase runs Postgres 17).
+    image: postgres:17
     container_name: radarrent_db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-rentradar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rentradar}
+      POSTGRES_DB: ${POSTGRES_DB:-rentradar}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - radarrent_pgdata:/var/lib/postgresql/data
+      - radarrent_pg17data:/var/lib/postgresql/data
 
 volumes:
-  radarrent_pgdata:
+  radarrent_pg17data:
