@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
 import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
 import { photoUrl } from "../../frontend/app/lib/photos";
+import { fairness } from "../../frontend/app/lib/fairness";
 
 describe("search params", () => {
   it("round-trips a full filter set", () => {
@@ -53,15 +54,15 @@ describe("format", () => {
 
   it("describes listings in one line without nulls", () => {
     expect(listingLine({ property_kind: "apartment", rooms: 2, m2: 54, floor: 3, total_floors: 9, zone: "Botanica" }))
-      .toBe("2 camere · 54 m² · etaj 3/9 · Botanica");
+      .toBe("2 camere, 54 m², etaj 3/9, Botanica");
     expect(listingLine({ property_kind: "house", m2: 140, land_area: 6, levels: 2, zone: "Durlești" }))
-      .toBe("Casă · 140 m² · 6 ari · 2 nivele · Durlești");
+      .toBe("Casă, 140 m², 6 ari, 2 nivele, Durlești");
     expect(listingLine({ property_kind: "apartment", rooms: 1, m2: 30, floor: null, total_floors: null, zone: null }))
-      .toBe("1 cameră · 30 m²");
+      .toBe("1 cameră, 30 m²");
     expect(listingLine({ property_kind: "room", rooms: 1, m2: 18, floor: 2, total_floors: null, zone: "Centru" }))
-      .toBe("Cameră · 18 m² · etaj 2 · Centru");
+      .toBe("Cameră, 18 m², etaj 2, Centru");
     const line = listingLine({ property_kind: "duplex", m2: null, land_area: null, levels: 1, zone: "Stăuceni" });
-    expect(line).toBe("Duplex · 1 nivel · Stăuceni");
+    expect(line).toBe("Duplex, 1 nivel, Stăuceni");
     expect(line).not.toMatch(/null|undefined|NaN/);
   });
 });
@@ -156,5 +157,28 @@ describe("cityParam", () => {
     expect(cityParam({ oras: "" })).toBeUndefined();
     expect(cityParam({ oras: "../x" })).toBeUndefined();
     expect(cityParam({ oras: "balti" })).toBe("balti");
+  });
+});
+
+describe("fairness", () => {
+  it("has nothing to say without a trusted comparison", () => {
+    expect(fairness(null)).toBeNull();
+  });
+  it("calls small gaps an ordinary price", () => {
+    expect(fairness(3.8)).toMatchObject({ level: 0, label: "Preț obișnuit pentru zonă" });
+    expect(fairness(-4.9)).toMatchObject({ level: 0 });
+  });
+  it("names cheaper and pricier listings with the rounded gap", () => {
+    expect(fairness(11.6)).toMatchObject({ level: -1, label: "Cu 12% sub media zonei" });
+    expect(fairness(21)).toMatchObject({ level: -2 });
+    expect(fairness(-8)).toMatchObject({ level: 1, label: "Cu 8% peste media zonei" });
+    expect(fairness(-30)).toMatchObject({ level: 2 });
+  });
+  it("places the marker left for cheaper, right for pricier, inside the bar", () => {
+    expect(fairness(0)!.position).toBeCloseTo(0.5);
+    expect(fairness(15)!.position).toBeLessThan(0.5);
+    expect(fairness(-15)!.position).toBeGreaterThan(0.5);
+    expect(fairness(90)!.position).toBeGreaterThan(0);
+    expect(fairness(-90)!.position).toBeLessThan(1);
   });
 });

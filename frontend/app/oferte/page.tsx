@@ -54,7 +54,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         <>
           <CardGrid>
             {deals.items.map((x, i) => (
-              <ListingCard key={x.id} item={x} priority={i < 4} showDiscount={false}
+              <ListingCard key={x.id} item={x} priority={i < 4}
                 note={dealReference(x) ? <span className="tag tag-drop whitespace-normal">{dealReference(x)}</span> : undefined} />
             ))}
           </CardGrid>

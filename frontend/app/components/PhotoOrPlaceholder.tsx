@@ -7,7 +7,7 @@ export default function PhotoOrPlaceholder({
   const src = photoUrl(file, size);
   if (!src) {
     return (
-      <div className={`flex flex-col items-center justify-center gap-1 bg-paper text-xs text-ink-3 ${className}`}>
+      <div className={`flex flex-col items-center justify-center gap-1 bg-sheet text-xs text-ink-3 ${className}`}>
         <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
           <path d="M3 10.5 12 4l9 6.5V20H3z" strokeLinejoin="round" />
           <path d="M9.5 20v-5.5h5V20" />

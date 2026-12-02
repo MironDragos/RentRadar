@@ -42,7 +42,7 @@ export default async function ZonePage({ params, searchParams }: Props) {
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-10 pt-4 sm:px-6">
-      <Link href="/zone" className="inline-flex min-h-10 items-center font-medium text-brand hover:underline">← Toate zonele</Link>
+      <Link href="/zone" className="inline-flex min-h-10 items-center font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink">← Toate zonele</Link>
       <h1 className="mt-2 text-2xl sm:text-3xl">{z.zone.name}</h1>
       <p className="mt-1 text-ink-2">{z.zone.city}</p>
 

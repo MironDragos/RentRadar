@@ -32,7 +32,7 @@ export default function QuickSearch({ zones }: { zones: { slug: string; name: st
         {OFFERS.map(([v, label]) => (
           <button key={v} type="button" aria-pressed={tip === v} onClick={() => setTip(v)}
             className={`-mb-px flex-1 border-b-[3px] px-3 py-3.5 text-[0.95rem] font-semibold transition-colors sm:flex-none sm:px-6 ${
-              tip === v ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-ink"
+              tip === v ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink"
             }`}>
             {label}
           </button>

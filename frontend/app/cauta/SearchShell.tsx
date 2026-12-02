@@ -464,7 +464,7 @@ function ActiveChips({ facets }: { facets: Facets }) {
     <div className="flex flex-wrap items-center gap-1.5 pt-3">
       {chips.map((c) => (
         <button key={c.key} type="button" onClick={() => set(c.patch)} aria-label={`Elimină filtrul ${c.label}`}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 text-sm font-medium text-brand hover:border-brand">
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-rule-strong bg-sheet px-3 text-sm font-medium hover:border-ink">
           {c.label}
           <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1 1l7 7M8 1L1 8" stroke="currentColor" strokeWidth="1.3" /></svg>
         </button>

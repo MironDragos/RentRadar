@@ -58,7 +58,7 @@ export default async function ZonesPage({ searchParams }: { searchParams: Promis
           <tbody>
             {rows.map((z) => (
               <tr key={z.slug} className="border-t border-rule hover:bg-paper">
-                <td className="px-4 py-2.5"><Link href={`/zone/${z.slug}`} className="font-medium text-brand hover:underline">{z.name}</Link></td>
+                <td className="px-4 py-2.5"><Link href={`/zone/${z.slug}`} className="font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink">{z.name}</Link></td>
                 <td className="money px-4 py-2.5 text-right">{num(z.active)}</td>
                 <td className="money px-4 py-2.5 text-right">{eurM2(z.saleAvgM2) || "—"}</td>
                 <td className="money px-4 py-2.5 text-right">{z.rentAvg ? `${eur(z.rentAvg)}/lună` : "—"}</td>
