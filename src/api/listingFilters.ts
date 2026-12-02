@@ -158,7 +158,8 @@ export function buildWhere(f: ListingFilters, skip: { zones?: boolean; city?: bo
 /** Columns every list endpoint returns for a listing card. */
 export const CARD_COLUMNS = `id, offer_type, property_kind, price, price_per_m2, m2, rooms, floor,
   total_floors, land_area, levels, zone, city, images[1] AS thumb, discount_pct, zone_avg_price_m2,
-  last_drop_amount, last_drop_date, repost_count, first_seen, active`;
+  last_drop_amount, to_char(last_drop_date, 'YYYY-MM-DD') AS last_drop_date, repost_count,
+  to_char(first_seen, 'YYYY-MM-DD') AS first_seen, active`;
 
 const NUMERIC = ["price", "price_per_m2", "m2", "land_area", "discount_pct", "zone_avg_price_m2",
   "last_drop_amount", "lat", "lon"];
