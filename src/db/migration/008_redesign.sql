@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS public.zone_daily_stats (
 );
 ALTER TABLE public.zone_daily_stats ENABLE ROW LEVEL SECURITY;
 
+-- URL slugs for cities and zones ("Poșta Veche" -> "posta-veche").
+-- Must match slugify() in src/api/slug.ts.
+CREATE OR REPLACE FUNCTION public.slugify(name TEXT) RETURNS TEXT
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT trim(BOTH '-' FROM regexp_replace(
+    translate(lower(name), 'ăâîșşțţáéíóúü', 'aaissttaeiouu'),
+    '[^a-z0-9]+', '-', 'g'))
+$$;
+
 -- One place that computes what every page shows about a listing:
 -- €/m², its comparison group's average, discount, last drop, reposts.
 -- Groups: same city, zone, kind group, offer type and room group; an average
