@@ -15,12 +15,12 @@ export function priceSuffix(offer: string) {
 }
 
 /** Small factual signals under a listing: drop, discount, reposts, new, retired. */
-export function signals(x: CardItem) {
+export function signals(x: CardItem, opts: { discount?: boolean } = {}) {
   const out: { tone: "drop" | "plain" | "rent"; text: string; title?: string }[] = [];
   if (x.last_drop_amount && x.last_drop_amount > 0) {
     out.push({ tone: "drop", text: `−${eur(x.last_drop_amount)} ${relDate(x.last_drop_date)}`.trim() });
   }
-  if (x.discount_pct !== null && x.discount_pct >= MIN_DISCOUNT_BADGE) {
+  if (opts.discount !== false && x.discount_pct !== null && x.discount_pct >= MIN_DISCOUNT_BADGE) {
     out.push({
       tone: "drop",
       text: `${pct(x.discount_pct)} sub media zonei`,
@@ -33,12 +33,12 @@ export function signals(x: CardItem) {
   return out;
 }
 
-export default function ListingCard({ item, variant = "row", note, priority = false }: {
-  item: CardItem; variant?: "row" | "tile"; note?: React.ReactNode; priority?: boolean;
+export default function ListingCard({ item, variant = "row", note, priority = false, showDiscount = true }: {
+  item: CardItem; variant?: "row" | "tile"; note?: React.ReactNode; priority?: boolean; showDiscount?: boolean;
 }) {
   const line = listingLine(item);
   const isRent = item.offer_type !== "Vând";
-  const tags = signals(item);
+  const tags = signals(item, { discount: showDiscount });
   const href = `/anunt/${item.id}`;
 
   const price = (
