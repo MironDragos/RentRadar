@@ -209,4 +209,10 @@
 ---
 
 ## Deploying
-Apply migrations 005 and 006 to Supabase with `psql "$DATABASE_URL" -f …` **before** merging PR 2 and PR 3 respectively. The scraper (GitHub Actions) and the API (Vercel) deploy from `main`.
+The cleanup script refuses to run once any `canonical_id` is set, and the new scraper sets `canonical_id` on its first run. So the cleanup must run **before** the new scraper code reaches `main`:
+
+1. Apply `005_phase1.sql` and `006_dedup_index.sql` to Supabase (`psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f …`). The old code keeps working with the new columns.
+2. Run `npx tsx src/scripts/linkDuplicates.ts` (dry run), review it, then `--apply`, from the `phase1/05-cleanup` branch, against prod.
+3. Merge the 5 PRs in order, all before the next 03:00 UTC scrape.
+
+The scraper (GitHub Actions) and the API (Vercel) deploy from `main`.

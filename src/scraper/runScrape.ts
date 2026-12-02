@@ -103,6 +103,7 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
       linksFound: links.length,
       previousLinksFound,
       rateLimited: summary.rateLimited,
+      failed: summary.failed,
     });
   if (canMark) summary.inactiveMarked = await markInactiveSince(db, startedAt);
 

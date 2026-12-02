@@ -94,8 +94,10 @@ export function planLinks(rows: PlanRow[], rules: RepostRules = REPOST_RULES): L
         });
       }
     }
-    // Same rule as the scraper: the newest ad (highest id) is the current state.
-    const newest = ads.reduce((a, b) => (b.id > a.id ? b : a));
+    // Same rule as the scraper: the newest active ad (highest id) is the current
+    // state; if none is active, the newest ad.
+    const pool = ads.some((a) => a.active) ? ads.filter((a) => a.active) : ads;
+    const newest = pool.reduce((a, b) => (b.id > a.id ? b : a));
     plan.canonicalUpdates.push({ canonicalId, fromId: newest.id });
   }
   return plan;
