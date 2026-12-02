@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Listing } from "../../../src/types/listing";
+import { houseDetails, isHouse, kindLabel } from "../lib/property";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -20,6 +21,11 @@ const OFFER_TYPES: Array<{ label: string; value: string | "Toate" }> = [
   { label: "Chirie lunară", value: "De închiriat lunar" },
   { label: "Chirie zilnică", value: "De închiriat pe zi" },
 ];
+const KIND_OPTIONS = [
+  { label: "Toate", value: "all" },
+  { label: "Apartamente", value: "apartments" },
+  { label: "Case", value: "houses" },
+] as const;
 const STATUS_OPTIONS = [
   { label: "Active", value: "active" },
   { label: "Inactive", value: "inactive" },
@@ -31,6 +37,7 @@ const SORT_OPTIONS = [
   { label: "Preț descrescător", value: "price_desc" },
   { label: "Suprafață crescătoare", value: "area_asc" },
   { label: "Suprafață descrescătoare", value: "area_desc" },
+  { label: "Teren descrescător", value: "land_desc" },
 ] as const;
 const PAGE_SIZE = 12;
 
@@ -39,6 +46,7 @@ export default function ListingsPage() {
   const [total, setTotal] = useState(0);
   const [offerType, setOfferType] = useState<string | "Toate">("Toate");
   const [sector, setSector] = useState("Toate");
+  const [kind, setKind] = useState<(typeof KIND_OPTIONS)[number]["value"]>("all");
   const [status, setStatus] =
     useState<(typeof STATUS_OPTIONS)[number]["value"]>("all");
   const [sort, setSort] =
@@ -70,6 +78,7 @@ export default function ListingsPage() {
         });
         if (offerType !== "Toate") params.set("offer_type", offerType);
         if (sector !== "Toate") params.set("zone", sector);
+        if (kind !== "all") params.set("kind", kind);
         if (status !== "all") params.set("active", String(status === "active"));
 
         const res = await fetch(`${API_URL}/listings?${params}`, {
@@ -95,7 +104,7 @@ export default function ListingsPage() {
     }
     getData();
     return () => controller.abort();
-  }, [page, offerType, sector, status, maxPrice, sort]);
+  }, [page, offerType, sector, kind, status, maxPrice, sort]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -109,6 +118,11 @@ export default function ListingsPage() {
           : 2000;
     setMaxPrice(reset);
     setDisplayPrice(reset);
+    setPage(1);
+  }
+
+  function updateKind(next: (typeof KIND_OPTIONS)[number]["value"]) {
+    setKind(next);
     setPage(1);
   }
 
@@ -160,6 +174,27 @@ export default function ListingsPage() {
                 }`}
               >
                 {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-widest text-text/50">
+            Proprietate
+          </span>
+          <div className="grid grid-cols-3 gap-px bg-line sm:flex sm:flex-wrap">
+            {KIND_OPTIONS.map((k) => (
+              <button
+                key={k.value}
+                onClick={() => updateKind(k.value)}
+                className={`px-2 py-2 font-mono text-[10px] uppercase tracking-widest sm:px-3 sm:text-xs ${
+                  kind === k.value
+                    ? "bg-accent text-bg"
+                    : "bg-bg text-text/70 hover:text-text"
+                }`}
+              >
+                {k.label}
               </button>
             ))}
           </div>
@@ -281,6 +316,12 @@ export default function ListingsPage() {
             <span className="font-mono text-xs text-text/60">
               <span className="mr-1 text-text/40 md:hidden">Suprafață:</span>
               {l.m2} m²
+              {isHouse(l.property_kind) && (
+                <span className="block text-text/40">
+                  {kindLabel(l.property_kind, null)}
+                  {houseDetails(l.land_area, l.levels) ? ` · ${houseDetails(l.land_area, l.levels)}` : ""}
+                </span>
+              )}
             </span>
             <span className="text-right font-mono text-lg">
               {l.price.toLocaleString("ro-RO")} €

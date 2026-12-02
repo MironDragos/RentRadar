@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { isHouse, kindLabel } from "../../lib/property";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -16,9 +17,12 @@ type ListingDetail = {
   zone: string;
   street: string | null;
   house_number: string | null;
-  rooms: number;
-  floor: number;
+  rooms: number | null;
+  floor: number | null;
   housing_type: string | null;
+  property_kind: string;
+  land_area: string | null;
+  levels: number | null;
   link: string;
   first_date: string;
   last_check: string | null;
@@ -103,10 +107,18 @@ export default function ListingDetailPage() {
         ? `${listing.street}${listing.house_number ? ", " + listing.house_number : ""}`
         : "—",
     ],
+    ["Tip", kindLabel(listing.property_kind, listing.rooms)],
     ["Suprafață", `${listing.m2} m²`],
-    ["Camere", String(listing.rooms)],
-    ["Etaj", String(listing.floor)],
-    ["Fond locativ", listing.housing_type || "—"],
+    ...(isHouse(listing.property_kind)
+      ? ([
+          ["Teren", listing.land_area !== null ? `${Number(listing.land_area)} ari` : "—"],
+          ["Nivele", listing.levels !== null ? String(listing.levels) : "—"],
+        ] as Array<[string, string]>)
+      : ([
+          ["Camere", listing.rooms !== null ? String(listing.rooms) : "—"],
+          ["Etaj", listing.floor !== null ? String(listing.floor) : "—"],
+          ["Fond locativ", listing.housing_type || "—"],
+        ] as Array<[string, string]>)),
     ["Tip anunț", listing.offer_type],
   ];
 
