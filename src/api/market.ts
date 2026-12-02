@@ -246,13 +246,17 @@ export function mountMarket(v2: Router) {
           [city],
         ),
         DB.query(
-          `WITH days AS (SELECT d::date AS d FROM generate_series(CURRENT_DATE - $2::int, CURRENT_DATE, interval '1 day') d)
-           SELECT to_char(days.d, 'YYYY-MM-DD') AS date,
-                  (SELECT count(*) FROM listing_enriched e WHERE e.canonical_id IS NULL
-                     AND slugify(e.city) = $1 AND e.first_seen = days.d)::int AS new_count,
-                  (SELECT sum(count) FROM zone_daily_stats z WHERE z.date = days.d
-                     AND slugify(z.city) = $1)::int AS active_count
-           FROM days ORDER BY days.d`,
+          `WITH days AS (SELECT d::date AS d FROM generate_series(CURRENT_DATE - $2::int, CURRENT_DATE, interval '1 day') d),
+           new_per_day AS (
+             SELECT first_seen AS d, count(*)::int AS n FROM listing_enriched
+             WHERE canonical_id IS NULL AND slugify(city) = $1 AND first_seen >= CURRENT_DATE - $2::int
+             GROUP BY first_seen),
+           active_per_day AS (
+             SELECT date AS d, sum(count)::int AS n FROM zone_daily_stats
+             WHERE slugify(city) = $1 AND date >= CURRENT_DATE - $2::int GROUP BY date)
+           SELECT to_char(days.d, 'YYYY-MM-DD') AS date, coalesce(np.n, 0) AS new_count, ap.n AS active_count
+           FROM days LEFT JOIN new_per_day np ON np.d = days.d LEFT JOIN active_per_day ap ON ap.d = days.d
+           ORDER BY days.d`,
           [city, TREND_DAYS],
         ),
       ]);

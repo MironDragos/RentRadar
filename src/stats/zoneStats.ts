@@ -2,14 +2,14 @@ import type { Queryable } from "../repositories/repositoryListings.js";
 
 /**
  * Junk prices left out of averages (same rule as the deals comparison groups):
- * apartments for sale under €500/m², houses under €300/m², monthly rent under €2/m².
+ * apartments for sale under €500/m², houses under €300/m², monthly rent under €4/m².
  * `ppm` is a SQL expression for price per m², `kind` for the kind group.
  */
 export const notJunk = (ppm: string, kind = "kind_group", offer = "offer_type") => `
   ${ppm} IS NOT NULL
   AND NOT (${offer} = 'Vând' AND ${kind} = 'apartments' AND ${ppm} < 500)
   AND NOT (${offer} = 'Vând' AND ${kind} = 'houses' AND ${ppm} < 300)
-  AND NOT (${offer} = 'De închiriat lunar' AND ${ppm} < 2)`;
+  AND NOT (${offer} = 'De închiriat lunar' AND ${ppm} < 4)`;
 
 /** Today's real numbers per (city, zone, kind group, offer, room group). Replaces an estimate. */
 export async function recordZoneStats(db: Queryable, date: Date): Promise<number> {
