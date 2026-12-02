@@ -32,6 +32,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings", () => {
     id.repost = await seed(pool, { price: 52000, m2: 50, canonical_id: id.bot0 });
     id.old = await seed(pool, { price: 70000, m2: 50, rooms: 1, zone: "Ciocana", first_date: "2026-01-01" });
     await addDrop(pool, id.bot1!, 60000, 55000);
+    await pool.query("SELECT refresh_listing_card()");
   });
   afterAll(() => pool.end());
 
