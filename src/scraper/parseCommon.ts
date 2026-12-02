@@ -1,5 +1,5 @@
 import { isCurrency, toEur, type Currency } from "../config/currency.js";
-import { normalizeHouseNumber, normalizeStreet, normalizeZone } from "./normalize.js";
+import { normalizeHouseNumber, normalizePlace, normalizeStreet, normalizeZone } from "./normalize.js";
 
 export const OFFER_TYPES = ["Vând", "De închiriat lunar", "De închiriat pe zi"];
 
@@ -70,7 +70,7 @@ export function parseCommon(a: any): { ok: true; fields: CommonFields } | { ok: 
       price_original: priceOriginal,
       currency,
       zone: normalizeZone(inChisinauCity ? a.district?.value?.translated : cityName),
-      city: inChisinauMun ? "Chișinău" : cityName,
+      city: inChisinauMun ? "Chișinău" : normalizePlace(cityName),
       street: normalizeStreet(a.street?.value ?? ""),
       houseNumber: normalizeHouseNumber(a.appartment?.value ?? ""),
       images: parseImages(a),

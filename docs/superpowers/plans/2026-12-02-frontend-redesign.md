@@ -292,7 +292,7 @@ Two issues found and fixed during that check:
 
 Steps:
 1. Apply `008_redesign.sql` to Supabase, outside 03:00–07:00 UTC, in one transaction with `lock_timeout`. Check `EXPLAIN ANALYZE` on a `/v2/stats` query (< 1 s).
-2. Merge PR 1 (API + scraper). The old site keeps working: the old routes are untouched.
+2. Merge PR 1 (API + scraper). The old site keeps working: the old routes are untouched. Then re-run 008 once (it's idempotent): a nightly run with the old code in between writes "Rîșcani" and cedilla spellings back.
 3. Run `npx tsx src/scripts/backfillZoneStats.ts --apply` against prod.
 4. The next nightly run fills photos, map points and floors for every active listing, and writes the first real `zone_daily_stats`.
 5. Part B (frontend) goes on a new branch from main.

@@ -4,7 +4,7 @@ import { DB } from "../db/db.js";
 import { notJunk } from "../stats/zoneStats.js";
 import { CARD_COLUMNS, DEFAULT_CITY, buildWhere, parseListingFilters, toCard } from "./listingFilters.js";
 import { slugify } from "./slug.js";
-import { handle } from "./v2.js";
+import { handle, notFound } from "./handle.js";
 
 const SECTORS = ["Botanica", "Buiucani", "Centru", "Ciocana", "Râșcani"];
 const ZONE_MIN_ACTIVE = 20;
@@ -17,8 +17,11 @@ const round = (v: unknown, digits = 0) => {
   const x = n(v);
   return x === null ? null : Number(x.toFixed(digits));
 };
-const citySlug = (q: Record<string, unknown>) =>
-  typeof q.city === "string" && q.city.trim() ? q.city.trim().toLowerCase() : DEFAULT_CITY;
+/** City slug from the query; null means every city (city=all). */
+const citySlug = (q: Record<string, unknown>): string | null => {
+  const c = typeof q.city === "string" && q.city.trim() ? q.city.trim().toLowerCase() : DEFAULT_CITY;
+  return c === "all" ? null : c;
+};
 
 /** Paginated card list for a filter set plus an extra condition. */
 async function cardPage(q: Record<string, unknown>, extra: string, order: string, extraParams: unknown[] = []) {
@@ -46,7 +49,7 @@ async function saleTrend(city: string, zone: string | null) {
             round(sum(avg_price_m2 * count) / nullif(sum(count), 0)) AS avg_m2,
             bool_or(estimated) AS estimated
      FROM zone_daily_stats
-     WHERE slugify(city) = $1 AND ($2::text IS NULL OR zone = $2)
+     WHERE ($1::text IS NULL OR slugify(city) = $1) AND ($2::text IS NULL OR zone = $2)
        AND kind_group = 'apartments' AND offer_type = 'Vând'
        AND date >= CURRENT_DATE - $3::int
      GROUP BY date ORDER BY date`,
@@ -55,15 +58,19 @@ async function saleTrend(city: string, zone: string | null) {
   return r.rows.map((x) => ({ date: x.date, avgM2: Number(x.avg_m2), estimated: x.estimated }));
 }
 
+const START_TOLERANCE_DAYS = 3;
+const dayNum = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86_400_000;
+
 /** Change of the sale €/m² over 30 days, in %; null without both ends. */
-function change30d(trend: { date: string; avgM2: number }[]): number | null {
+export function change30d(trend: { date: string; avgM2: number }[]): number | null {
   if (trend.length < 2) return null;
   const last = trend[trend.length - 1]!;
-  const target = new Date(last.date);
-  target.setDate(target.getDate() - 30);
-  const iso = target.toISOString().slice(0, 10);
-  const start = trend.find((t) => t.date >= iso);
-  if (!start || start === last || !start.avgM2) return null;
+  const target = dayNum(last.date) - 30;
+  // The day 30 days back, or one within 3 days of it; never a much later day.
+  const start = trend
+    .filter((t) => Math.abs(dayNum(t.date) - target) <= START_TOLERANCE_DAYS)
+    .sort((a, b) => Math.abs(dayNum(a.date) - target) - Math.abs(dayNum(b.date) - target))[0];
+  if (!start || !start.avgM2) return null;
   return round(((last.avgM2 - start.avgM2) / start.avgM2) * 100, 1);
 }
 
@@ -83,7 +90,7 @@ async function byRooms(city: string, zone: string | null) {
             round(avg(price) FILTER (WHERE offer_type = 'De închiriat lunar' AND ${notJunk("price_per_m2")})) AS rent_avg
      FROM listing_enriched
      WHERE canonical_id IS NULL AND active AND kind_group = 'apartments'
-       AND slugify(city) = $1 AND ($2::text IS NULL OR zone = $2)
+       AND ($1::text IS NULL OR slugify(city) = $1) AND ($2::text IS NULL OR zone = $2)
      GROUP BY rooms_group ORDER BY rooms_group`,
     [city, zone],
   );
@@ -149,7 +156,7 @@ export function mountMarket(v2: Router) {
       const r = await DB.query(
         `SELECT zone AS name, ${ZONE_NUMBERS} FROM listing_enriched
          WHERE canonical_id IS NULL AND active AND offer_type <> 'De închiriat pe zi'
-           AND slugify(city) = $1 AND zone IS NOT NULL
+           AND ($1::text IS NULL OR slugify(city) = $1) AND zone IS NOT NULL
          GROUP BY zone ORDER BY active DESC`,
         [city],
       );
@@ -170,24 +177,26 @@ export function mountMarket(v2: Router) {
       const q = req.query as Record<string, unknown>;
       const city = citySlug(q);
       const found = await DB.query(
-        `SELECT zone, city FROM listing WHERE slugify(city) = $1 AND slugify(zone) = $2 LIMIT 1`,
+        `SELECT zone, city FROM listing WHERE ($1::text IS NULL OR slugify(city) = $1) AND slugify(zone) = $2 LIMIT 1`,
         [city, String(req.params.slug).toLowerCase()],
       );
       const z = found.rows[0];
-      if (!z) return res.status(404).json({ error: "not_found" });
+      if (!z) return notFound(res);
+      // From here on, the zone's own city (city=all may have matched any).
+      const zc = slugify(z.city);
 
       const [numbers, trend, rooms, deals, newest] = await Promise.all([
         DB.query(
           `SELECT ${ZONE_NUMBERS} FROM listing_enriched
            WHERE canonical_id IS NULL AND active AND offer_type <> 'De închiriat pe zi'
-             AND slugify(city) = $1 AND zone = $2`,
-          [city, z.zone],
+             AND ($1::text IS NULL OR slugify(city) = $1) AND zone = $2`,
+          [zc, z.zone],
         ),
-        saleTrend(city, z.zone),
-        byRooms(city, z.zone),
-        cardPage({ ...q, city, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS) }, "discount_pct > 0",
+        saleTrend(zc, z.zone),
+        byRooms(zc, z.zone),
+        cardPage({ ...q, city: zc, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS) }, "discount_pct > 0",
           "discount_pct DESC, id DESC"),
-        cardPage({ ...q, city, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS), sort: "newest" }, "true",
+        cardPage({ ...q, city: zc, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS), sort: "newest" }, "true",
           "first_seen DESC NULLS LAST, id DESC"),
       ]);
       const x = numbers.rows[0];
@@ -203,7 +212,7 @@ export function mountMarket(v2: Router) {
     "/stats",
     handle(async (req, res) => {
       const city = citySlug(req.query as Record<string, unknown>);
-      const base = `canonical_id IS NULL AND slugify(city) = $1`;
+      const base = `canonical_id IS NULL AND ($1::text IS NULL OR slugify(city) = $1)`;
       const [totals, trendSale, trendRent, rooms, housing, houses, supply] = await Promise.all([
         DB.query(
           `SELECT count(*) FILTER (WHERE active AND offer_type <> 'De închiriat pe zi')::int AS active,
@@ -223,7 +232,7 @@ export function mountMarket(v2: Router) {
           `SELECT to_char(date, 'YYYY-MM-DD') AS date,
                   round(sum(avg_price * count) / nullif(sum(count), 0)) AS avg, bool_or(estimated) AS estimated
            FROM zone_daily_stats
-           WHERE slugify(city) = $1 AND kind_group = 'apartments' AND offer_type = 'De închiriat lunar'
+           WHERE ($1::text IS NULL OR slugify(city) = $1) AND kind_group = 'apartments' AND offer_type = 'De închiriat lunar'
              AND date >= CURRENT_DATE - $2::int
            GROUP BY date ORDER BY date`,
           [city, TREND_DAYS],
@@ -249,11 +258,11 @@ export function mountMarket(v2: Router) {
           `WITH days AS (SELECT d::date AS d FROM generate_series(CURRENT_DATE - $2::int, CURRENT_DATE, interval '1 day') d),
            new_per_day AS (
              SELECT first_seen AS d, count(*)::int AS n FROM listing_enriched
-             WHERE canonical_id IS NULL AND slugify(city) = $1 AND first_seen >= CURRENT_DATE - $2::int
+             WHERE canonical_id IS NULL AND ($1::text IS NULL OR slugify(city) = $1) AND first_seen >= CURRENT_DATE - $2::int
              GROUP BY first_seen),
            active_per_day AS (
              SELECT date AS d, sum(count)::int AS n FROM zone_daily_stats
-             WHERE slugify(city) = $1 AND date >= CURRENT_DATE - $2::int GROUP BY date)
+             WHERE ($1::text IS NULL OR slugify(city) = $1) AND date >= CURRENT_DATE - $2::int GROUP BY date)
            SELECT to_char(days.d, 'YYYY-MM-DD') AS date, coalesce(np.n, 0) AS new_count, ap.n AS active_count
            FROM days LEFT JOIN new_per_day np ON np.d = days.d LEFT JOIN active_per_day ap ON ap.d = days.d
            ORDER BY days.d`,

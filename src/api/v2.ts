@@ -4,6 +4,8 @@ import { DB } from "../db/db.js";
 import {
   CARD_COLUMNS, SORTS, buildWhere, parseListingFilters, toCard,
 } from "./listingFilters.js";
+import { handle, notFound } from "./handle.js";
+import { mountMarket } from "./market.js";
 
 export const v2 = Router();
 
@@ -15,13 +17,6 @@ v2.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-/** Wraps a handler so any error becomes a logged 500 instead of a hang. */
-export const handle =
-  (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) =>
-    fn(req, res).catch((err) => {
-      console.error(`V2 ERROR ${req.path}:`, err);
-      res.status(500).json({ error: "failed" });
-    });
 
 v2.get(
   "/listings",
@@ -30,17 +25,28 @@ v2.get(
     const where = buildWhere(f);
 
     if (req.query.view === "map") {
-      const r = await DB.query(
-        `SELECT id, lat, lon, price, property_kind AS kind,
-                count(*) FILTER (WHERE lat IS NULL OR lon IS NULL) OVER () AS without
-         FROM listing_enriched ${where.sql}`,
-        where.params,
-      );
-      const points = r.rows
-        .filter((x) => x.lat !== null && x.lon !== null)
-        .slice(0, MAP_POINT_LIMIT)
-        .map((x) => ({ id: x.id, lat: Number(x.lat), lon: Number(x.lon), price: Number(x.price), kind: x.kind }));
-      return res.json({ points, withoutCoords: Number(r.rows[0]?.without ?? 0) });
+      const k = where.params.length;
+      const [pts, counts] = await Promise.all([
+        DB.query(
+          `SELECT id, lat, lon, price, property_kind AS kind FROM listing_enriched
+           ${where.sql} AND lat IS NOT NULL AND lon IS NOT NULL
+           ORDER BY ${SORTS[f.sort]} LIMIT $${k + 1}`,
+          [...where.params, MAP_POINT_LIMIT],
+        ),
+        DB.query(
+          `SELECT count(*) FILTER (WHERE lat IS NOT NULL AND lon IS NOT NULL)::int AS with_coords,
+                  count(*) FILTER (WHERE lat IS NULL OR lon IS NULL)::int AS without
+           FROM listing_enriched ${where.sql}`,
+          where.params,
+        ),
+      ]);
+      const c = counts.rows[0];
+      return res.json({
+        points: pts.rows.map((x) => ({ id: x.id, lat: Number(x.lat), lon: Number(x.lon), price: Number(x.price), kind: x.kind })),
+        withoutCoords: c.without,
+        total: c.with_coords,
+        truncated: c.with_coords > MAP_POINT_LIMIT,
+      });
     }
 
     const n = where.params.length;
@@ -64,18 +70,19 @@ v2.get(
   "/listings/:id",
   handle(async (req, res) => {
     const raw = String(req.params.id);
-    if (!/^\d{1,9}$/.test(raw)) return res.status(404).json({ error: "not_found" });
+    if (!/^\d{1,9}$/.test(raw)) return notFound(res);
     const id = Number(raw);
 
     const r = await DB.query(
-      `SELECT ${CARD_COLUMNS}, canonical_id, title, street, house_number, housing_type, images,
+      `SELECT ${CARD_COLUMNS}, canonical_id, title, street, house_number, housing_type,
+              coalesce(images, '{}') AS images,
               lat, lon, link, to_char(last_check, 'YYYY-MM-DD') AS last_check, posted_at,
               kind_group, rooms_group
        FROM listing_enriched WHERE id = $1`,
       [id],
     );
     const row = r.rows[0];
-    if (!row) return res.status(404).json({ error: "not_found" });
+    if (!row) return notFound(res);
     if (row.canonical_id !== null) return res.json({ redirectTo: row.canonical_id });
 
     const [history, reposts, similar] = await Promise.all([
@@ -111,6 +118,4 @@ v2.get(
   }),
 );
 
-// Registered last so /listings/:id and friends keep their own handlers.
-import { mountMarket } from "./market.js";
 mountMarket(v2);

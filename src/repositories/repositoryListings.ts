@@ -122,7 +122,8 @@ export async function newestAdId(db: Queryable, apartmentId: number): Promise<nu
 /**
  * Applies a sighting of `listing` to its apartment (the canonical row):
  * records a price change if the original price moved, then copies the
- * current price and link. Returns true if the price changed.
+ * current price and link (plus photos, map point and floors when the ad has
+ * them). Returns true if the price changed.
  */
 export async function updateApartmentFromAd(
   db: Queryable,
@@ -151,10 +152,15 @@ export async function updateApartmentFromAd(
   }
   await db.query(
     `UPDATE listing SET price = $2, price_original = $3, currency = $4, link = $5,
-       last_check = NOW(), active = true
+       last_check = NOW(), active = true,
+       -- The newest ad also brings the photos, map point and floors.
+       images = CASE WHEN cardinality($6::text[]) > 0 THEN $6::text[] ELSE images END,
+       lat = coalesce($7, lat), lon = coalesce($8, lon),
+       total_floors = coalesce($9, total_floors), posted_at = coalesce($10, posted_at)
      WHERE id = $1`,
     [apartmentId, listing.price, listing.price_original, listing.currency,
-     linkFor(listing.id_extern)],
+     linkFor(listing.id_extern), listing.images, listing.lat, listing.lon,
+     listing.total_floors, listing.posted_at],
   );
   return changed;
 }

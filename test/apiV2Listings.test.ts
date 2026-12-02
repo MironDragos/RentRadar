@@ -130,7 +130,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings", () => {
 
   it("ignores junk input instead of failing", async () => {
     for (const q of ["?sort=constructor", "?kind=__proto__", "?kind=toString", "?landMin=", "?priceMax=abc",
-      "?rooms=x,9", "?limit=99999", "?page=-3", "?city=constructor", "?zones=", "?offer=hasOwnProperty"]) {
+      "?rooms=x,9", "?limit=99999", "?page=-3", "?city=constructor", "?zones=", "?offer=hasOwnProperty",
+      "?floorMin=2.5", "?levels=1.5", "?floorMax=3000000000", "?days=99999999999", "?landMin=1e400",
+      "?priceMax=1e30", "?page=1.5"]) {
       const res = await get(q);
       expect(res.status, q).toBe(200);
     }
@@ -143,6 +145,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings", () => {
     expect(res.body.points).toHaveLength(2);
     expect(res.body.points[0]).toEqual({ id: expect.any(Number), lat: 47, lon: 28.8, price: expect.any(Number), kind: "apartment" });
     expect(res.body.withoutCoords).toBe(9);
+    expect(res.body).toMatchObject({ total: 2, truncated: false });
+  });
+
+  it("never lets caches keep an error", async () => {
+    const res = await request(app).get("/v2/listings/999999");
+    expect(res.status).toBe(404);
+    expect(res.headers["cache-control"]).toBe("no-store");
   });
 
   it("lets caches keep responses for an hour", async () => {

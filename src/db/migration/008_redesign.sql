@@ -8,7 +8,10 @@ ALTER TABLE public.listing
   ADD COLUMN IF NOT EXISTS total_floors INTEGER,
   ADD COLUMN IF NOT EXISTS posted_at TIMESTAMPTZ;
 
--- 999.md spells this district both ways; the site and stats use "Râșcani".
+-- One spelling per place: comma-below ș/ț (999.md mixes in the old cedilla
+-- ş/ţ), and "Râșcani" for the district 999.md also spells "Rîșcani".
+UPDATE public.listing SET zone = translate(zone, 'şţŞŢ', 'șțȘȚ') WHERE zone ~ '[şţŞŢ]';
+UPDATE public.listing SET city = translate(city, 'şţŞŢ', 'șțȘȚ') WHERE city ~ '[şţŞŢ]';
 UPDATE public.listing SET zone = 'Râșcani' WHERE zone = 'Rîșcani';
 
 -- Price history is read per listing (last drop, history chart, backfill).
@@ -33,9 +36,11 @@ ALTER TABLE public.zone_daily_stats ENABLE ROW LEVEL SECURITY;
 -- URL slugs for cities and zones ("Poșta Veche" -> "posta-veche").
 -- Must match slugify() in src/api/slug.ts.
 CREATE OR REPLACE FUNCTION public.slugify(name TEXT) RETURNS TEXT
-LANGUAGE sql IMMUTABLE AS $$
+-- Accents are removed by decomposing (NFD) and dropping the combining marks
+-- before lower(), so the result doesn't depend on the database locale.
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT trim(BOTH '-' FROM regexp_replace(
-    translate(lower(name), 'ăâîșşțţáéíóúü', 'aaissttaeiouu'),
+    translate(lower(regexp_replace(normalize(name, NFD), '[\u0300-\u036f]', '', 'g')), 'ı', 'i'),
     '[^a-z0-9]+', '-', 'g'))
 $$;
 
@@ -45,7 +50,8 @@ $$;
 -- needs >= 10 active canonical listings, without junk prices
 -- (sale apartments < 500 €/m², houses < 300 €/m², monthly rent < 4 €/m²).
 DROP VIEW IF EXISTS public.listing_enriched;
-CREATE VIEW public.listing_enriched AS
+-- security_invoker: the view keeps the tables' row-level security (no anon reads).
+CREATE VIEW public.listing_enriched WITH (security_invoker = on) AS
 WITH base AS (
   SELECT l.*,
     CASE WHEN l.property_kind IN ('house','duplex','townhouse') THEN 'houses' ELSE 'apartments' END AS kind_group,
@@ -90,7 +96,7 @@ SELECT b.*,
          -- More than 50% under comparable listings is almost always a typo.
          OR b.price_per_m2 < g.avg_ppm * 0.5
        THEN NULL
-       ELSE round((1 - b.price_per_m2 / g.avg_ppm) * 100, 1) END AS discount_pct,
+       ELSE round((1 - b.price_per_m2 / nullif(g.avg_ppm, 0)) * 100, 1) END AS discount_pct,
   d.amount AS last_drop_amount,
   d.date_change AS last_drop_date,
   coalesce(r.n, 0) AS repost_count,

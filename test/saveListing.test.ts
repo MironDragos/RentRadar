@@ -113,6 +113,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       expect(Number(h[0].new_price)).toBe(90000);
     });
 
+    it("gives the apartment the newest ad's photos, map point and floors", async () => {
+      const a = makeListing({ ...apartment, images: ["old.jpg"], total_floors: 9 });
+      await saveListing(a, pool);
+      await pool.query("UPDATE listing SET active = false, last_check = CURRENT_DATE - 10 WHERE id_extern = $1", [a.id_extern]);
+      const b = makeListing({ ...apartment, images: ["n1.jpg", "n2.jpg"], lat: 47.01, lon: 28.86, total_floors: 16,
+        posted_at: "2026-12-01T10:00:00Z" });
+      await saveListing(b, pool);
+      const ra = await row(a.id_extern);
+      expect(ra.images).toEqual(["n1.jpg", "n2.jpg"]);
+      expect([Number(ra.lat), Number(ra.lon), ra.total_floors]).toEqual([47.01, 28.86, 16]);
+      expect(ra.posted_at).not.toBeNull();
+      // A later sighting without photos keeps the ones we have.
+      await saveListing({ ...b, images: [], lat: null, lon: null, total_floors: null }, pool);
+      expect((await row(a.id_extern)).images).toEqual(["n1.jpg", "n2.jpg"]);
+    });
+
     it("does not link two ads of the same apartment online on the same day", async () => {
       const a = makeListing(apartment);
       const b = makeListing(apartment);
