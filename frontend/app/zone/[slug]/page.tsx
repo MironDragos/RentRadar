@@ -1,0 +1,117 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import ChangeFigure from "../../components/ChangeFigure";
+import ListingCard from "../../components/ListingCard";
+import TrendChart from "../../components/TrendChart";
+import { ApiError, apiGet, type ZoneResponse } from "../../lib/api";
+import { eur, eurM2, num } from "../../lib/format";
+
+type Props = { params: Promise<{ slug: string }> };
+
+async function getZone(slug: string): Promise<ZoneResponse | null> {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  try {
+    return await apiGet<ZoneResponse>(`/zones/${slug}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const z = await getZone((await params).slug);
+  if (!z) return { title: "Zonă" };
+  return {
+    title: `Prețuri în ${z.zone.name}`,
+    description: `${z.zone.name}: ${num(z.numbers.active)} anunțuri active${z.numbers.saleAvgM2 ? `, în medie ${eurM2(z.numbers.saleAvgM2)} la vânzare` : ""}.`,
+  };
+}
+
+const ROOMS_LABEL: Record<string, string> = { "1": "1 cameră", "2": "2 camere", "3": "3 camere", "4+": "4+ camere" };
+
+export default async function ZonePage({ params }: Props) {
+  const { slug } = await params;
+  const z = await getZone(slug);
+  if (!z) notFound();
+  const n = z.numbers;
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
+      <Link href="/zone" className="text-sm text-ink-2 hover:text-ink">← Toate zonele</Link>
+      <h1 className="mt-2 text-3xl sm:text-4xl">{z.zone.name}</h1>
+      <p className="mt-1 text-ink-2">{z.zone.city}</p>
+
+      <dl className="mt-6 grid grid-cols-2 border-y border-rule sm:grid-cols-4">
+        {[
+          ["Anunțuri active", num(n.active), null],
+          ["Vânzare, medie", eurM2(n.saleAvgM2) || "—", <ChangeFigure key="c" value={n.change30dPct} />],
+          ["Chirie, medie", n.rentAvg ? `${eur(n.rentAvg)}/lună` : "—", null],
+        ].map(([k, v, extra], i) => (
+          <div key={String(k)} className={`py-3 ${i ? "sm:border-l sm:border-rule sm:pl-4" : ""}`}>
+            <dt className="text-sm text-ink-2">{k}</dt>
+            <dd className="money text-xl font-semibold">{v}</dd>
+            {extra && <dd className="text-xs">{extra}</dd>}
+          </div>
+        ))}
+        <div className="py-3 sm:border-l sm:border-rule sm:pl-4">
+          <dt className="text-sm text-ink-2">Caută aici</dt>
+          <dd className="mt-1 text-sm">
+            <Link className="underline" href={`/cauta?zona=${z.zone.slug}&tip=vanzare`}>vânzare</Link>{" · "}
+            <Link className="underline" href={`/cauta?zona=${z.zone.slug}&tip=chirie`}>chirie</Link>
+          </dd>
+        </div>
+      </dl>
+
+      <section className="mt-10">
+        <h2 className="section-head text-xl">Prețul pe m² la vânzare, ultimele 90 de zile</h2>
+        <div className="mt-4">
+          <TrendChart label={`Preț pe m² în ${z.zone.name}`} format={(v) => eurM2(v)}
+            data={z.trend.map((t) => ({ date: t.date, value: t.avgM2, estimated: t.estimated }))} />
+        </div>
+      </section>
+
+      {z.byRooms.length > 0 && (
+        <section className="mt-10">
+          <h2 className="section-head text-xl">După numărul de camere</h2>
+          <table className="mt-3 w-full text-sm">
+            <thead><tr className="border-b border-rule text-left text-ink-2">
+              <th className="py-1.5 font-normal">Camere</th><th className="py-1.5 text-right font-normal">De vânzare</th>
+              <th className="py-1.5 text-right font-normal">€/m²</th><th className="py-1.5 text-right font-normal">Chirie medie</th>
+            </tr></thead>
+            <tbody>
+              {z.byRooms.map((r) => (
+                <tr key={r.rooms_group} className="border-b border-rule">
+                  <td className="py-1.5">{ROOMS_LABEL[r.rooms_group] ?? r.rooms_group}</td>
+                  <td className="money py-1.5 text-right">{num(r.count)}</td>
+                  <td className="money py-1.5 text-right">{eurM2(r.saleAvgM2) || "—"}</td>
+                  <td className="money py-1.5 text-right">{r.rentAvg ? `${eur(r.rentAvg)}/lună` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {z.deals.length > 0 && (
+        <section className="mt-10">
+          <div className="section-head flex items-baseline justify-between gap-3">
+            <h2 className="text-xl">Sub media zonei</h2>
+            <Link href={`/oferte?zona=${z.zone.slug}`} className="text-sm underline">Toate ofertele</Link>
+          </div>
+          <div>{z.deals.map((x) => <ListingCard key={x.id} item={x} />)}</div>
+        </section>
+      )}
+
+      {z.newest.length > 0 && (
+        <section className="mt-10">
+          <div className="section-head flex items-baseline justify-between gap-3">
+            <h2 className="text-xl">Cele mai noi</h2>
+            <Link href={`/cauta?zona=${z.zone.slug}`} className="text-sm underline">Toate anunțurile</Link>
+          </div>
+          <div>{z.newest.map((x) => <ListingCard key={x.id} item={x} />)}</div>
+        </section>
+      )}
+    </main>
+  );
+}

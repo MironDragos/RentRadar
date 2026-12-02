@@ -108,3 +108,26 @@ export async function getListing(id: string): Promise<DetailResponse | null> {
     throw e;
   }
 }
+
+export type TrendPoint = { date: string; avgM2: number; estimated: boolean };
+export type RoomsRow = { rooms_group: string; count: number; saleAvgM2: number | null; rentAvg: number | null };
+export type ZoneRow = { name: string; slug: string; active: number; saleAvgM2: number | null; rentAvg: number | null; change30dPct: number | null };
+export type ZonesResponse = { zones: ZoneRow[]; other: { zones: number; active: number } };
+export type ZoneResponse = {
+  zone: { name: string; slug: string; city: string };
+  numbers: { active: number; saleAvgM2: number | null; rentAvg: number | null; change30dPct: number | null };
+  trend: TrendPoint[];
+  byRooms: RoomsRow[];
+  deals: CardItem[];
+  newest: CardItem[];
+};
+export type StatsResponse = {
+  totals: { active: number; sale: number; rent: number; newToday: number; dropsLast7Days: number;
+    saleAvgM2: number | null; rentAvg: number | null; change30dPct: number | null };
+  trendSale: TrendPoint[];
+  trendRent: { date: string; avg: number; estimated: boolean }[];
+  byRooms: RoomsRow[];
+  byHousing: { housing_type: string; count: number; saleAvgM2: number | null }[];
+  houses: { active: number; saleAvgM2: number | null; saleAvg: number | null; rentAvg: number | null };
+  supply: { date: string; newCount: number; activeCount: number | null }[];
+};

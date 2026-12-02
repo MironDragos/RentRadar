@@ -7,7 +7,7 @@
 |---|---|---|---|
 | paper | #f5f2ea | #171613 | page background |
 | sheet | #fbf9f4 | #1f1d19 | inputs, raised rows on hover |
-| ink / ink-2 / ink-3 | #1b1a17 / #5d584e / #8a8477 | #ece7dc / #b2ab9d / #847e72 | text, secondary, tertiary |
+| ink / ink-2 / ink-3 | #1b1a17 / #5d584e / #736d61 | #ece7dc / #b2ab9d / #8f897c | text, secondary, tertiary |
 | rule | #d8d2c4 | #38352e | 1px dividers (no shadows) |
 | accent | #b3261e | #f0806f | **only** "cheaper": price drops, % under the zone average |
 | rent | #3d5a73 | #9db7cc | rent vs sale distinction |
