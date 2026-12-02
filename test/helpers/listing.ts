@@ -21,6 +21,8 @@ export function makeListing(overrides: Partial<Listing> = {}): Listing {
     floor: 3,
     housing_type: "Secundar",
     property_kind: "apartment",
+    land_area: null,
+    levels: null,
     ...overrides,
   };
 }

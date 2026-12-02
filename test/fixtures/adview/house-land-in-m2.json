@@ -1,0 +1,375 @@
+{
+  "id": "106079595",
+  "title": "Casă 70 m², 7800 ari",
+  "price": {
+    "id": 2,
+    "value": {
+      "bargain": false,
+      "down_payment": 45,
+      "measurement": "UNIT_EUR",
+      "mode": "PM_FIXED",
+      "unit": "UNIT_EUR",
+      "value": 45000
+    },
+    "__typename": "FeatureValue"
+  },
+  "offerType": {
+    "id": 1,
+    "value": {
+      "abbreviations": {},
+      "translated": "Vând",
+      "value": 776
+    },
+    "__typename": "FeatureValue"
+  },
+  "region": {
+    "id": 7,
+    "value": {
+      "abbreviations": {},
+      "translated": "Anenii Noi",
+      "value": 12905
+    },
+    "__typename": "FeatureValue"
+  },
+  "city": {
+    "id": 8,
+    "value": {
+      "abbreviations": {},
+      "translated": "Merenii Noi",
+      "value": 13929
+    },
+    "__typename": "FeatureValue"
+  },
+  "district": {
+    "id": 9,
+    "value": {
+      "abbreviations": {},
+      "translated": "Centru",
+      "value": 15168
+    },
+    "__typename": "FeatureValue"
+  },
+  "street": {
+    "id": 10,
+    "value": "Pacii",
+    "__typename": "FeatureValue"
+  },
+  "appartment": {
+    "id": 11,
+    "value": "1",
+    "__typename": "FeatureValue"
+  },
+  "groups": [
+    {
+      "title": "Tipul ofertei",
+      "controls": [
+        {
+          "title": "Tipul ofertei",
+          "with_link": true,
+          "feature": {
+            "id": 1,
+            "type": "FEATURE_OFFER_TYPE",
+            "value": {
+              "abbreviations": {},
+              "translated": "Vând",
+              "value": 776
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "General",
+      "controls": [
+        {
+          "title": "Preț",
+          "with_link": false,
+          "feature": {
+            "id": 2,
+            "type": "FEATURE_PRICE",
+            "value": {
+              "bargain": false,
+              "down_payment": 45,
+              "measurement": "UNIT_EUR",
+              "mode": "PM_FIXED",
+              "unit": "UNIT_EUR",
+              "value": 45000
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "Caracteristici",
+      "controls": [
+        {
+          "title": "Tip",
+          "with_link": true,
+          "feature": {
+            "id": 1311,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Casă",
+              "value": 23321
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață locativă",
+          "with_link": false,
+          "feature": {
+            "id": 239,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 50
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafața totală",
+          "with_link": false,
+          "feature": {
+            "id": 244,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 70
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de camere",
+          "with_link": false,
+          "feature": {
+            "id": 588,
+            "type": "FEATURE_INT",
+            "value": 2,
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Nivele",
+          "with_link": true,
+          "feature": {
+            "id": 249,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "1 etaj",
+              "value": 1641
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Starea casei",
+          "with_link": true,
+          "feature": {
+            "id": 254,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Are nevoie de reparație",
+              "value": 1646
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafața terenului",
+          "with_link": false,
+          "feature": {
+            "id": 245,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_ARE",
+              "value": 7800
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Tip clădire",
+          "with_link": true,
+          "feature": {
+            "id": 247,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Altul",
+              "value": 1647
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Bloc sanitar",
+          "with_link": true,
+          "feature": {
+            "id": 252,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "1",
+              "value": 900
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Instalații sanitare",
+          "with_link": true,
+          "feature": {
+            "id": 1622,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu instalații sanitare",
+              "value": 27757
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Canalizare",
+          "with_link": true,
+          "feature": {
+            "id": 1623,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu canalizare",
+              "value": 27759
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Gazeificare",
+          "with_link": true,
+          "feature": {
+            "id": 1624,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu gazificare",
+              "value": 27761
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Autorul anunțului",
+          "with_link": true,
+          "feature": {
+            "id": 795,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Persoană fizică",
+              "value": 18895
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Dezvoltator",
+          "with_link": true,
+          "feature": {
+            "id": 1658,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "A-casa",
+              "value": 28614
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață bucătărie",
+          "with_link": false,
+          "feature": {
+            "id": 242,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 10
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Balcon",
+          "with_link": true,
+          "feature": {
+            "id": 250,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Nu",
+              "value": 917
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Inălțimea tavanelor",
+          "with_link": false,
+          "feature": {
+            "id": 237,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_CENTIMETER",
+              "value": 240
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafața mansardei",
+          "with_link": false,
+          "feature": {
+            "id": 243,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 20
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    }
+  ]
+}

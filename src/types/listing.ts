@@ -1,5 +1,12 @@
 import type { Currency } from "../config/currency.js";
 
+export const APARTMENT_KINDS = ["apartment", "room"] as const;
+export const HOUSE_KINDS = ["house", "duplex", "townhouse"] as const;
+export type PropertyKind = (typeof APARTMENT_KINDS)[number] | (typeof HOUSE_KINDS)[number];
+
+export const isHouseKind = (kind: string): boolean =>
+  (HOUSE_KINDS as readonly string[]).includes(kind);
+
 export type Listing = {
   id?: number;
   id_extern: string;
@@ -14,8 +21,15 @@ export type Listing = {
   street: string;
   houseNumber: string;
   m2: number;
-  rooms: number;
-  floor: number;
-  housing_type: string;
-  property_kind: "apartment" | "room";
+  /** Null for houses. */
+  rooms: number | null;
+  /** Null for houses. */
+  floor: number | null;
+  /** Ari; houses only. */
+  land_area: number | null;
+  /** Houses only. */
+  levels: number | null;
+  /** "Fond locativ"; apartments only. */
+  housing_type: string | null;
+  property_kind: PropertyKind;
 };

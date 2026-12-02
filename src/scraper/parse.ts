@@ -1,6 +1,6 @@
 import type { Listing } from "../types/listing.js";
-import { isCurrency, toEur } from "../config/currency.js";
-import { normalizeHouseNumber, normalizeStreet } from "./normalize.js";
+import { characteristic, hasCharacteristics, parseCommon, type CommonFields } from "./parseCommon.js";
+import { parseHouse } from "./parseHouse.js";
 
 /**
  * Finds the `adView` JSON that 999.md embeds in a listing page and parses it.
@@ -33,7 +33,6 @@ export type ParseResult =
   | { ok: true; listing: Listing }
   | { ok: false; reason: string };
 
-const OFFER_TYPES = ["Vând", "De închiriat lunar", "De închiriat pe zi"];
 
 function parseRooms(text: string): { rooms: number; kind: "apartment" | "room" } | null {
   if (/^o cameră/i.test(text.trim())) return { rooms: 1, kind: "room" };
@@ -68,16 +67,14 @@ export function parseAdView(adView: any): ParseResult {
 
 function parseOrFail(a: any): ParseResult {
   if (!a || typeof a !== "object") return { ok: false, reason: "no_adview" };
+  if (!hasCharacteristics(a)) return { ok: false, reason: "no_characteristics" };
+  // Only house ads have a "Tip" (Casă / Duplex / Townhouse) control.
+  if (characteristic(a, "Tip")) return parseHouse(a);
 
-  const car = a.groups?.find((g: any) => g.title === "Caracteristici");
-  if (!car) return { ok: false, reason: "no_characteristics" };
-  const control = (title: string) =>
-    car.controls?.find((c: any) => c.title === title)?.feature?.value;
-
-  const surface = control("Suprafață totală");
-  const floor = control("Etaj");
-  const roomsCtl = control("Număr de camere");
-  const fond = control("Fond locativ");
+  const surface = characteristic(a, "Suprafață totală");
+  const floor = characteristic(a, "Etaj");
+  const roomsCtl = characteristic(a, "Număr de camere");
+  const fond = characteristic(a, "Fond locativ");
   if (!surface) return { ok: false, reason: "missing_surface" };
   if (!floor) return { ok: false, reason: "missing_floor" };
   if (!roomsCtl) return { ok: false, reason: "missing_rooms" };
@@ -86,37 +83,22 @@ function parseOrFail(a: any): ParseResult {
   const rooms = parseRooms(roomsCtl.translated ?? "");
   if (!rooms) return { ok: false, reason: "unknown_rooms" };
 
-  const offerType = a.offerType?.value?.translated;
-  if (!OFFER_TYPES.includes(offerType)) return { ok: false, reason: "unknown_offer_type" };
-
-  const currency = String(a.price?.value?.unit ?? "").replace("UNIT_", "");
-  if (!isCurrency(currency)) return { ok: false, reason: `unknown_currency_${currency}` };
-  const priceOriginal = Number(a.price.value.value);
-  const price = toEur(priceOriginal, currency);
+  const common = parseCommon(a);
+  if (common.ok === false) return common as { ok: false; reason: string };
+  const f = (common as { fields: CommonFields }).fields;
   const m2 = Number(surface.value);
 
-  if (failsSanityCheck(offerType, price, m2)) return { ok: false, reason: "sanity_check" };
-
-  const cityName = a.city?.value?.translated ?? "";
-  const inChisinauCity = cityName === "Chișinău";
-  const inChisinauMun = a.region?.value?.translated === "Chișinău mun.";
+  if (failsSanityCheck(f.offer_type, f.price, m2)) return { ok: false, reason: "sanity_check" };
 
   return {
     ok: true,
     listing: {
-      id_extern: String(a.id),
-      offer_type: offerType,
-      title: a.title,
-      price,
-      price_original: priceOriginal,
-      currency,
-      zone: inChisinauCity ? a.district?.value?.translated : cityName,
-      city: inChisinauMun ? "Chișinău" : cityName,
-      street: normalizeStreet(a.street?.value ?? ""),
-      houseNumber: normalizeHouseNumber(a.appartment?.value ?? ""),
+      ...f,
       m2,
       rooms: rooms.rooms,
       floor: parseFloor(floor.translated),
+      land_area: null,
+      levels: null,
       housing_type: fond.translated,
       property_kind: rooms.kind,
     },

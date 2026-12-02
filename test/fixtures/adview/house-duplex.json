@@ -1,0 +1,303 @@
+{
+  "id": "104122146",
+  "title": "Duplex 140 m² pe teren 3 ari",
+  "price": {
+    "id": 2,
+    "value": {
+      "bargain": false,
+      "down_payment": 0,
+      "measurement": "UNIT_EUR",
+      "mode": "PM_FIXED",
+      "unit": "UNIT_EUR",
+      "value": 159000
+    },
+    "__typename": "FeatureValue"
+  },
+  "offerType": {
+    "id": 1,
+    "value": {
+      "abbreviations": {},
+      "translated": "Vând",
+      "value": 776
+    },
+    "__typename": "FeatureValue"
+  },
+  "region": {
+    "id": 7,
+    "value": {
+      "abbreviations": {},
+      "translated": "Ialoveni",
+      "value": 12886
+    },
+    "__typename": "FeatureValue"
+  },
+  "city": {
+    "id": 8,
+    "value": {
+      "abbreviations": {},
+      "translated": "Ialoveni",
+      "value": 13932
+    },
+    "__typename": "FeatureValue"
+  },
+  "district": {
+    "id": 9,
+    "value": {
+      "abbreviations": {},
+      "translated": "Centru",
+      "value": 15192
+    },
+    "__typename": "FeatureValue"
+  },
+  "street": {
+    "id": 10,
+    "value": "str. Codru",
+    "__typename": "FeatureValue"
+  },
+  "appartment": {
+    "id": 11,
+    "value": "-",
+    "__typename": "FeatureValue"
+  },
+  "groups": [
+    {
+      "title": "Tipul ofertei",
+      "controls": [
+        {
+          "title": "Tipul ofertei",
+          "with_link": true,
+          "feature": {
+            "id": 1,
+            "type": "FEATURE_OFFER_TYPE",
+            "value": {
+              "abbreviations": {},
+              "translated": "Vând",
+              "value": 776
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "General",
+      "controls": [
+        {
+          "title": "Preț",
+          "with_link": false,
+          "feature": {
+            "id": 2,
+            "type": "FEATURE_PRICE",
+            "value": {
+              "bargain": false,
+              "down_payment": 0,
+              "measurement": "UNIT_EUR",
+              "mode": "PM_FIXED",
+              "unit": "UNIT_EUR",
+              "value": 159000
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "Caracteristici",
+      "controls": [
+        {
+          "title": "Tip",
+          "with_link": true,
+          "feature": {
+            "id": 1311,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Duplex",
+              "value": 43944
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață locativă",
+          "with_link": false,
+          "feature": {
+            "id": 239,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 140
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafața totală",
+          "with_link": false,
+          "feature": {
+            "id": 244,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 140
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de camere",
+          "with_link": false,
+          "feature": {
+            "id": 588,
+            "type": "FEATURE_INT",
+            "value": 3,
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Nivele",
+          "with_link": true,
+          "feature": {
+            "id": 249,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "2 etaje",
+              "value": 1643
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Starea casei",
+          "with_link": true,
+          "feature": {
+            "id": 254,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Variantă albă",
+              "value": 1648
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafața terenului",
+          "with_link": false,
+          "feature": {
+            "id": 245,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_ARE",
+              "value": 3
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Bloc sanitar",
+          "with_link": true,
+          "feature": {
+            "id": 252,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "2",
+              "value": 950
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Instalații sanitare",
+          "with_link": true,
+          "feature": {
+            "id": 1622,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu instalații sanitare",
+              "value": 27757
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Canalizare",
+          "with_link": true,
+          "feature": {
+            "id": 1623,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu canalizare",
+              "value": 27759
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Gazeificare",
+          "with_link": true,
+          "feature": {
+            "id": 1624,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Cu gazificare",
+              "value": 27761
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Autorul anunțului",
+          "with_link": true,
+          "feature": {
+            "id": 795,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Agenție",
+              "value": 18894
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Balcon",
+          "with_link": true,
+          "feature": {
+            "id": 250,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "1",
+              "value": 920
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    }
+  ]
+}

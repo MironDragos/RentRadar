@@ -1,16 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
 import PriceChartSection from "./components/PriceChartSection";
+import { kindLabel } from "./lib/property";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
 type Deal = {
   id: string;
   zone: string;
-  rooms: number;
+  rooms: number | null;
   m2: number;
   price_per_m2: number;
   price: number;
+  property_kind?: string;
+  discount_pct?: number;
 };
 
 export default function Home() {
@@ -21,6 +24,7 @@ export default function Home() {
     avgPricem2History: [],
   });
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [houseDeals, setHouseDeals] = useState<Deal[]>([]);
 
   useEffect(() => {
     async function getData() {
@@ -32,6 +36,7 @@ export default function Home() {
       const dealsData = await dealsRes.json();
       setStats((prev) => ({ ...prev, ...statsData }));
       setDeals(dealsData.dealsVanzare.slice(0, 3));
+      setHouseDeals((dealsData.dealsCase ?? []).slice(0, 3));
     }
     getData();
   }, []);
@@ -100,26 +105,15 @@ export default function Home() {
           </a>
         </div>
 
-        <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-3">
-          {deals.map((deal: Deal) => (
-            <a key={deal.id} href={`/listings/${deal.id}`}>
-              <div className="bg-panel p-4 transition hover:bg-bg sm:p-6">
-                <h3 className="mt-2 font-body text-lg font-bold">
-                  {deal.rooms === 0
-                    ? "Garsoniera"
-                    : deal.rooms === 1
-                      ? "O camera"
-                      : deal.rooms + " camere"}
-                  , {deal.zone}
-                </h3>
-                <p className="mt-4 font-mono text-2xl">{deal.price} €</p>
-                <p className="font-mono text-xs text-text/50">
-                  {deal.price_per_m2} €/m²
-                </p>
-              </div>
-            </a>
-          ))}
-        </div>
+        <DealGrid deals={deals} />
+        {houseDeals.length > 0 && (
+          <>
+            <h3 className="mb-4 mt-10 font-mono text-xs uppercase tracking-widest text-text/50">
+              Case
+            </h3>
+            <DealGrid deals={houseDeals} />
+          </>
+        )}
       </section>
     </main>
   );
@@ -156,6 +150,29 @@ function StatWindow({
       >
         {value}
       </span>
+    </div>
+  );
+}
+
+function DealGrid({ deals }: { deals: Deal[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-3">
+      {deals.map((deal: Deal) => (
+        <a key={deal.id} href={`/listings/${deal.id}`}>
+          <div className="bg-panel p-4 transition hover:bg-bg sm:p-6">
+            <h3 className="mt-2 font-body text-lg font-bold">
+              {kindLabel(deal.property_kind, deal.rooms)}, {deal.zone}
+            </h3>
+            <p className="mt-4 font-mono text-2xl">{deal.price} €</p>
+            <p className="font-mono text-xs text-text/50">
+              {deal.price_per_m2} €/m²
+              {deal.discount_pct !== undefined
+                ? ` · −${Math.round(Number(deal.discount_pct))}% față de zonă`
+                : ""}
+            </p>
+          </div>
+        </a>
+      ))}
     </div>
   );
 }

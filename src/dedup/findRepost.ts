@@ -1,4 +1,4 @@
-import type { Listing } from "../types/listing.js";
+import { isHouseKind, type Listing } from "../types/listing.js";
 import type { Queryable } from "../repositories/repositoryListings.js";
 import { isRepostMatch, REPOST_RULES, type MatchFields } from "./rules.js";
 
@@ -13,6 +13,9 @@ const toFields = (l: Listing): MatchFields => ({
   offerType: l.offer_type,
   m2: l.m2,
   priceEur: l.price,
+  kind: l.property_kind,
+  landArea: l.land_area,
+  levels: l.levels,
 });
 
 /** Finds an earlier ad (active or not) that `listing` is a repost of. */
@@ -26,12 +29,16 @@ export async function findRepost(
   today.setHours(0, 0, 0, 0);
 
   // Cheap SQL prefilter on exact fields; the rules decide the rest.
+  // Apartments: same rooms + floor. Houses: same kind (they have neither; the
+  // always-true ($3,$4) clause only keeps the shared parameter list valid).
+  const house = isHouseKind(listing.property_kind);
   const r = await db.query(
     `SELECT id, canonical_id, street, house_number, zone, rooms, floor, offer_type,
-            m2, price, last_check
+            m2, price, last_check, property_kind, land_area, levels
      FROM listing
      WHERE id_extern <> $1
-       AND offer_type = $2 AND rooms = $3 AND floor = $4
+       AND offer_type = $2
+       AND ${house ? "property_kind = $10 AND ($3::int, $4::int) IS NOT DISTINCT FROM ($3::int, $4::int)" : "rooms = $3 AND floor = $4"}
        AND last_check >= $5::date - $6::int
        AND CASE WHEN $7 <> ''
              THEN lower(street) = $8 AND house_number = $7
@@ -40,6 +47,7 @@ export async function findRepost(
     [
       listing.id_extern, listing.offer_type, listing.rooms, listing.floor,
       today, REPOST_RULES.windowDays, listing.houseNumber, listing.street, listing.zone,
+      ...(house ? [listing.property_kind] : []),
     ],
   );
 
@@ -56,6 +64,9 @@ export async function findRepost(
           offerType: row.offer_type,
           m2: Number(row.m2),
           priceEur: Number(row.price),
+          kind: row.property_kind,
+          landArea: row.land_area === null ? null : Number(row.land_area),
+          levels: row.levels,
           lastSeen: new Date(row.last_check),
         },
         today,
