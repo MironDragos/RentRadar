@@ -132,6 +132,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       expect((await row(c.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
     });
 
+    describe("houses", () => {
+      const house = {
+        street: "pacii", houseNumber: "2", zone: "Durlești", rooms: null, floor: null, m2: 200,
+        land_area: 6, levels: 2, property_kind: "house" as const, housing_type: null,
+      };
+
+      it("stores land and levels", async () => {
+        const h = makeListing({ ...house, price: 300000, price_original: 300000 });
+        expect(await saveListing(h, pool)).toBe("inserted");
+        expect(await row(h.id_extern)).toMatchObject({ rooms: null, floor: null, land_area: "6.00", levels: 2 });
+      });
+
+      it("links a house repost 10% cheaper the next day", async () => {
+        const a = makeListing({ ...house, price: 300000, price_original: 300000 });
+        await saveListing(a, pool);
+        await nextDay();
+        const b = makeListing({ ...house, price: 270000, price_original: 270000 });
+        expect(await saveListing(b, pool)).toBe("repost");
+        expect((await row(b.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
+        expect(await history()).toHaveLength(1);
+      });
+
+      it("never links an apartment and a house at the same address", async () => {
+        const a = makeListing({ street: "pacii", houseNumber: "2", zone: "Durlești", m2: 200, price: 300000, price_original: 300000 });
+        await saveListing(a, pool);
+        await nextDay();
+        const h = makeListing({ ...house, price: 300000, price_original: 300000 });
+        expect(await saveListing(h, pool)).toBe("inserted");
+      });
+    });
+
     it("does not link to an ad last seen more than 60 days ago", async () => {
       const a = makeListing(apartment);
       await saveListing(a, pool);
