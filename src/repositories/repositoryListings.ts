@@ -37,15 +37,18 @@ export async function insertListing(
   const r = await db.query(
     `INSERT INTO listing (id_extern, offer_type, title, price, price_original, currency,
        zone, city, street, house_number, m2, rooms, floor, housing_type, property_kind,
-       link, canonical_id, land_area, levels, last_check, active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, NOW(), true)
+       link, canonical_id, land_area, levels, images, lat, lon, total_floors, posted_at,
+       last_check, active)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,
+       NOW(), true)
      RETURNING id`,
     [
       listing.id_extern, listing.offer_type, listing.title, listing.price,
       listing.price_original, listing.currency, listing.zone, listing.city,
       listing.street, listing.houseNumber, listing.m2, listing.rooms, listing.floor,
       listing.housing_type, listing.property_kind, linkFor(listing.id_extern), canonicalId,
-      listing.land_area, listing.levels,
+      listing.land_area, listing.levels, listing.images, listing.lat, listing.lon,
+      listing.total_floors, listing.posted_at,
     ],
   );
   return r.rows[0].id;
@@ -57,13 +60,15 @@ export async function updateSeenListing(db: Queryable, listing: Listing): Promis
     `UPDATE listing SET title = $1, price = $2, price_original = $3, currency = $4,
        zone = $5, city = $6, street = $7, house_number = $8, m2 = $9, rooms = $10,
        floor = $11, housing_type = $12, property_kind = $13, link = $14,
-       land_area = $16, levels = $17, last_check = NOW(), active = true
+       land_area = $16, levels = $17, images = $18, lat = $19, lon = $20,
+       total_floors = $21, posted_at = $22, last_check = NOW(), active = true
      WHERE id_extern = $15`,
     [
       listing.title, listing.price, listing.price_original, listing.currency,
       listing.zone, listing.city, listing.street, listing.houseNumber, listing.m2,
       listing.rooms, listing.floor, listing.housing_type, listing.property_kind,
       linkFor(listing.id_extern), listing.id_extern, listing.land_area, listing.levels,
+      listing.images, listing.lat, listing.lon, listing.total_floors, listing.posted_at,
     ],
   );
 }
@@ -117,7 +122,8 @@ export async function newestAdId(db: Queryable, apartmentId: number): Promise<nu
 /**
  * Applies a sighting of `listing` to its apartment (the canonical row):
  * records a price change if the original price moved, then copies the
- * current price and link. Returns true if the price changed.
+ * current price and link (plus photos, map point and floors when the ad has
+ * them). Returns true if the price changed.
  */
 export async function updateApartmentFromAd(
   db: Queryable,
@@ -146,10 +152,15 @@ export async function updateApartmentFromAd(
   }
   await db.query(
     `UPDATE listing SET price = $2, price_original = $3, currency = $4, link = $5,
-       last_check = NOW(), active = true
+       last_check = NOW(), active = true,
+       -- The newest ad also brings the photos, map point and floors.
+       images = CASE WHEN cardinality($6::text[]) > 0 THEN $6::text[] ELSE images END,
+       lat = coalesce($7, lat), lon = coalesce($8, lon),
+       total_floors = coalesce($9, total_floors), posted_at = coalesce($10, posted_at)
      WHERE id = $1`,
     [apartmentId, listing.price, listing.price_original, listing.currency,
-     linkFor(listing.id_extern)],
+     linkFor(listing.id_extern), listing.images, listing.lat, listing.lon,
+     listing.total_floors, listing.posted_at],
   );
   return changed;
 }

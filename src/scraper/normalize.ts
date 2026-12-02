@@ -27,3 +27,16 @@ export function normalizeHouseNumber(raw: string): string {
   const s = raw.trim().toUpperCase().replace(/\s+/g, ""); // "19 A" -> "19A"
   return HOUSE_NUMBER_PLACEHOLDERS.has(s) ? "" : s;
 }
+
+/** 999.md spells some districts more than one way; keep one spelling. */
+const ZONE_SPELLINGS: Record<string, string> = { "Rîșcani": "Râșcani" };
+
+/** Comma-below ș/ț instead of the old cedilla ş/ţ that 999.md sometimes uses. */
+export function normalizePlace(name: string): string {
+  return name.replace(/[şţŞŢ]/g, (c) => ({ ş: "ș", ţ: "ț", Ş: "Ș", Ţ: "Ț" })[c]!);
+}
+
+export function normalizeZone(zone: string): string {
+  const z = normalizePlace(zone);
+  return ZONE_SPELLINGS[z] ?? z;
+}
