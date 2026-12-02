@@ -5,6 +5,7 @@ import type { ScrapeResult } from "./scrape.js";
 import type { SaveOutcome } from "../services/serviceListings.js";
 import { markInactiveSince, updateLastCheck } from "../repositories/repositoryListings.js";
 import { shouldMarkInactive } from "./runGuard.js";
+import { recordZoneStats } from "../stats/zoneStats.js";
 
 export type RunDeps = {
   db: Pool;
@@ -139,6 +140,15 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
     if (canMark) {
       cat.inactiveMarked = await markInactiveSince(db, startedAt, CATEGORY_KINDS[c]);
       summary.inactiveMarked = (summary.inactiveMarked ?? 0) + cat.inactiveMarked;
+    }
+  }
+
+  // Zone history for trends. Sample runs see only a few pages: skip them.
+  if (markInactive) {
+    try {
+      await recordZoneStats(db, startedAt);
+    } catch (err: any) {
+      console.error("ZONE STATS FAILED:", err?.message ?? err);
     }
   }
 
