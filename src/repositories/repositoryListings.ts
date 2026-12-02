@@ -87,10 +87,16 @@ export async function updateLastCheck(db: Queryable, idExtern: string): Promise<
   );
 }
 
-export async function markInactiveSince(db: Queryable, runStartDate: Date): Promise<number> {
+/** Retires listings of the given kinds that the run didn't see. */
+export async function markInactiveSince(
+  db: Queryable,
+  runStartDate: Date,
+  kinds: readonly string[],
+): Promise<number> {
   const r = await db.query(
-    "UPDATE listing SET active = false WHERE last_check < $1 AND active = true",
-    [runStartDate],
+    `UPDATE listing SET active = false
+     WHERE last_check < $1 AND active = true AND property_kind = ANY($2::text[])`,
+    [runStartDate, [...kinds]],
   );
   return r.rowCount ?? 0;
 }
