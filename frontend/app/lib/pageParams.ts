@@ -14,3 +14,6 @@ export const flat = (sp: SP): Record<string, string> =>
 export const zonesParam = (sp: SP) => (/^[a-z0-9-]+(,[a-z0-9-]+)*$/.test(one(sp, "zona")) ? one(sp, "zona") : undefined);
 
 export const pageParam = (sp: SP) => (/^\d{1,4}$/.test(one(sp, "pagina")) ? one(sp, "pagina") : undefined);
+
+/** City slug from ?oras=, or undefined when missing or unsafe (then the API uses Chișinău). */
+export const cityParam = (sp: SP) => (/^[a-z0-9-]{1,80}$/.test(one(sp, "oras")) ? one(sp, "oras") : undefined);
