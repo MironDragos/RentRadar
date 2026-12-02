@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { Listing } from "../types/listing.js";
+import { CATEGORIES, CATEGORY_KINDS, type Category } from "./categories.js";
 import type { ScrapeResult } from "./scrape.js";
 import type { SaveOutcome } from "../services/serviceListings.js";
 import { markInactiveSince, updateLastCheck } from "../repositories/repositoryListings.js";
@@ -7,7 +8,7 @@ import { shouldMarkInactive } from "./runGuard.js";
 
 export type RunDeps = {
   db: Pool;
-  collectLinks: () => Promise<string[]>;
+  collectLinks: () => Promise<Record<Category, string[]>>;
   scrape: (link: string) => Promise<ScrapeResult>;
   saveListing: (listing: Listing, db: Pool) => Promise<SaveOutcome>;
   /** Pages fetched in parallel. Saves always run one at a time. */
@@ -22,6 +23,15 @@ export type RunSummary = {
   failed: number;
   outcomes: Record<SaveOutcome, number>;
   rateLimited: boolean;
+  /** Total across categories; null if every category was skipped. */
+  inactiveMarked: number | null;
+  byCategory: Record<Category, CategorySummary>;
+};
+
+export type CategorySummary = {
+  linksFound: number;
+  /** Failures that say the site misbehaved (fetch/HTTP/save), not that the ad was odd. */
+  siteFailed: number;
   inactiveMarked: number | null;
 };
 
@@ -30,22 +40,21 @@ const idFromLink = (link: string) => link.split("/").pop()?.split("?")[0] ?? nul
 export async function runScrape(deps: RunDeps): Promise<RunSummary> {
   const { db, concurrency = 7, markInactive = true } = deps;
   const startedAt = new Date();
+  const collected = await deps.collectLinks();
+  const categoryOf = new Map<string, Category>();
+  for (const c of CATEGORIES) for (const l of collected[c]) categoryOf.set(l, c);
   // Older ads (lower ids) first: an old ad that is still online is seen before
   // any newer copy of it, so the copy isn't mistaken for a repost.
   const idNum = (l: string) => Number(idFromLink(l)) || 0;
-  const links = (await deps.collectLinks()).sort((a, b) => idNum(a) - idNum(b));
+  const links = [...categoryOf.keys()].sort((a, b) => idNum(a) - idNum(b));
 
-  // Baseline = best of the last 7 finished runs. A one-off bad run can't lower
-  // it, and a lasting market drop stops blocking after a week.
-  const previous = await db.query(
-    `SELECT max(links_found) AS n FROM (
-       SELECT links_found FROM scrape_run WHERE finished_at IS NOT NULL
-       ORDER BY started_at DESC LIMIT 7) recent`,
-  );
-  const previousLinksFound: number | null = previous.rows[0]?.n ?? null;
+  const linksByCategory = Object.fromEntries(
+    CATEGORIES.map((c) => [c, collected[c].length]),
+  ) as Record<Category, number>;
+  const baselines = await previousLinksByCategory(db);
   const run = await db.query(
-    "INSERT INTO scrape_run (started_at, links_found) VALUES ($1, $2) RETURNING id",
-    [startedAt, links.length],
+    "INSERT INTO scrape_run (started_at, links_found, links_by_category) VALUES ($1, $2, $3) RETURNING id",
+    [startedAt, links.length, JSON.stringify(linksByCategory)],
   );
   const runId: number = run.rows[0].id;
 
@@ -56,7 +65,11 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
     outcomes: { inserted: 0, repost: 0, price_changed: 0, unchanged: 0, initialized: 0 },
     rateLimited: false,
     inactiveMarked: null,
+    byCategory: Object.fromEntries(
+      CATEGORIES.map((c) => [c, { linksFound: linksByCategory[c], siteFailed: 0, inactiveMarked: null }]),
+    ) as Record<Category, CategorySummary>,
   };
+  const siteFailure = (link: string) => summary.byCategory[categoryOf.get(link)!].siteFailed++;
 
   const recordFailure = async (link: string, reason: string, raw?: unknown) => {
     summary.failed++;
@@ -81,6 +94,7 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
         // We couldn't look at the page: keep the listing alive rather than guess.
         const id = idFromLink(link);
         if (id) await updateLastCheck(db, id);
+        siteFailure(link);
         await recordFailure(link, `fetch_error: ${message}`);
         continue;
       }
@@ -95,20 +109,31 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
         summary.outcomes[outcome]++;
         summary.scrapedOk++;
       } catch (err: any) {
+        siteFailure(link);
         await recordFailure(link, `save_error: ${err?.message ?? err}`);
       }
     }
   }
 
-  const canMark =
-    markInactive &&
-    shouldMarkInactive({
-      linksFound: links.length,
-      previousLinksFound,
-      rateLimited: summary.rateLimited,
-      failed: summary.failed,
-    });
-  if (canMark) summary.inactiveMarked = await markInactiveSince(db, startedAt);
+  // Each category is judged on its own, so a blocked house list can't retire
+  // apartments (or the reverse). Parse rejections don't count: they're about
+  // the ad, not the site.
+  for (const c of CATEGORIES) {
+    const cat = summary.byCategory[c];
+    const canMark =
+      markInactive &&
+      cat.linksFound > 0 &&
+      shouldMarkInactive({
+        linksFound: cat.linksFound,
+        previousLinksFound: baselines[c],
+        rateLimited: summary.rateLimited,
+        failed: cat.siteFailed,
+      });
+    if (canMark) {
+      cat.inactiveMarked = await markInactiveSince(db, startedAt, CATEGORY_KINDS[c]);
+      summary.inactiveMarked = (summary.inactiveMarked ?? 0) + cat.inactiveMarked;
+    }
+  }
 
   await db.query(
     `UPDATE scrape_run SET finished_at = now(), scraped_ok = $2, failed = $3,
@@ -120,4 +145,20 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
 
   console.log(`RUN SUMMARY ${JSON.stringify(summary)}`);
   return summary;
+}
+
+/**
+ * Per-category baseline = best of the last 7 finished runs. A one-off bad run
+ * can't lower it, and a lasting market drop stops blocking after a week.
+ * Runs from before houses only stored links_found, which was all apartments.
+ */
+async function previousLinksByCategory(db: Pool): Promise<Record<Category, number | null>> {
+  const r = await db.query(
+    `SELECT max(coalesce((links_by_category->>'apartments')::int,
+                         CASE WHEN links_by_category IS NULL THEN links_found END)) AS apartments,
+            max((links_by_category->>'houses')::int) AS houses
+     FROM (SELECT links_found, links_by_category FROM scrape_run
+           WHERE finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 7) recent`,
+  );
+  return { apartments: r.rows[0]?.apartments ?? null, houses: r.rows[0]?.houses ?? null };
 }

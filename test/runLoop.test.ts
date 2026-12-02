@@ -31,7 +31,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
   it("keeps going when single listings fail", async () => {
     const summary = await runScrape({
       db: pool,
-      collectLinks: async () => links,
+      collectLinks: async () => ({ apartments: links, houses: [] }),
       saveListing,
       scrape: async (link) => {
         if (link === links[3]) return { ok: false, reason: "missing_floor", raw: { a: 1 } };
@@ -51,7 +51,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
   it("marks unseen listings inactive after a complete run", async () => {
     await seedStale();
     const summary = await runScrape({
-      db: pool, collectLinks: async () => links, saveListing, scrape: async (l) => okResult(l),
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing, scrape: async (l) => okResult(l),
     });
     expect(summary.inactiveMarked).toBe(1);
     expect(await count("SELECT count(*) n FROM listing WHERE id_extern='stale' AND active")).toBe(0);
@@ -61,7 +61,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     await seedStale();
     const summary = await runScrape({
       db: pool,
-      collectLinks: async () => links,
+      collectLinks: async () => ({ apartments: links, houses: [] }),
       saveListing,
       scrape: async (link) => {
         if (link === links[4]) throw new Error("RATE_LIMITED");
@@ -81,7 +81,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     );
     await seedStale();
     const summary = await runScrape({
-      db: pool, collectLinks: async () => links, saveListing, scrape: async (l) => okResult(l),
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing, scrape: async (l) => okResult(l),
     });
     expect(summary.inactiveMarked).toBeNull();
     expect(await count("SELECT count(*) n FROM listing WHERE id_extern='stale' AND active")).toBe(1);
@@ -95,7 +95,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     );
     await runScrape({
       db: pool,
-      collectLinks: async () => links,
+      collectLinks: async () => ({ apartments: links, houses: [] }),
       saveListing,
       scrape: async (link) => {
         if (link === links[5]) throw new Error("fetch failed");
@@ -113,7 +113,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     );
     await seedStale();
     const summary = await runScrape({
-      db: pool, collectLinks: async () => links, saveListing, scrape: async (l) => okResult(l),
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing, scrape: async (l) => okResult(l),
     });
     // 10 links vs best-of-last-7 = 11 → 90.9% → allowed (the 100 is 8 runs old).
     expect(summary.inactiveMarked).toBe(1);
@@ -122,7 +122,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     const seen: string[] = [];
     await runScrape({
       db: pool,
-      collectLinks: async () => [...links].reverse(),
+      collectLinks: async () => ({ apartments: [...links].reverse(), houses: [] }),
       saveListing,
       concurrency: 1,
       scrape: async (l) => {
@@ -131,5 +131,114 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
       },
     });
     expect(seen).toEqual(links);
+  });
+
+  describe("two categories", () => {
+    const houseLinks = Array.from({ length: 10 }, (_, i) => `https://999.md/ro/${2000 + i}`);
+    const houseResult = (link: string): ScrapeResult => ({
+      ok: true,
+      listing: makeListing({
+        id_extern: idOf(link), property_kind: "house", rooms: null, floor: null,
+        land_area: 6, levels: Number(idOf(link)) % 20, housing_type: null,
+      }),
+    });
+    const both = async () => ({ apartments: links, houses: houseLinks });
+    const isHouse = (l: string) => houseLinks.includes(l);
+    const seedStaleHouse = () =>
+      pool.query(
+        `INSERT INTO listing (id_extern, title, price, m2, zone, offer_type, link, last_check, active, property_kind)
+         VALUES ('stale-house', 'x', 1, 150, 'Durlești', 'Vând', 'x', CURRENT_DATE - 3, true, 'house')`,
+      );
+    const active = (id: string) =>
+      count(`SELECT count(*) n FROM listing WHERE id_extern='${id}' AND active`);
+
+    it("keeps houses alive when the house pages are blocked, still retires apartments", async () => {
+      await seedStale();
+      await seedStaleHouse();
+      const summary = await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => {
+          if (isHouse(l)) throw new Error("HTTP_403");
+          return okResult(l);
+        },
+      });
+      expect(await active("stale")).toBe(0);
+      expect(await active("stale-house")).toBe(1);
+      expect(summary.byCategory.houses).toMatchObject({ linksFound: 10, siteFailed: 10, inactiveMarked: null });
+      expect(summary.byCategory.apartments).toMatchObject({ linksFound: 10, siteFailed: 0, inactiveMarked: 1 });
+    });
+
+    it("keeps apartments alive when the apartment pages are blocked, still retires houses", async () => {
+      await seedStale();
+      await seedStaleHouse();
+      await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => {
+          if (!isHouse(l)) throw new Error("HTTP_500");
+          return houseResult(l);
+        },
+      });
+      expect(await active("stale")).toBe(1);
+      expect(await active("stale-house")).toBe(0);
+    });
+
+    it("does not count rejected ads as site failures", async () => {
+      await seedStale();
+      const summary = await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => {
+          if ([links[0], links[1], links[2]].includes(l)) return { ok: false, reason: "sanity_check" };
+          return isHouse(l) ? houseResult(l) : okResult(l);
+        },
+      });
+      expect(summary.failed).toBe(3);
+      expect(summary.byCategory.apartments.siteFailed).toBe(0);
+      expect(await active("stale")).toBe(0);
+    });
+
+    it("stores link counts per category", async () => {
+      await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => (isHouse(l) ? houseResult(l) : okResult(l)),
+      });
+      const run = (await pool.query("SELECT links_found, links_by_category FROM scrape_run")).rows[0];
+      expect(run).toEqual({ links_found: 20, links_by_category: { apartments: 10, houses: 10 } });
+    });
+
+    it("compares each category with its own baseline", async () => {
+      await pool.query(
+        `INSERT INTO scrape_run (started_at, finished_at, links_found, links_by_category)
+         VALUES (now(), now(), 110, '{"apartments": 10, "houses": 100}')`,
+      );
+      await seedStale();
+      await seedStaleHouse();
+      await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => (isHouse(l) ? houseResult(l) : okResult(l)),
+      });
+      expect(await active("stale")).toBe(0);
+      expect(await active("stale-house")).toBe(1);
+    });
+
+    it("uses links_found as the apartment baseline for runs before houses", async () => {
+      await pool.query("INSERT INTO scrape_run (started_at, finished_at, links_found) VALUES (now(), now(), 100)");
+      await seedStale();
+      await seedStaleHouse();
+      await runScrape({
+        db: pool, collectLinks: both, saveListing,
+        scrape: async (l) => (isHouse(l) ? houseResult(l) : okResult(l)),
+      });
+      expect(await active("stale")).toBe(1);
+      expect(await active("stale-house")).toBe(0);
+    });
+
+    it("never retires a category that found no links", async () => {
+      await seedStaleHouse();
+      await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+        scrape: async (l) => okResult(l),
+      });
+      expect(await active("stale-house")).toBe(1);
+    });
   });
 });

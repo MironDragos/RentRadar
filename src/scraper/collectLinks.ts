@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import { userAgents } from "./userAgents.js";
+import { CATEGORIES, CATEGORY_PATH, type Category } from "./categories.js";
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -9,7 +10,14 @@ function randomDelay(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export async function collectLinks(pages = 9999) {
+/** Links of every category, collected one category after the other. */
+export async function collectAllLinks(pages = 9999): Promise<Record<Category, string[]>> {
+  const out = {} as Record<Category, string[]>;
+  for (const c of CATEGORIES) out[c] = await collectLinks(c, pages);
+  return out;
+}
+
+export async function collectLinks(category: Category, pages = 9999): Promise<string[]> {
   const randomUA =
     userAgents[Math.floor(Math.random() * userAgents.length)] ?? userAgents[0]!;
 
@@ -21,7 +29,7 @@ export async function collectLinks(pages = 9999) {
   for (var i = 0; i < pages; i++) {
     try {
       await page.goto(
-        `https://999.md/ro/list/real-estate/apartments-and-rooms?page=${i + 1}`,
+        `https://999.md/ro/list/real-estate/${CATEGORY_PATH[category]}?page=${i + 1}`,
       );
       await page.waitForSelector("a h4");
 
