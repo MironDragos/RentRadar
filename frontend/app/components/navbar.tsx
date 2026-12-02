@@ -1,72 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useSaved } from "../lib/saved";
 
 const LINKS = [
-  { href: "/listings", label: "Anunțuri" },
-  { href: "/deals", label: "Oferte bombă" },
-  { href: "/stats", label: "Statistici" },
+  { href: "/cauta", label: "Caută" },
+  { href: "/oferte", label: "Oferte" },
+  { href: "/scaderi", label: "Scăderi de preț" },
+  { href: "/zone", label: "Zone" },
+  { href: "/statistici", label: "Statistici" },
 ];
 
 export default function Navbar() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const path = usePathname();
+  const saved = useSaved();
+  const current = (href: string) => path === href || path.startsWith(`${href}/`);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenuOpen(false);
-    }
-
-    document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [menuOpen]);
+  const linkClass = (on: boolean) =>
+    `whitespace-nowrap py-3 transition-colors ${
+      on ? "text-ink underline decoration-2 underline-offset-[14px]" : "text-ink-2 hover:text-ink"
+    }`;
 
   return (
-    <header className="relative border-b border-line">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5">
-        <Link
-          href="/"
-          className="font-display text-xl tracking-wide text-text sm:text-2xl"
-          onClick={() => setMenuOpen(false)}
-        >
-          RENT<span className="text-accent">RADAR</span>
+    <header className="border-b border-rule bg-paper">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-baseline justify-between gap-x-8 px-4 pt-4 sm:px-6 md:flex-nowrap md:pt-0">
+        <Link href="/" className="font-serif text-[1.6rem] font-semibold tracking-tight text-ink md:py-3">
+          RentRadar
         </Link>
-
-        <button
-          type="button"
-          className="inline-flex items-center gap-2 border border-line px-3 py-2 font-mono text-[10px] uppercase tracking-widest text-text/80 transition-colors hover:border-accent hover:text-accent sm:hidden"
-          aria-expanded={menuOpen}
-          aria-controls="mobile-navigation"
-          onClick={() => setMenuOpen((open) => !open)}
+        <Link
+          href="/salvate"
+          className={`text-sm md:order-last ${linkClass(current("/salvate"))}`}
+          aria-current={current("/salvate") ? "page" : undefined}
         >
-          <span>{menuOpen ? "Închide" : "Meniu"}</span>
-          <span aria-hidden="true" className="flex w-3 flex-col gap-0.5 text-accent">
-            {menuOpen ? (
-              <span className="text-xs leading-none">X</span>
-            ) : (
-              <>
-                <span className="h-px w-3 bg-current" />
-                <span className="h-px w-3 bg-current" />
-                <span className="h-px w-3 bg-current" />
-              </>
-            )}
-          </span>
-        </button>
-
+          Salvate{saved.length > 0 && <span className="ml-1 text-ink-3">({saved.length})</span>}
+        </Link>
         <nav
-          id="mobile-navigation"
-          className={`${menuOpen ? "flex" : "hidden"} absolute inset-x-4 top-18 z-10 flex-col border border-line bg-panel p-3 font-mono text-xs uppercase tracking-widest text-text/80 shadow-lg sm:static sm:flex sm:flex-row sm:items-center sm:gap-8 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:text-xs lg:gap-10`}
+          aria-label="Secțiuni"
+          className="-mx-4 flex w-[calc(100%+2rem)] gap-6 overflow-x-auto px-4 text-sm [scrollbar-width:none] md:mx-0 md:w-auto md:flex-1 md:overflow-visible md:px-0"
         >
-          {LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setMenuOpen(false)}
-              className="border-b border-line px-3 py-3 transition-colors last:border-b-0 hover:text-accent sm:border-0 sm:px-0 sm:py-0 sm:last:border-0"
-            >
-              {link.label}
+          {LINKS.map((l) => (
+            <Link key={l.href} href={l.href} className={linkClass(current(l.href))}
+              aria-current={current(l.href) ? "page" : undefined}>
+              {l.label}
             </Link>
           ))}
         </nav>
