@@ -43,3 +43,35 @@ export type CardItem = {
 };
 
 export type CardPage = { items: CardItem[]; total: number; page: number; pageSize: number };
+
+export type Facets = {
+  cities: { name: string; slug: string; count: number }[];
+  zones: { name: string; slug: string; count: number; group: "sector" | "suburb" | "other" }[];
+  price: { min: number | null; max: number | null };
+  m2: { min: number | null; max: number | null };
+  land: { min: number | null; max: number | null };
+};
+
+export type MapPoints = {
+  points: { id: number; lat: number; lon: number; price: number; kind: string }[];
+  withoutCoords: number;
+  total: number;
+  truncated: boolean;
+};
+
+/** Merges entries that share a slug (e.g. "Bîc" and "Bic") and drops empty slugs. */
+export function mergeBySlug<T extends { slug: string; count: number }>(list: T[]): T[] {
+  const out = new Map<string, T>();
+  for (const x of list) {
+    if (!x.slug) continue;
+    const prev = out.get(x.slug);
+    if (prev) out.set(x.slug, { ...prev, count: prev.count + x.count });
+    else out.set(x.slug, { ...x });
+  }
+  return [...out.values()].sort((a, b) => b.count - a.count);
+}
+
+export async function getFacets(params: Record<string, string | undefined>): Promise<Facets> {
+  const f = await apiGet<Facets>("/facets", params);
+  return { ...f, cities: mergeBySlug(f.cities), zones: mergeBySlug(f.zones) };
+}
