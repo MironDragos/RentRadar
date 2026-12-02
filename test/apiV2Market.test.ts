@@ -36,6 +36,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("v2 market endpoints", () => {
               ($2, 'Chișinău', 'Botanica', 'apartments', 'Vând', '2', 21, 75000, 1500, false)`,
       [ago(30), ago(0)],
     );
+    await pool.query("SELECT refresh_listing_card()");
   });
   afterAll(() => pool.end());
 

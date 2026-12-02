@@ -1,5 +1,5 @@
 /**
- * /v2 query parameters → SQL over the listing_enriched view.
+ * /v2 query parameters → SQL over listing_card (nightly snapshot of listing_enriched).
  * Unknown or invalid values are ignored (never an error).
  */
 import { APARTMENT_KINDS, HOUSE_KINDS } from "../types/listing.js";
@@ -117,7 +117,7 @@ export function parseListingFilters(q: Record<string, unknown>): ListingFilters 
 export type Where = { sql: string; params: unknown[] };
 
 /**
- * WHERE clause over listing_enriched (canonical listings only).
+ * WHERE clause over listing_card (canonical listings only).
  * Apartment-only filters never exclude houses and vice versa, so a filter that
  * doesn't apply to a property type is simply ignored for it.
  * `skip` leaves out one filter (facet counts ignore their own filter).

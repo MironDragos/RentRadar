@@ -152,6 +152,13 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
     }
   }
 
+  // The site reads a nightly snapshot of listing_enriched; rebuild it.
+  try {
+    await db.query("SELECT refresh_listing_card()");
+  } catch (err: any) {
+    console.error("LISTING CARD REFRESH FAILED:", err?.message ?? err);
+  }
+
   await db.query(
     `UPDATE scrape_run SET finished_at = now(), scraped_ok = $2, failed = $3,
        rate_limited = $4, inactive_marked = $5, inactive_skipped = $6
