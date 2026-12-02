@@ -57,6 +57,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     expect(await count("SELECT count(*) n FROM listing WHERE id_extern='stale' AND active")).toBe(0);
   });
 
+  it("rebuilds the site's listing snapshot at the end of every run", async () => {
+    await runScrape({
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing, scrape: async (l) => okResult(l),
+    });
+    expect(await count("SELECT count(*) n FROM listing_card")).toBe(10);
+  });
+
   it("does not mark anything inactive after a rate-limited run", async () => {
     await seedStale();
     const summary = await runScrape({

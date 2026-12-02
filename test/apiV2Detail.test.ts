@@ -24,6 +24,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings/:id", () => {
     id.otherZone = await seed(pool, { price: 60000, m2: 50, zone: "Centru" });
     id.otherRooms = await seed(pool, { price: 60000, m2: 50, rooms: 3 });
     id.inactive = await seed(pool, { price: 60000, m2: 50, active: false });
+    await pool.query("SELECT refresh_listing_card()");
   });
   afterAll(() => pool.end());
 
