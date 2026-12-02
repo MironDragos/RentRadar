@@ -15,6 +15,13 @@ export default function StatsPage() {
     avgArea: "",
     avgPricem2History: []
   });
+  const [houses, setHouses] = useState<{
+    total: number;
+    avgSalePrice: number;
+    avgSalePricePerM2: number;
+    avgMonthlyRent: number;
+    perZone: { zone: string; avgSalePricePerM2: number; count: number }[];
+  } | null>(null);
   const [bySector, setBySector] = useState<
     { zone: string; avgchirie: number; avgvanzare: number; }[]
   >([]);
@@ -24,6 +31,7 @@ export default function StatsPage() {
       const data = await res.json();
       setOverView(data);
       setBySector(data.avgPricesPerSector ?? []);
+      setHouses(data.houses ?? null);
     }
     getData();
   }, []);
@@ -66,6 +74,32 @@ export default function StatsPage() {
         />
         <StatWindow label="Suprafață medie" value={`${overView.avgArea} m²`} />
       </div>
+
+      {/* CASE — municipiul Chișinău */}
+      {houses && houses.total > 0 && (
+        <div className="mt-16">
+          <h2 className="mb-8 font-display text-2xl tracking-wide">CASE</h2>
+          <div className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-2 md:grid-cols-4">
+            <StatWindow label="Case urmărite" value={houses.total.toLocaleString("ro-RO")} lit />
+            <StatWindow label="Preț mediu vânzare" value={`${houses.avgSalePrice.toLocaleString("ro-RO")} €`} />
+            <StatWindow label="Preț mediu / m²" value={`${houses.avgSalePricePerM2} €`} />
+            <StatWindow label="Chirie lunară medie" value={`${houses.avgMonthlyRent} €`} />
+          </div>
+          {houses.perZone.length > 0 && (
+            <div className="mt-px grid grid-cols-1 gap-px border border-t-0 border-line bg-line sm:grid-cols-2 md:grid-cols-3">
+              {houses.perZone.map((z) => (
+                <div key={z.zone} className="flex items-baseline justify-between bg-bg px-6 py-4">
+                  <span className="font-body text-sm">{z.zone}</span>
+                  <span className="font-mono text-sm text-accent">
+                    {z.avgSalePricePerM2} €/m²
+                    <span className="ml-2 text-text/40">({z.count})</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* GRAFIC EVOLUȚIE */}
       <div className="mt-16">
