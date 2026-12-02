@@ -5,6 +5,9 @@ import Badge from "./Badge";
 import PhotoOrPlaceholder from "./PhotoOrPlaceholder";
 import SaveButton from "./SaveButton";
 
+/** Smaller gaps under the average are noise, not a deal. */
+export const MIN_DISCOUNT_BADGE = 5;
+
 const PER: Record<string, string> = { "De închiriat lunar": "/lună", "De închiriat pe zi": "/zi" };
 
 export function priceSuffix(offer: string) {
@@ -17,7 +20,7 @@ export function signals(x: CardItem) {
   if (x.last_drop_amount && x.last_drop_amount > 0) {
     out.push({ tone: "drop", text: `−${eur(x.last_drop_amount)} ${relDate(x.last_drop_date)}`.trim() });
   }
-  if (x.discount_pct !== null && x.discount_pct >= 1) {
+  if (x.discount_pct !== null && x.discount_pct >= MIN_DISCOUNT_BADGE) {
     out.push({
       tone: "drop",
       text: `${pct(x.discount_pct)} sub media zonei`,
@@ -30,7 +33,9 @@ export function signals(x: CardItem) {
   return out;
 }
 
-export default function ListingCard({ item, variant = "row", note }: { item: CardItem; variant?: "row" | "tile"; note?: React.ReactNode }) {
+export default function ListingCard({ item, variant = "row", note, priority = false }: {
+  item: CardItem; variant?: "row" | "tile"; note?: React.ReactNode; priority?: boolean;
+}) {
   const line = listingLine(item);
   const isRent = item.offer_type !== "Vând";
   const tags = signals(item);
@@ -54,7 +59,7 @@ export default function ListingCard({ item, variant = "row", note }: { item: Car
   if (variant === "tile") {
     return (
       <article className="group relative">
-        <PhotoOrPlaceholder file={item.thumb} alt={line} className="aspect-[4/3] w-full" />
+        <PhotoOrPlaceholder file={item.thumb} alt={line} className="aspect-[4/3] w-full" priority={priority} />
         <div className="mt-2 flex items-start justify-between gap-2">
           <div>
             {price}
@@ -72,7 +77,7 @@ export default function ListingCard({ item, variant = "row", note }: { item: Car
 
   return (
     <article className="group relative grid grid-cols-[96px_1fr] gap-x-3 gap-y-1 border-b border-rule py-3 sm:grid-cols-[128px_1fr_auto] sm:gap-x-4">
-      <PhotoOrPlaceholder file={item.thumb} alt={line} className="row-span-2 aspect-[4/3] w-full sm:row-span-1" />
+      <PhotoOrPlaceholder file={item.thumb} alt={line} className="row-span-2 aspect-[4/3] w-full sm:row-span-1" priority={priority} />
       <div className="min-w-0">
         <Link href={href} className="block font-medium leading-snug after:absolute after:inset-0 group-hover:underline">
           {line}
