@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
 import { readFileSync } from "node:fs";
 import type pg from "pg";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { slugify } from "../src/api/slug.js";
 import { seed, addDrop } from "./helpers/seed.js";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("008_redesign migration", () => {
@@ -109,5 +110,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("008_redesign migration", () => 
     const r = await enriched(junk);
     expect(Number(r.zone_avg_price_m2)).toBe(10);
     expect(r.discount_pct).toBeNull();
+  });
+
+  it("keeps row-level security on the view (runs as the caller)", async () => {
+    const r = await pool.query(`SELECT reloptions FROM pg_class WHERE relname = 'listing_enriched'`);
+    expect(r.rows[0].reloptions).toContain("security_invoker=on");
+  });
+
+  it("unifies cedilla spellings of zones and cities", async () => {
+    const a = await seed(pool, { price: 50000, m2: 50, zone: "Rîşcani" });
+    const b = await seed(pool, { price: 50000, m2: 50, zone: "Durleşti", city: "Chişinău" });
+    await pool.query(readFileSync("src/db/migration/008_redesign.sql", "utf8"));
+    const r = await pool.query(`SELECT id, zone, city FROM listing WHERE id = ANY($1) ORDER BY id`, [[a, b]]);
+    expect(r.rows.map((x) => [x.zone, x.city])).toEqual([["Râșcani", "Chișinău"], ["Durlești", "Chișinău"]]);
+  });
+
+  it("matches TS slugify for every kind of name", async () => {
+    const names = ["Râșcani", "Poșta Veche", "Bălți", "Ștefan Vodă", "ŞOLDĂNEŞTI", "Țînțăreni", "Îsăcești",
+      "Çadır-Lunga", "Gölbaşı", "Rîşcani", "Posta Veche", "s\u0326tefan", "Vadul lui Vodă", "Ceadîr-Lunga"];
+    for (const n of names) {
+      const sql = (await pool.query("SELECT slugify($1) AS s", [n])).rows[0].s;
+      expect(sql, n).toBe(slugify(n));
+    }
+    expect(slugify("Ștefan Vodă")).toBe("stefan-voda");
+    expect(slugify("Çadır-Lunga")).toBe("cadir-lunga");
   });
 });

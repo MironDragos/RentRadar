@@ -4,6 +4,7 @@ import request from "supertest";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, addDrop } from "./helpers/seed.js";
 import { app } from "../src/routes/routes.js";
+import { change30d } from "../src/api/market.js";
 
 const ago = (days: number) => {
   const d = new Date();
@@ -135,5 +136,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("v2 market endpoints", () => {
       expect(s).toHaveProperty("houses");
       expect(s).toHaveProperty("supply");
     });
+  });
+
+  describe("all of Moldova", () => {
+    it("counts every city when city=all", async () => {
+      expect((await get("/v2/stats?city=all")).totals.active).toBe(27);
+      const z = await get("/v2/zones?city=all");
+      expect(z.other.active + z.zones.reduce((s: number, x: any) => s + x.active, 0)).toBe(27);
+    });
+  });
+});
+
+describe("change30d", () => {
+  const t = (date: string, avgM2: number) => ({ date, avgM2 });
+  it("compares with the day 30 days earlier", () => {
+    expect(change30d([t("2026-10-01", 1000), t("2026-10-31", 1100)])).toBe(10);
+  });
+  it("is null when the start is missing instead of using a later day", () => {
+    expect(change30d([t("2026-10-30", 1000), t("2026-10-31", 1100)])).toBeNull();
+    expect(change30d([t("2026-10-31", 1100)])).toBeNull();
   });
 });

@@ -61,6 +61,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings/:id", () => {
     }
   });
 
+  it("returns an empty photo list when there are none", async () => {
+    expect((await get(id.near!)).body.listing.images).toEqual([]);
+  });
+
   it("still shows an inactive listing", async () => {
     expect((await get(id.inactive!)).body.listing.active).toBe(false);
   });

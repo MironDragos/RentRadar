@@ -62,11 +62,22 @@ const pick = <T>(table: Record<string, T>, key: unknown): T | undefined =>
 const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 
-const num = (v: unknown): number | undefined => {
+const MAX_MONEY = 100_000_000;
+const MAX_AREA = 1_000_000;
+const MAX_FLOOR = 200;
+const MAX_DAYS = 3650;
+
+const num = (v: unknown, max = MAX_MONEY): number | undefined => {
   const s = str(v);
   if (s === undefined) return undefined;
   const n = Number(s);
-  return Number.isFinite(n) && n >= 0 ? n : undefined;
+  return Number.isFinite(n) && n >= 0 && n <= max ? n : undefined;
+};
+
+/** Whole number in [0, max]; anything else is ignored. */
+const int = (v: unknown, max: number): number | undefined => {
+  const n = num(v, max);
+  return n !== undefined && Number.isInteger(n) ? n : undefined;
 };
 
 const flag = (v: unknown) => v === "1" || v === "true";
@@ -78,8 +89,8 @@ export function parseListingFilters(q: Record<string, unknown>): ListingFilters 
   const citySlug = str(q.city) ?? DEFAULT_CITY;
   const rooms = csv(q.rooms).map((r) => pick(ROOMS, r)).filter((r): r is string => !!r);
   const zones = csv(q.zones).map((z) => z.toLowerCase()).filter((z) => /^[a-z0-9-]+$/.test(z));
-  const page = Math.min(Math.max(Math.floor(num(q.page) ?? 1), 1), MAX_PAGE);
-  const size = Math.floor(num(q.limit) ?? DEFAULT_PAGE_SIZE);
+  const page = Math.max(int(q.page, MAX_PAGE) ?? 1, 1);
+  const size = int(q.limit, MAX_MONEY) ?? DEFAULT_PAGE_SIZE;
   return {
     city: citySlug === "all" ? null : citySlug,
     offer: pick(OFFERS, q.offer) ?? null,
@@ -87,15 +98,15 @@ export function parseListingFilters(q: Record<string, unknown>): ListingFilters 
     rooms: rooms.length ? [...new Set(rooms)] : null,
     zones: zones.length ? zones : null,
     priceMin: num(q.priceMin), priceMax: num(q.priceMax),
-    m2Min: num(q.m2Min), m2Max: num(q.m2Max),
+    m2Min: num(q.m2Min, MAX_AREA), m2Max: num(q.m2Max, MAX_AREA),
     ppmMax: num(q.ppmMax),
-    floorMin: num(q.floorMin), floorMax: num(q.floorMax),
+    floorMin: int(q.floorMin, MAX_FLOOR), floorMax: int(q.floorMax, MAX_FLOOR),
     notFirst: flag(q.notFirst), notLast: flag(q.notLast),
     housing: pick(HOUSING, q.housing) ?? null,
-    landMin: num(q.landMin), landMax: num(q.landMax),
-    levels: num(q.levels),
+    landMin: num(q.landMin, MAX_AREA), landMax: num(q.landMax, MAX_AREA),
+    levels: int(q.levels, MAX_FLOOR),
     dropped: flag(q.dropped), belowAvg: flag(q.belowAvg), photos: flag(q.photos), withMap: flag(q.withMap),
-    days: num(q.days),
+    days: int(q.days, MAX_DAYS),
     includeInactive: q.active === "all",
     sort: pick(SORTS, q.sort) ? (q.sort as string) : "newest",
     page,
@@ -136,7 +147,7 @@ export function buildWhere(f: ListingFilters, skip: { zones?: boolean; city?: bo
   if (f.belowAvg) c.push("discount_pct > 0");
   if (f.photos) c.push("cardinality(images) > 0");
   if (f.withMap) c.push("lat IS NOT NULL AND lon IS NOT NULL");
-  if (f.days !== undefined) c.push(`first_seen >= CURRENT_DATE - ${p(Math.floor(f.days))}::int`);
+  if (f.days !== undefined) c.push(`first_seen >= CURRENT_DATE - ${p(f.days)}::int`);
 
   if (f.rooms) apt.push(`rooms_group = ANY(${p(f.rooms)}::text[])`);
   if (f.floorMin !== undefined) apt.push(`floor >= ${p(f.floorMin)}`);
