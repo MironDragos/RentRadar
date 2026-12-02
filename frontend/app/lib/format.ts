@@ -65,7 +65,7 @@ export function kindLabel(kind: string): string {
 
 const plural = (n: number, one: string, many: string) => `${group(n)} ${n === 1 ? one : many}`;
 
-/** "2 camere · 54 m² · etaj 3/9 · Botanica"; missing parts are left out. */
+/** "2 camere, 54 m², etaj 3/9, Botanica"; missing parts are left out. */
 export function listingLine(x: LineFields): string {
   const parts: string[] = [];
   if (isHouseKind(x.property_kind)) {
@@ -81,5 +81,5 @@ export function listingLine(x: LineFields): string {
     if (ok(x.floor)) parts.push(ok(x.total_floors) ? `etaj ${x.floor}/${x.total_floors}` : `etaj ${x.floor}`);
   }
   if (x.zone) parts.push(x.zone);
-  return parts.join(" · ");
+  return parts.join(", ");
 }

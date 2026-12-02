@@ -1,6 +1,7 @@
 import Link from "next/link";
 import CardGrid from "./components/CardGrid";
 import ListingCard from "./components/ListingCard";
+import PriceMeter from "./components/PriceMeter";
 import QuickSearch from "./components/QuickSearch";
 import SectionHead from "./components/SectionHead";
 import { apiGet, type CardPage, type StatsResponse, type ZonesResponse } from "./lib/api";
@@ -89,7 +90,7 @@ export default async function Home() {
               <tbody>
                 {zoneList.slice(0, 10).map((z) => (
                   <tr key={z.slug} className="border-t border-rule">
-                    <td className="px-4 py-2.5"><Link href={`/zone/${z.slug}`} className="font-medium text-brand hover:underline">{z.name}</Link></td>
+                    <td className="px-4 py-2.5"><Link href={`/zone/${z.slug}`} className="font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink">{z.name}</Link></td>
                     <td className="money px-4 py-2.5 text-right">{z.rentAvg ? `${eur(z.rentAvg)}/lună` : "—"}</td>
                     <td className="money hidden px-4 py-2.5 text-right sm:table-cell">{z.saleAvgM2 ? eurM2(z.saleAvgM2) : "—"}</td>
                     <td className="money hidden px-4 py-2.5 text-right text-ink-2 md:table-cell">{num(z.active)}</td>
@@ -100,17 +101,18 @@ export default async function Home() {
           </div>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-3">
-          {[
-            ["Fără dubluri", "Același apartament publicat de mai multe ori apare o singură dată."],
-            ["Istoricul prețului", "Vezi dacă prețul a crescut sau a scăzut și când."],
-            ["Comparat cu zona", "Afli dacă prețul e sub sau peste media anunțurilor asemănătoare."],
-          ].map(([title, text]) => (
-            <div key={title} className="panel p-4">
-              <p className="font-semibold">{title}</p>
-              <p className="mt-1 text-sm text-ink-2">{text}</p>
-            </div>
-          ))}
+        <section className="grid gap-6 border-t border-rule pt-8 md:grid-cols-[1fr_1.1fr] md:items-center">
+          <div className="max-w-md">
+            <h2 className="text-xl sm:text-2xl">E un preț bun?</h2>
+            <p className="mt-2 text-ink-2">
+              Sub fiecare anunț vezi unde se află prețul față de anunțurile asemănătoare din aceeași zonă:
+              același tip, același număr de camere. Același apartament publicat de mai multe ori apare o singură dată,
+              cu tot istoricul prețului.
+            </p>
+          </div>
+          <div className="panel grid gap-5 p-5 sm:grid-cols-3">
+            {[18, 2, -12].map((d) => <PriceMeter key={d} discountPct={d} />)}
+          </div>
         </section>
       </div>
     </main>

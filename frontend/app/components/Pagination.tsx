@@ -20,7 +20,7 @@ export default function Pagination({ page, total, pageSize, path, params }: {
   const cell = "inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm px-2";
   return (
     <nav aria-label="Pagini" className="mt-8 flex flex-wrap items-center gap-1 text-sm">
-      {page > 1 && <Link className={`${cell} hover:bg-sheet`} href={href(page - 1)} rel="prev">← Înapoi</Link>}
+      {page > 1 && <Link className={`${cell} hover:bg-sheet`} href={href(page - 1)} rel="prev">Înapoi</Link>}
       {shown.map((p, i) => (
         <span key={p} className="contents">
           {i > 0 && p - shown[i - 1]! > 1 && <span className="px-1 text-ink-3">…</span>}
@@ -31,7 +31,7 @@ export default function Pagination({ page, total, pageSize, path, params }: {
           )}
         </span>
       ))}
-      {page < pages && <Link className={`${cell} hover:bg-sheet`} href={href(page + 1)} rel="next">Înainte →</Link>}
+      {page < pages && <Link className={`${cell} hover:bg-sheet`} href={href(page + 1)} rel="next">Înainte</Link>}
     </nav>
   );
 }
