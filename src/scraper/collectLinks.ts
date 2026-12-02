@@ -9,8 +9,7 @@ function randomDelay(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export async function collectLinks() {
-  const pages = 9999;
+export async function collectLinks(pages = 9999) {
   const randomUA =
     userAgents[Math.floor(Math.random() * userAgents.length)] ?? userAgents[0]!;
 
@@ -73,7 +72,7 @@ export async function collectLinks() {
       continue;
     }
 
-    await sleep(randomDelay(400, 100));
+    await sleep(randomDelay(400, 1000));
   }
   const totalLinks: string[] = [...new Set(preTotalLinks.flat())];
 
