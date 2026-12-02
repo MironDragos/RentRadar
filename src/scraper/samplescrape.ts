@@ -1,3 +1,4 @@
+import { DB } from "../db/db.js";
 import { chromium } from "playwright";
 import { userAgents } from "./userAgents.js";
 import { scrape } from "./scrape.js";
