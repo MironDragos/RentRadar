@@ -94,4 +94,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("008_redesign migration", () => 
     const r = (await pool.query("SELECT estimated FROM zone_daily_stats")).rows[0];
     expect(r.estimated).toBe(false);
   });
+
+  it("treats a price more than 50% under the group as a typo, not a deal", async () => {
+    await seedGroup(11); // average 1500
+    const typo = await seed(pool, { price: 600 * 50, m2: 50 }); // 56% under the average incl. itself
+    const cheap = await seed(pool, { price: 800 * 50, m2: 50 }); // 42% under
+    expect((await enriched(typo)).discount_pct).toBeNull();
+    expect(Number((await enriched(cheap)).discount_pct)).toBeGreaterThan(40);
+  });
+
+  it("treats monthly rent under €4/m² as junk", async () => {
+    for (let i = 0; i < 10; i++) await seed(pool, { price: 500, m2: 50, offer: "De închiriat lunar" });
+    const junk = await seed(pool, { price: 150, m2: 50, offer: "De închiriat lunar" }); // €3/m²
+    const r = await enriched(junk);
+    expect(Number(r.zone_avg_price_m2)).toBe(10);
+    expect(r.discount_pct).toBeNull();
+  });
 });

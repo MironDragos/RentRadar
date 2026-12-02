@@ -42,7 +42,8 @@ $$;
 -- One place that computes what every page shows about a listing:
 -- €/m², its comparison group's average, discount, last drop, reposts.
 -- Groups: same city, zone, kind group, offer type and room group; an average
--- needs >= 10 active canonical listings, without junk prices.
+-- needs >= 10 active canonical listings, without junk prices
+-- (sale apartments < 500 €/m², houses < 300 €/m², monthly rent < 4 €/m²).
 DROP VIEW IF EXISTS public.listing_enriched;
 CREATE VIEW public.listing_enriched AS
 WITH base AS (
@@ -57,23 +58,24 @@ WITH base AS (
     round(l.price / nullif(l.m2, 0), 2) AS price_per_m2
   FROM public.listing l
 ),
-grp AS (
+-- MATERIALIZED: computed once and hash-joined (otherwise re-aggregated per row).
+grp AS MATERIALIZED (
   SELECT city, zone, kind_group, offer_type, rooms_group, avg(price_per_m2) AS avg_ppm
   FROM base
   WHERE canonical_id IS NULL AND active AND price_per_m2 IS NOT NULL
     AND NOT (offer_type = 'Vând' AND kind_group = 'apartments' AND price_per_m2 < 500)
     AND NOT (offer_type = 'Vând' AND kind_group = 'houses' AND price_per_m2 < 300)
-    AND NOT (offer_type = 'De închiriat lunar' AND price_per_m2 < 2)
+    AND NOT (offer_type = 'De închiriat lunar' AND price_per_m2 < 4)
   GROUP BY city, zone, kind_group, offer_type, rooms_group
   HAVING count(*) >= 10
 ),
-drops AS (
+drops AS MATERIALIZED (
   SELECT DISTINCT ON (property_id) property_id, old_price - new_price AS amount, date_change
   FROM public.price_history
   WHERE new_price < old_price
   ORDER BY property_id, date_change DESC, id DESC
 ),
-reposts AS (
+reposts AS MATERIALIZED (
   SELECT canonical_id, count(*)::int AS n, min(first_date) AS first_date
   FROM public.listing WHERE canonical_id IS NOT NULL
   GROUP BY canonical_id
@@ -84,7 +86,9 @@ SELECT b.*,
   CASE WHEN g.avg_ppm IS NULL OR b.price_per_m2 IS NULL
          OR (b.offer_type = 'Vând' AND b.kind_group = 'apartments' AND b.price_per_m2 < 500)
          OR (b.offer_type = 'Vând' AND b.kind_group = 'houses' AND b.price_per_m2 < 300)
-         OR (b.offer_type = 'De închiriat lunar' AND b.price_per_m2 < 2)
+         OR (b.offer_type = 'De închiriat lunar' AND b.price_per_m2 < 4)
+         -- More than 50% under comparable listings is almost always a typo.
+         OR b.price_per_m2 < g.avg_ppm * 0.5
        THEN NULL
        ELSE round((1 - b.price_per_m2 / g.avg_ppm) * 100, 1) END AS discount_pct,
   d.amount AS last_drop_amount,

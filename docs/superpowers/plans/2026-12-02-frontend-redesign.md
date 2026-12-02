@@ -16,7 +16,7 @@
 - Photos: `<img>` from `https://i.simpalsmedia.com/999.md/BoardImages/{320x240|900x900}/{file}`; never Next's image optimizer, never stored by us. Everything works without photos.
 - Map: Leaflet + OpenStreetMap tiles with attribution, loaded only in map views.
 - API: unknown or invalid query values are ignored, never a 500 (lookups use `Object.hasOwn`). `/v2` responses send `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400`.
-- Deal rules: compare with active canonical listings in the same city, zone, kind group, offer type and room group (1, 2, 3, 4+; houses one group); group needs ≥ 10 listings; exclude sale < €500/m² (apartments), < €300/m² (houses), monthly rent < €2/m².
+- Deal rules: compare with active canonical listings in the same city, zone, kind group, offer type and room group (1, 2, 3, 4+; houses one group); group needs ≥ 10 listings; exclude sale < €500/m² (apartments), < €300/m² (houses), monthly rent < €4/m²; a listing more than 50% under its group's average gets no discount (treated as a typo).
 - Default city: "Chișinău" (municipality). `oras=toata-moldova` means all cities.
 - Old routes `/listings`, `/listings/[id]`, `/deals`, `/stats` permanently redirect to `/cauta`, `/anunt/[id]`, `/oferte`, `/statistici`.
 - Tests: `npm run test:db` (local `rentradar_test`). Never touch prod from tests. Fixtures in a public repo: no real photo names, phones or owners.
@@ -277,3 +277,22 @@ All pages live under `frontend/app/`. Shared code lives in `frontend/app/lib/`. 
 - [ ] **Step 2:** Performance: production build; measure search page load and filter change on a throttled mobile profile. Targets are < 2 s interactive and < 700 ms per filter change.
 - [ ] **Step 3:** Run a scripted browser pass over all routes: no "null"/"NaN"/"undefined" in page text, and no console errors.
 - [ ] **Step 4:** Commit `chore(frontend): polish pass`. Run the final review, then open PR 2.
+
+## Redesign rollout
+
+Part A was checked on the local copy of prod (2026-12-02):
+- 008 applies in < 1 s, and the view takes 66 ms over 18.5k active listings.
+- The sample run stores photos and map points: houses 74%, apartments 38%. Older rows fill in as they're re-seen.
+- The 90-day backfill took 8 s for 29k rows.
+- Every `/v2` endpoint answers in < 0.3 s, `/v2/stats` in 0.7 s.
+
+Two issues found and fixed during that check:
+- A CTE was re-aggregated per row, so `/v2/stats` took 24 s. It now uses MATERIALIZED CTEs.
+- Typo prices topped the deals. Rent under €4/m² is now junk, and a listing more than 50% under its group's average gets no discount.
+
+Steps:
+1. Apply `008_redesign.sql` to Supabase, outside 03:00–07:00 UTC, in one transaction with `lock_timeout`. Check `EXPLAIN ANALYZE` on a `/v2/stats` query (< 1 s).
+2. Merge PR 1 (API + scraper). The old site keeps working: the old routes are untouched.
+3. Run `npx tsx src/scripts/backfillZoneStats.ts --apply` against prod.
+4. The next nightly run fills photos, map points and floors for every active listing, and writes the first real `zone_daily_stats`.
+5. Part B (frontend) goes on a new branch from main.
