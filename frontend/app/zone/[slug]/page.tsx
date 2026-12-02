@@ -6,21 +6,23 @@ import ListingCard from "../../components/ListingCard";
 import TrendChart from "../../components/TrendChart";
 import { ApiError, apiGet, type ZoneResponse } from "../../lib/api";
 import { eur, eurM2, num } from "../../lib/format";
+import { one, type SP } from "../../lib/pageParams";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SP> };
 
-async function getZone(slug: string): Promise<ZoneResponse | null> {
+async function getZone(slug: string, city: string | undefined): Promise<ZoneResponse | null> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  if (city !== undefined && !/^[a-z0-9-]{1,80}$/.test(city)) return null;
   try {
-    return await apiGet<ZoneResponse>(`/zones/${slug}`);
+    return await apiGet<ZoneResponse>(`/zones/${slug}`, city ? { city } : {});
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null;
     throw e;
   }
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const z = await getZone((await params).slug);
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const z = await getZone((await params).slug, one(await searchParams, "oras"));
   if (!z) return { title: "Zonă" };
   return {
     title: `Prețuri în ${z.zone.name}`,
@@ -30,9 +32,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const ROOMS_LABEL: Record<string, string> = { "1": "1 cameră", "2": "2 camere", "3": "3 camere", "4+": "4+ camere" };
 
-export default async function ZonePage({ params }: Props) {
+export default async function ZonePage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const z = await getZone(slug);
+  const oras = one(await searchParams, "oras");
+  const z = await getZone(slug, oras);
   if (!z) notFound();
   const n = z.numbers;
 
@@ -57,8 +60,8 @@ export default async function ZonePage({ params }: Props) {
         <div className="py-3 sm:border-l sm:border-rule sm:pl-4">
           <dt className="text-sm text-ink-2">Caută aici</dt>
           <dd className="mt-1 text-sm">
-            <Link className="underline" href={`/cauta?zona=${z.zone.slug}&tip=vanzare`}>vânzare</Link>{" · "}
-            <Link className="underline" href={`/cauta?zona=${z.zone.slug}&tip=chirie`}>chirie</Link>
+            <Link className="underline" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=vanzare`}>vânzare</Link>{" · "}
+            <Link className="underline" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=chirie`}>chirie</Link>
           </dd>
         </div>
       </dl>
@@ -97,7 +100,7 @@ export default async function ZonePage({ params }: Props) {
         <section className="mt-10">
           <div className="section-head flex items-baseline justify-between gap-3">
             <h2 className="text-xl">Sub media zonei</h2>
-            <Link href={`/oferte?zona=${z.zone.slug}`} className="text-sm underline">Toate ofertele</Link>
+            <Link href={`/oferte?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} className="text-sm underline">Toate ofertele</Link>
           </div>
           <div>{z.deals.map((x) => <ListingCard key={x.id} item={x} />)}</div>
         </section>
@@ -107,7 +110,7 @@ export default async function ZonePage({ params }: Props) {
         <section className="mt-10">
           <div className="section-head flex items-baseline justify-between gap-3">
             <h2 className="text-xl">Cele mai noi</h2>
-            <Link href={`/cauta?zona=${z.zone.slug}`} className="text-sm underline">Toate anunțurile</Link>
+            <Link href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} className="text-sm underline">Toate anunțurile</Link>
           </div>
           <div>{z.newest.map((x) => <ListingCard key={x.id} item={x} />)}</div>
         </section>

@@ -6,11 +6,13 @@ import EmptyState from "../components/EmptyState";
 import ListingCard from "../components/ListingCard";
 import type { CardItem, DetailResponse, ListingDetail } from "../lib/api";
 import { eur, eurM2, listingLine, pct, relDate } from "../lib/format";
-import { removeSaved, toggleSaved, useSaved } from "../lib/saved";
+import { removeSaved, replaceSaved, useSaved } from "../lib/saved";
 
 type Row = { id: number; state: "ok"; item: ListingDetail } | { id: number; state: "gone" } | { id: number; state: "error" };
+type Loaded = { from: number; row: Row };
 const MAX_COMPARE = 4;
 
+/** Loads one saved id; a repost resolves to its apartment (row keyed by the apartment's id). */
 async function load(id: number, depth = 0): Promise<Row> {
   try {
     const res = await fetch(`/api/listing/${id}`);
@@ -18,13 +20,10 @@ async function load(id: number, depth = 0): Promise<Row> {
     if (!res.ok) return { id, state: "error" };
     const data = (await res.json()) as DetailResponse;
     if ("redirectTo" in data) {
-      if (depth > 2) return { id, state: "gone" };
-      // A saved repost becomes its apartment.
-      removeSaved(id);
-      if (data.redirectTo) toggleSaved(data.redirectTo);
+      if (depth > 2 || !data.redirectTo) return { id, state: "gone" };
       return load(data.redirectTo, depth + 1);
     }
-    return { id, state: "ok", item: data.listing };
+    return { id: data.listing.id, state: "ok", item: data.listing };
   } catch {
     return { id, state: "error" };
   }
@@ -43,10 +42,12 @@ export default function SavedList() {
       setReady(true);
       return;
     }
-    Promise.all(missing.map((id) => load(id))).then((loaded) => {
+    Promise.all(missing.map(async (id): Promise<Loaded> => ({ from: id, row: await load(id) }))).then((loaded) => {
       if (cancelled) return;
-      setRows((r) => ({ ...r, ...Object.fromEntries(loaded.map((x) => [x.id, x])) }));
+      setRows((r) => ({ ...r, ...Object.fromEntries(loaded.map((x) => [x.row.id, x.row])) }));
       setReady(true);
+      // Swap reposts for their apartment in one write, after every load finished.
+      replaceSaved(new Map(loaded.filter((x) => x.row.id !== x.from).map((x) => [x.from, x.row.id])));
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

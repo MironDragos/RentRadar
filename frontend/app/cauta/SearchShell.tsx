@@ -5,10 +5,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useTra
 import type { Facets } from "../lib/api";
 import { num } from "../lib/format";
 import {
-  APT_ONLY, APT_URL_KINDS, FOND_LABEL, HOUSE_ONLY, HOUSE_URL_KINDS, KIND_LABEL, OFFER_LABEL, SORT_LABEL,
+  APT_URL_KINDS, FOND_LABEL, HOUSE_URL_KINDS, KIND_LABEL, OFFER_LABEL, SORT_LABEL,
 } from "../lib/labels";
-
-type Patch = Record<string, string | null>;
+import { applyPatch, type Patch } from "../lib/searchState";
 type Ctx = {
   params: Record<string, string>;
   set: (patch: Patch, opts?: { replace?: boolean }) => void;
@@ -29,22 +28,32 @@ export default function SearchShell({ facets, total, children }: {
   const sp = useSearchParams();
   const [pending, start] = useTransition();
   const [sheet, setSheet] = useState(false);
-  const params = useMemo(() => Object.fromEntries(sp.entries()), [sp]);
+
+  // The query the user is heading to. Clicks made while a navigation is still
+  // loading build on it (not on the last committed URL), and the controls show
+  // it right away.
+  const committed = sp.toString();
+  const latest = useRef(committed);
+  const ours = useRef(new Set<string>());
+  const [view, setView] = useState(committed);
+  useEffect(() => {
+    if (ours.current.has(committed)) {
+      // One of our own navigations landed; keep showing the newest one.
+      if (committed === latest.current) ours.current.clear();
+      return;
+    }
+    // Back button, a link, a chip on another page: follow the URL.
+    latest.current = committed;
+    ours.current.clear();
+    setView(committed);
+  }, [committed]);
+  const params = useMemo(() => Object.fromEntries(new URLSearchParams(view).entries()), [view]);
 
   const set = (patch: Patch, opts: { replace?: boolean } = {}) => {
-    const next = new URLSearchParams(sp);
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === null || v === "") next.delete(k);
-      else next.set(k, v);
-    }
-    // A new property type drops the filters that don't apply to it.
-    if ("proprietate" in patch) {
-      const k = patch.proprietate ?? "";
-      if (HOUSE_URL_KINDS.includes(k)) APT_ONLY.forEach((x) => next.delete(x));
-      if (APT_URL_KINDS.includes(k)) HOUSE_ONLY.forEach((x) => next.delete(x));
-    }
-    if (!("pagina" in patch)) next.delete("pagina");
-    const qs = next.toString();
+    const qs = applyPatch(latest.current, patch);
+    latest.current = qs;
+    ours.current.add(qs);
+    setView(qs);
     const url = qs ? `${path}?${qs}` : path;
     start(() => (opts.replace ? router.replace(url, { scroll: false }) : router.push(url, { scroll: false })));
   };
@@ -77,7 +86,7 @@ export default function SearchShell({ facets, total, children }: {
               {pending ? "Se încarcă…" : <><span className="font-semibold text-ink">{num(total)}</span> {total === 1 ? "anunț" : "anunțuri"}</>}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn btn-ghost lg:hidden" onClick={() => setSheet(true)}>
+              <button type="button" className="btn btn-ghost lg:hidden" aria-expanded={sheet} onClick={() => setSheet(true)}>
                 Filtre{filterCount > 0 && ` (${filterCount})`}
               </button>
               <SortSelect />
@@ -160,13 +169,19 @@ function NumberField({ name, placeholder, label }: { name: string; placeholder: 
   const urlValue = params[name] ?? "";
   const [value, setValue] = useState(urlValue);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useRef<(() => void) | null>(null);
   const [prevUrl, setPrevUrl] = useState(urlValue);
   if (urlValue !== prevUrl) {
-    // URL changed from elsewhere (chip removed, back button): follow it.
+    // URL changed from elsewhere (chip removed, back button): follow it,
+    // unless the user is still typing here.
     setPrevUrl(urlValue);
-    setValue(urlValue);
+    if (!flush.current) setValue(urlValue);
   }
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // Closing the mobile sheet unmounts the field: apply what was typed, don't drop it.
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    flush.current?.();
+  }, []);
   return (
     <input
       type="text" inputMode="numeric" aria-label={label} placeholder={placeholder}
@@ -175,7 +190,12 @@ function NumberField({ name, placeholder, label }: { name: string; placeholder: 
         const v = e.target.value.replace(/[^\d]/g, "");
         setValue(v);
         if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => set({ [name]: v || null }, { replace: true }), 400);
+        flush.current = () => {
+          flush.current = null;
+          timer.current = null;
+          set({ [name]: v || null }, { replace: true });
+        };
+        timer.current = setTimeout(() => flush.current?.(), 400);
       }}
     />
   );
@@ -302,7 +322,7 @@ function Filters({ facets }: { facets: Facets }) {
       <Group title="Oraș">
         <CitySelect facets={facets} />
       </Group>
-      {!houses && (
+      {!houses && kind !== "camera" && (
         <Group title="Camere">
           <Rooms />
         </Group>

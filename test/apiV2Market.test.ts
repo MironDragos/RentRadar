@@ -49,12 +49,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("v2 market endpoints", () => {
   describe("/v2/deals", () => {
     it("lists only listings below their group's average, biggest discount first", async () => {
       const { items, total } = await get("/v2/deals?limit=48");
-      expect(total).toBe(10); // 1000..1450 €/m² are below 1500 (the junk row is not in the average)
+      expect(total).toBe(9); // 1000..1400 €/m² are at least 5% below 1500 (1450 is noise; the junk row is not in the average)
       expect(items[0].id).toBe(id.bot0);
       const pcts = items.map((x: any) => x.discount_pct);
       expect(pcts).toEqual([...pcts].sort((a: number, b: number) => b - a));
       expect(items.map((x: any) => x.id)).not.toContain(id.junk);
       expect(items.map((x: any) => x.id)).not.toContain(id.posta0);
+    });
+
+    it("leaves out discounts under 5% (noise, not deals)", async () => {
+      const { items } = await get("/v2/deals?limit=48");
+      expect(items.length).toBeGreaterThan(0);
+      for (const x of items) expect(x.discount_pct).toBeGreaterThanOrEqual(5);
+      const zone = await get("/v2/zones/botanica");
+      for (const x of zone.deals) expect(x.discount_pct).toBeGreaterThanOrEqual(5);
     });
 
     it("takes the search filters", async () => {

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import EmptyState from "../components/EmptyState";
-import ListingCard, { dealReference } from "../components/ListingCard";
+import ListingCard from "../components/ListingCard";
+import { dealReference } from "../lib/deals";
 import Pagination from "../components/Pagination";
 import ParamSelect from "../components/ParamSelect";
 import Tabs from "../components/Tabs";
@@ -53,7 +54,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
           <div className="border-t border-rule">
             {deals.items.map((x, i) => (
               <ListingCard key={x.id} item={x} priority={i < 4} showDiscount={false}
-                note={<span className="tag tag-drop whitespace-normal">{dealReference(x)}</span>} />
+                note={dealReference(x) ? <span className="tag tag-drop whitespace-normal">{dealReference(x)}</span> : undefined} />
             ))}
           </div>
           <Pagination page={deals.page} total={deals.total} pageSize={deals.pageSize} path="/oferte" params={flat(sp)} />
