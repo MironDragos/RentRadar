@@ -43,6 +43,10 @@ const fields = (r: PlanRow) => ({
   offerType: r.offer_type,
   m2: r.m2,
   priceEur: r.price,
+  // The one-off cleanup ran before houses existed: every row is an apartment.
+  kind: "apartment",
+  landArea: null,
+  levels: null,
 });
 
 // Rows that could possibly match share this key (the exact-equality fields).
