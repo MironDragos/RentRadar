@@ -17,7 +17,7 @@ export function normalizeLand(value: number): number {
 function failsHouseSanityCheck(offerType: string, price: number, m2: number, land: number | null): boolean {
   return (
     m2 < 20 || m2 > 2000 ||
-    (land !== null && (land < 0 || land > 500)) ||
+    (land !== null && !(land >= 0 && land <= 500)) ||
     (offerType === "Vând" && (price < 10000 || price > 5000000 || price / m2 < 100 || price / m2 > 10000)) ||
     (offerType === "De închiriat lunar" && (price < 100 || price > 20000)) ||
     (offerType === "De închiriat pe zi" && (price < 10 || price > 2000))
@@ -32,6 +32,7 @@ export function parseHouse(a: any): { ok: true; listing: Listing } | { ok: false
   const surface = characteristic(a, "Suprafața totală");
   if (!surface) return { ok: false, reason: "missing_surface" };
   const m2 = Number(surface.value);
+  if (!Number.isFinite(m2)) return { ok: false, reason: "missing_surface" };
 
   const landRaw = characteristic(a, "Suprafața terenului");
   const land = landRaw?.value != null ? normalizeLand(Number(landRaw.value)) : null;

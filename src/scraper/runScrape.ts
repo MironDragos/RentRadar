@@ -35,6 +35,10 @@ export type CategorySummary = {
   inactiveMarked: number | null;
 };
 
+/** Rejections about the ad itself (bad data in one listing), not about the site. */
+const AD_REJECTIONS = /^(sanity_check|unknown_house_type|unknown_rooms|unknown_offer_type|missing_[a-z_]+)$/;
+const isAdRejection = (reason: string) => AD_REJECTIONS.test(reason);
+
 const idFromLink = (link: string) => link.split("/").pop()?.split("?")[0] ?? null;
 
 export async function runScrape(deps: RunDeps): Promise<RunSummary> {
@@ -101,6 +105,9 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
       const scraped = result.value;
       if (scraped.ok === false) {
         const failure = scraped as { reason: string; raw?: unknown };
+        // An odd ad is harmless; anything else (no ad data, page format changed)
+        // may mean the site is blocking us or changed, so the guard counts it.
+        if (!isAdRejection(failure.reason)) siteFailure(link);
         await recordFailure(link, failure.reason, failure.raw);
         continue;
       }
