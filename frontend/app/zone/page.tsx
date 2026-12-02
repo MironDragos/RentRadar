@@ -32,21 +32,21 @@ export default async function ZonesPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
-      <h1 className="text-3xl sm:text-4xl">Zone din Chișinău</h1>
+      <h1 className="text-2xl sm:text-3xl">Zone din Chișinău</h1>
       <p className="mt-2 max-w-2xl text-ink-2">
         Medii calculate din anunțurile active de apartamente, fără dubluri și fără prețuri evident greșite.
         Apasă pe un titlu de coloană ca să ordonezi.
       </p>
-      <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[36rem] text-sm">
+      <div className="panel mt-5 overflow-x-auto">
+        <table className="w-full min-w-[36rem] text-[0.95rem]">
           <thead>
-            <tr className="border-b-2 border-rule-strong text-left">
-              <th className="py-2 font-semibold">Zona</th>
+            <tr className="bg-paper text-left text-sm text-ink-2">
+              <th className="px-4 py-2.5 font-medium">Zona</th>
               {COLS.map(([k, label]) => {
                 const on = k === sortKey;
                 const next = on && !asc ? "asc" : "desc";
                 return (
-                  <th key={k} className="py-2 text-right font-semibold" aria-sort={on ? (asc ? "ascending" : "descending") : "none"}>
+                  <th key={k} className="px-4 py-2.5 text-right font-medium" aria-sort={on ? (asc ? "ascending" : "descending") : "none"}>
                     <Link href={`/zone?sort=${k}${next === "asc" ? "&ordine=asc" : ""}`} className="hover:underline">
                       {label}{on ? (asc ? " ↑" : " ↓") : ""}
                     </Link>
@@ -57,12 +57,12 @@ export default async function ZonesPage({ searchParams }: { searchParams: Promis
           </thead>
           <tbody>
             {rows.map((z) => (
-              <tr key={z.slug} className="border-b border-rule hover:bg-sheet">
-                <td className="py-2"><Link href={`/zone/${z.slug}`} className="font-medium underline-offset-2 hover:underline">{z.name}</Link></td>
-                <td className="money py-2 text-right">{num(z.active)}</td>
-                <td className="money py-2 text-right">{eurM2(z.saleAvgM2) || "—"}</td>
-                <td className="money py-2 text-right">{z.rentAvg ? `${eur(z.rentAvg)}/lună` : "—"}</td>
-                <td className="money py-2 text-right">{z.change30dPct === null ? "—" : <ChangeFigure value={z.change30dPct} suffix="" />}</td>
+              <tr key={z.slug} className="border-t border-rule hover:bg-paper">
+                <td className="px-4 py-2.5"><Link href={`/zone/${z.slug}`} className="font-medium text-brand hover:underline">{z.name}</Link></td>
+                <td className="money px-4 py-2.5 text-right">{num(z.active)}</td>
+                <td className="money px-4 py-2.5 text-right">{eurM2(z.saleAvgM2) || "—"}</td>
+                <td className="money px-4 py-2.5 text-right">{z.rentAvg ? `${eur(z.rentAvg)}/lună` : "—"}</td>
+                <td className="money px-4 py-2.5 text-right">{z.change30dPct === null ? "—" : <ChangeFigure value={z.change30dPct} suffix="" />}</td>
               </tr>
             ))}
           </tbody>

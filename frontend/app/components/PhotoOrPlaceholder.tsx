@@ -1,13 +1,17 @@
 import { photoUrl } from "../lib/photos";
 
-/** First photo of a listing, or a quiet paper placeholder that says so. */
+/** First photo of a listing, or a neutral placeholder that says there is none. */
 export default function PhotoOrPlaceholder({
   file, alt, size = "small", className = "", priority = false,
 }: { file: string | null | undefined; alt: string; size?: "small" | "large"; className?: string; priority?: boolean }) {
   const src = photoUrl(file, size);
   if (!src) {
     return (
-      <div className={`flex items-center justify-center rounded-sm border border-dashed border-rule bg-sheet text-xs text-ink-3 ${className}`}>
+      <div className={`flex flex-col items-center justify-center gap-1 bg-paper text-xs text-ink-3 ${className}`}>
+        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M3 10.5 12 4l9 6.5V20H3z" strokeLinejoin="round" />
+          <path d="M9.5 20v-5.5h5V20" />
+        </svg>
         fără poze
       </div>
     );
@@ -21,7 +25,7 @@ export default function PhotoOrPlaceholder({
       loading={priority ? "eager" : "lazy"}
       decoding="async"
       referrerPolicy="no-referrer"
-      className={`rounded-sm bg-sheet object-cover ${className}`}
+      className={`bg-paper object-cover ${className}`}
     />
   );
 }
