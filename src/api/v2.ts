@@ -110,3 +110,7 @@ v2.get(
     });
   }),
 );
+
+// Registered last so /listings/:id and friends keep their own handlers.
+import { mountMarket } from "./market.js";
+mountMarket(v2);
