@@ -91,29 +91,48 @@ export async function markInactiveSince(db: Queryable, runStartDate: Date): Prom
   return r.rowCount ?? 0;
 }
 
-/** Old address-based duplicate check (active listings only). Replaced in Task 6. */
-export async function findPotentialDuplicate(
-  db: Queryable,
-  listing: Listing,
-): Promise<string | null> {
+/** Id of the apartment's newest ad (the canonical row or one of its linked reposts). */
+export async function newestAdId(db: Queryable, apartmentId: number): Promise<number> {
   const r = await db.query(
-    `SELECT id_extern FROM listing
-     WHERE lower(street) = lower($1)
-       AND house_number = $2
-       AND house_number != ''
-       AND rooms = $3
-       AND floor = $4
-       AND m2 BETWEEN $5 - 5 AND $5 + 5
-       AND offer_type = $6
-       AND price BETWEEN $7 * 0.80 AND $7 * 1.20
-       AND active = true
-       AND id_extern != $8
-       AND housing_type = $9
-     LIMIT 1`,
-    [
-      listing.street, listing.houseNumber, listing.rooms, listing.floor, listing.m2,
-      listing.offer_type, listing.price, listing.id_extern, listing.housing_type,
-    ],
+    "SELECT max(id) AS id FROM listing WHERE id = $1 OR canonical_id = $1",
+    [apartmentId],
   );
-  return r.rows[0]?.id_extern ?? null;
+  return r.rows[0].id;
+}
+
+/**
+ * Applies a sighting of `listing` to its apartment (the canonical row):
+ * records a price change if the original price moved, then copies the
+ * current price and link. Returns true if the price changed.
+ */
+export async function updateApartmentFromAd(
+  db: Queryable,
+  apartmentId: number,
+  listing: Listing,
+): Promise<boolean> {
+  const r = await db.query(
+    "SELECT price, price_original, currency FROM listing WHERE id = $1 FOR UPDATE",
+    [apartmentId],
+  );
+  const apt = r.rows[0];
+  const changed =
+    apt.price_original !== null &&
+    (Number(apt.price_original) !== listing.price_original ||
+      apt.currency !== listing.currency);
+  if (changed) {
+    await insertPriceHistory(db, apartmentId, Number(apt.price), listing.price);
+  }
+  await db.query(
+    `UPDATE listing SET price = $2, price_original = $3, currency = $4, link = $5,
+       last_check = NOW(), active = true
+     WHERE id = $1`,
+    [apartmentId, listing.price, listing.price_original, listing.currency,
+     linkFor(listing.id_extern)],
+  );
+  return changed;
+}
+
+/** Marks a row seen today without touching its price. */
+export async function markSeen(db: Queryable, id: number): Promise<void> {
+  await db.query("UPDATE listing SET last_check = NOW(), active = true WHERE id = $1", [id]);
 }
