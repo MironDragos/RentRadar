@@ -162,5 +162,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       expect(await history()).toHaveLength(1);
       expect(Number((await row(a.id_extern)).price)).toBe(105000);
     });
+
+    it("switches to the older ad when the newest ad goes offline", async () => {
+      const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
+      const b = makeListing({ ...apartment, price: 105000, price_original: 105000 });
+      await saveListing(a, pool);
+      await saveListing(b, pool);
+      await pool.query("UPDATE listing SET active = false WHERE id_extern = $1", [b.id_extern]);
+
+      expect(await saveListing({ ...a, price: 90000, price_original: 90000 }, pool)).toBe("price_changed");
+      const apt = await row(a.id_extern);
+      expect(Number(apt.price)).toBe(90000);
+      expect(apt.link).toBe(`https://999.md/ro/${a.id_extern}`);
+    });
+
+    it("records a price change when a legacy apartment is reposted", async () => {
+      const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
+      await saveListing(a, pool);
+      await pool.query(
+        "UPDATE listing SET price_original = NULL, currency = NULL, active = false, last_check = CURRENT_DATE - 5 WHERE id_extern = $1",
+        [a.id_extern],
+      );
+      const b = makeListing({ ...apartment, price: 90000, price_original: 90000 });
+      expect(await saveListing(b, pool)).toBe("repost");
+      const h = await history();
+      expect(h).toHaveLength(1);
+      expect(Number(h[0].old_price)).toBe(100000);
+      expect(Number(h[0].new_price)).toBe(90000);
+    });
+
+    it("does not record a change when a legacy apartment is reposted at the same EUR price", async () => {
+      const a = makeListing({ ...apartment, price: 38461.54, price_original: 45000, currency: "USD" });
+      await saveListing(a, pool);
+      await pool.query(
+        "UPDATE listing SET price_original = NULL, currency = NULL WHERE id_extern = $1",
+        [a.id_extern],
+      );
+      const b = makeListing({ ...apartment, price: 38461.54, price_original: 45000, currency: "USD" });
+      expect(await saveListing(b, pool)).toBe("repost");
+      expect(await history()).toHaveLength(0);
+    });
   });
 });

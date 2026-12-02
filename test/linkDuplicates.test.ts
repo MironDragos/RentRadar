@@ -55,4 +55,9 @@ describe("planLinks", () => {
     expect(plan.junkIds).toEqual([junk.id]);
     expect(plan.links).toEqual([]);
   });
+  it("takes the current state from the newest active ad when the newest ad is offline", () => {
+    const a = ad({ from: 0, to: 50, active: true });
+    const b = ad({ from: 15, to: 30, active: false });
+    expect(planLinks([a, b]).canonicalUpdates).toEqual([{ canonicalId: a.id, fromId: a.id }]);
+  });
 });
