@@ -11,6 +11,10 @@ ALTER TABLE public.listing
 -- 999.md spells this district both ways; the site and stats use "Râșcani".
 UPDATE public.listing SET zone = 'Râșcani' WHERE zone = 'Rîșcani';
 
+-- Price history is read per listing (last drop, history chart, backfill).
+CREATE INDEX IF NOT EXISTS idx_price_history_property
+  ON public.price_history (property_id, date_change);
+
 CREATE TABLE IF NOT EXISTS public.zone_daily_stats (
   date DATE NOT NULL,
   city TEXT NOT NULL,
