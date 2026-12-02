@@ -1,178 +1,83 @@
-"use client";
-import { useEffect, useState } from "react";
-import PriceChartSection from "./components/PriceChartSection";
-import { kindLabel } from "./lib/property";
+import Link from "next/link";
+import ChangeFigure from "./components/ChangeFigure";
+import ListingCard from "./components/ListingCard";
+import QuickSearch from "./components/QuickSearch";
+import { apiGet, type CardPage, type StatsResponse, type ZonesResponse } from "./lib/api";
+import { eur, eurM2, num } from "./lib/format";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
-type Deal = {
-  id: string;
-  zone: string;
-  rooms: number | null;
-  m2: number;
-  price_per_m2: number;
-  price: number;
-  property_kind?: string;
-  discount_pct?: number;
-};
-
-export default function Home() {
-  const [stats, setStats] = useState({
-    totalListings: "",
-    avgPriceChirie: "",
-    avgPriceVanzare: "",
-    avgPricem2History: [],
-  });
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [houseDeals, setHouseDeals] = useState<Deal[]>([]);
-
-  useEffect(() => {
-    async function getData() {
-      const [statsRes, dealsRes] = await Promise.all([
-        fetch(`${API_URL}/stats`),
-        fetch(`${API_URL}/deals`),
-      ]);
-      const statsData = await statsRes.json();
-      const dealsData = await dealsRes.json();
-      setStats((prev) => ({ ...prev, ...statsData }));
-      setDeals(dealsData.dealsVanzare.slice(0, 3));
-      setHouseDeals((dealsData.dealsCase ?? []).slice(0, 3));
-    }
-    getData();
-  }, []);
-
-  const totalListings = stats.totalListings;
-  const avgRent = stats.avgPriceChirie;
-  const avgSale = stats.avgPriceVanzare;
+export default async function Home() {
+  const [stats, deals, drops, zones] = await Promise.all([
+    apiGet<StatsResponse>("/stats"),
+    apiGet<CardPage>("/deals", { offer: "sale", kind: "apartments", photos: "1", limit: "6" }),
+    apiGet<CardPage>("/price-drops", { limit: "6" }),
+    apiGet<ZonesResponse>("/zones"),
+  ]);
+  const t = stats.totals;
+  const zoneList = [...zones.zones].sort((a, b) => b.active - a.active);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 sm:px-6">
-      <section className="grid grid-cols-1 gap-px border border-line bg-line py-8 sm:py-12 md:py-20 md:grid-cols-[1fr_1.3fr]">
-        <div className="flex flex-col justify-center gap-4 bg-bg px-5 py-8 sm:px-8 sm:py-10">
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">
-            999.md · urmărit zilnic
-          </p>
-          <h1 className="font-display text-4xl leading-[0.95] tracking-wide sm:text-5xl md:text-6xl">
-            PIAȚA
-            <br />
-            IMOBILIARĂ
-            <br />
-            CHIȘINĂU.
-          </h1>
-          <p className="max-w-xs font-body text-sm text-text/70">
-            {totalListings
-              ? `${Number(totalListings).toLocaleString("ro-RO")} anunțuri urmărite`
-              : "Anunțuri urmărite"}
-            , actualizate în fiecare noapte. Fără estimări.
-          </p>
-        </div>
+    <main className="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6">
+      <div className="grid gap-8 lg:grid-cols-[1.3fr_1fr] lg:items-end">
+        <h1 className="max-w-3xl text-4xl leading-[1.05] sm:text-5xl">
+          Fiecare apartament și casă de pe 999.md, o singură dată, cu tot istoricul prețului.
+        </h1>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+          <div><dt className="text-ink-2">Anunțuri active în Chișinău</dt><dd className="money text-2xl font-semibold">{num(t.active)}</dd></div>
+          <div><dt className="text-ink-2">Noi azi</dt><dd className="money text-2xl font-semibold">{num(t.newToday)}</dd></div>
+          <div>
+            <dt className="text-ink-2">Vânzare, medie</dt>
+            <dd className="money text-2xl font-semibold">{eurM2(t.saleAvgM2) || "—"}</dd>
+            <dd className="text-xs"><ChangeFigure value={t.change30dPct} /></dd>
+          </div>
+          <div><dt className="text-ink-2">Prețuri scăzute, 7 zile</dt><dd className="money text-2xl font-semibold">{num(t.dropsLast7Days)}</dd></div>
+        </dl>
+      </div>
 
-        <div className="grid grid-cols-2 gap-px bg-line">
-          <StatWindow
-            label="Anunțuri active"
-            value={
-              totalListings
-                ? Number(totalListings).toLocaleString("ro-RO")
-                : "—"
-            }
-            lit
-          />
-          <StatWindow label="Preț mediu — chirie" value={avgRent} />
-          <StatWindow label="Preț mediu — vânzare" value={avgSale} />
-          <StatWindow label="Azi" value="Live" lit accent="alt" />
-        </div>
-      </section>
+      <div className="mt-8">
+        <QuickSearch zones={zoneList.map((z) => ({ slug: z.slug, name: z.name }))} />
+      </div>
 
-      <section className="border border-t-0 border-line px-4 py-8 sm:px-8 sm:py-12">
-        <div className="mb-6 flex flex-col gap-2 sm:mb-8 sm:flex-row sm:items-baseline sm:justify-between">
-          <h2 className="font-display text-xl tracking-wide sm:text-2xl">
-            EVOLUȚIA PREȚULUI MEDIU
-          </h2>
-          <span className="font-mono text-xs uppercase tracking-widest text-text/50">
-            ultimele 7 zile
-          </span>
-        </div>
-        <PriceChartSection data={stats.avgPricem2History.toReversed()} />
-      </section>
-      <section className="border border-t-0 border-line px-4 py-8 sm:px-8 sm:py-12">
-        <div className="mb-6 flex flex-col gap-2 sm:mb-8 sm:flex-row sm:items-baseline sm:justify-between">
-          <h2 className="font-display text-xl tracking-wide sm:text-2xl">OFERTE BOMBĂ</h2>
-          <a
-            href="/deals"
-            className="font-mono text-xs uppercase tracking-widest text-accent hover:underline"
-          >
-            Vezi toate →
-          </a>
-        </div>
+      <div className="mt-12 grid gap-12 lg:grid-cols-[1.6fr_1fr]">
+        <section>
+          <div className="section-head flex items-baseline justify-between gap-3">
+            <h2 className="text-2xl">Sub media zonei</h2>
+            <Link href="/oferte" className="text-sm underline">Toate ofertele</Link>
+          </div>
+          <p className="mt-1 text-sm text-ink-2">Apartamente de vânzare cu prețul pe m² sub cel al anunțurilor comparabile din aceeași zonă.</p>
+          <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+            {deals.items.map((x, i) => <ListingCard key={x.id} item={x} variant="tile" priority={i < 3} />)}
+          </div>
+        </section>
 
-        <DealGrid deals={deals} />
-        {houseDeals.length > 0 && (
-          <>
-            <h3 className="mb-4 mt-10 font-mono text-xs uppercase tracking-widest text-text/50">
-              Case
-            </h3>
-            <DealGrid deals={houseDeals} />
-          </>
-        )}
+        <section>
+          <div className="section-head flex items-baseline justify-between gap-3">
+            <h2 className="text-2xl">Prețuri scăzute</h2>
+            <Link href="/scaderi" className="text-sm underline">Toate</Link>
+          </div>
+          {drops.items.length ? (
+            <div>{drops.items.map((x) => <ListingCard key={x.id} item={x} />)}</div>
+          ) : (
+            <p className="mt-3 text-sm text-ink-2">Nicio scădere de preț în ultimele 30 de zile.</p>
+          )}
+        </section>
+      </div>
+
+      <section className="mt-12">
+        <div className="section-head flex items-baseline justify-between gap-3">
+          <h2 className="text-2xl">Zonele din Chișinău</h2>
+          <Link href="/zone" className="text-sm underline">Toate zonele</Link>
+        </div>
+        <ul className="mt-2 grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {zoneList.map((z) => (
+            <li key={z.slug} className="flex items-baseline justify-between gap-3 border-b border-rule py-2">
+              <Link href={`/zone/${z.slug}`} className="hover:underline">{z.name}</Link>
+              <span className="money text-ink-2">
+                {z.saleAvgM2 ? eurM2(z.saleAvgM2) : ""}{z.saleAvgM2 && z.rentAvg ? " · " : ""}{z.rentAvg ? `chirie ${eur(z.rentAvg)}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
     </main>
-  );
-}
-
-function StatWindow({
-  label,
-  value,
-  lit = false,
-  accent = "primary",
-}: {
-  label: string;
-  value: string;
-  lit?: boolean;
-  accent?: "primary" | "alt";
-}) {
-  return (
-    <div
-      className={`flex flex-col justify-between p-6 ${
-        lit ? "bg-panel" : "bg-bg"
-      }`}
-    >
-      <span className="font-mono text-[11px] uppercase tracking-widest text-text/50">
-        {label}
-      </span>
-      <span
-        className={`font-mono text-3xl ${
-          lit
-            ? accent === "alt"
-              ? "text-accent-alt"
-              : "text-accent"
-            : "text-text/40"
-        }`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function DealGrid({ deals }: { deals: Deal[] }) {
-  return (
-    <div className="grid grid-cols-1 gap-px bg-line md:grid-cols-3">
-      {deals.map((deal: Deal) => (
-        <a key={deal.id} href={`/listings/${deal.id}`}>
-          <div className="bg-panel p-4 transition hover:bg-bg sm:p-6">
-            <h3 className="mt-2 font-body text-lg font-bold">
-              {kindLabel(deal.property_kind, deal.rooms)}, {deal.zone}
-            </h3>
-            <p className="mt-4 font-mono text-2xl">{deal.price} €</p>
-            <p className="font-mono text-xs text-text/50">
-              {deal.price_per_m2} €/m²
-              {deal.discount_pct !== undefined
-                ? ` · −${Math.round(Number(deal.discount_pct))}% față de zonă`
-                : ""}
-            </p>
-          </div>
-        </a>
-      ))}
-    </div>
   );
 }

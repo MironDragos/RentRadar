@@ -97,11 +97,15 @@ async function byRooms(city: string, zone: string | null) {
   return r.rows.map((x) => ({ rooms_group: x.rooms_group, count: x.count, saleAvgM2: n(x.sale_avg_m2), rentAvg: n(x.rent_avg) }));
 }
 
+/** A deal is at least 5% under its group's average; less is noise. */
+const DEAL_MIN_PCT = 5;
+const DEAL_WHERE = `discount_pct >= ${DEAL_MIN_PCT}`;
+
 export function mountMarket(v2: Router) {
   v2.get(
     "/deals",
     handle(async (req, res) => {
-      res.json(await cardPage(req.query as Record<string, unknown>, "discount_pct > 0",
+      res.json(await cardPage(req.query as Record<string, unknown>, DEAL_WHERE,
         "discount_pct DESC, id DESC"));
     }),
   );
@@ -194,7 +198,7 @@ export function mountMarket(v2: Router) {
         ),
         saleTrend(zc, z.zone),
         byRooms(zc, z.zone),
-        cardPage({ ...q, city: zc, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS) }, "discount_pct > 0",
+        cardPage({ ...q, city: zc, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS) }, DEAL_WHERE,
           "discount_pct DESC, id DESC"),
         cardPage({ ...q, city: zc, zones: slugify(z.zone), limit: String(ZONE_PAGE_ITEMS), sort: "newest" }, "true",
           "first_seen DESC NULLS LAST, id DESC"),
