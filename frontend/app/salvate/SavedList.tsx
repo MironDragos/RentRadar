@@ -57,7 +57,7 @@ export default function SavedList() {
     return (
       <div className="mt-6">
         <EmptyState title="Nu ai salvat încă nimic" action={{ href: "/cauta", label: "Caută anunțuri" }}>
-          Apasă semnul de lângă preț, pe orice anunț, ca să-l găsești aici mai târziu.
+          Apasă inimioara de pe orice anunț ca să-l găsești aici mai târziu.
         </EmptyState>
       </div>
     );
@@ -70,20 +70,21 @@ export default function SavedList() {
   return (
     <div className="mt-6">
       {chosen.length >= 2 && <Compare items={chosen.map((c) => c.item)} />}
-      <div className="border-t border-rule">
+      <p className="mb-3 text-sm text-ink-2">Bifează 2–{MAX_COMPARE} anunțuri ca să le compari unul lângă altul.</p>
+      <div className="space-y-2.5">
         {list.map((r) =>
           r.state === "ok" ? (
-            <div key={r.id} className="grid grid-cols-[auto_1fr] items-start gap-3">
-              <label className="mt-4 flex items-center" title="Compară">
-                <input type="checkbox" className="size-4" aria-label="Adaugă la comparație"
+            <div key={r.id} className="grid grid-cols-[auto_1fr] items-start gap-2">
+              <label className="flex min-h-11 min-w-8 cursor-pointer items-center justify-center pt-1" title="Compară">
+                <input type="checkbox" className="size-5" aria-label="Adaugă la comparație"
                   checked={compare.includes(r.id)}
                   disabled={!compare.includes(r.id) && compare.length >= MAX_COMPARE}
                   onChange={() => setCompare((c) => (c.includes(r.id) ? c.filter((x) => x !== r.id) : [...c, r.id]))} />
               </label>
-              <ListingCard item={r.item as CardItem} />
+              <ListingCard item={r.item as CardItem} variant="row" />
             </div>
           ) : (
-            <div key={r.id} className="flex items-center justify-between gap-3 border-b border-rule py-4 text-sm">
+            <div key={r.id} className="panel flex items-center justify-between gap-3 p-4 text-sm">
               <span className="text-ink-2">
                 {r.state === "gone" ? `Anunțul #${r.id} nu mai există.` : `Anunțul #${r.id} nu s-a putut încărca acum.`}
               </span>
@@ -106,8 +107,8 @@ function Compare({ items }: { items: ListingDetail[] }) {
     ["Stare", (x) => (x.active ? "activ" : "retras")],
   ];
   return (
-    <section className="mb-8 overflow-x-auto">
-      <h2 className="section-head text-xl">Comparație</h2>
+    <section className="panel mb-6 overflow-x-auto p-4">
+      <h2 className="text-xl">Comparație</h2>
       <table className="mt-3 w-full min-w-[32rem] text-sm">
         <thead>
           <tr className="border-b border-rule text-left">

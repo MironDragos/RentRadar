@@ -40,12 +40,12 @@ export default async function StatsPage() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
-      <h1 className="text-3xl sm:text-4xl">Piața din Chișinău</h1>
+      <h1 className="text-2xl sm:text-3xl">Piața din Chișinău</h1>
       <p className="mt-2 max-w-2xl text-ink-2">
         Din anunțurile active de pe 999.md, citite în fiecare noapte. Un apartament republicat de mai multe ori e numărat o singură dată.
       </p>
 
-      <dl className="mt-6 grid grid-cols-2 border-y border-rule sm:grid-cols-4">
+      <dl className="panel mt-5 grid grid-cols-2 px-4 sm:grid-cols-4">
         {([
           ["Anunțuri active", num(t.active), `${num(t.sale)} vânzare, ${num(t.rent)} chirie`],
           ["Vânzare, medie", eurM2(t.saleAvgM2) || "—", <ChangeFigure key="c" value={t.change30dPct} />],
@@ -60,16 +60,16 @@ export default async function StatsPage() {
         ))}
       </dl>
 
-      <div className="mt-10 grid gap-10 md:grid-cols-2">
-        <section>
-          <h2 className="section-head text-xl">Prețul pe m², vânzare</h2>
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <section className="panel p-4 sm:p-5">
+          <h2 className="text-xl">Prețul pe m², vânzare</h2>
           <div className="mt-4">
             <TrendChart label="Preț pe m² la vânzare" format={(v) => eurM2(v)}
               data={s.trendSale.map((p) => ({ date: p.date, value: p.avgM2, estimated: p.estimated }))} />
           </div>
         </section>
-        <section>
-          <h2 className="section-head text-xl">Chiria medie pe lună</h2>
+        <section className="panel p-4 sm:p-5">
+          <h2 className="text-xl">Chiria medie pe lună</h2>
           <div className="mt-4">
             <TrendChart label="Chiria medie" format={(v) => eur(v)}
               data={s.trendRent.map((p) => ({ date: p.date, value: p.avg, estimated: p.estimated }))} />
@@ -77,8 +77,8 @@ export default async function StatsPage() {
         </section>
       </div>
 
-      <section className="mt-10">
-        <h2 className="section-head text-xl">După numărul de camere</h2>
+      <section className="panel mt-5 p-4 sm:p-5">
+        <h2 className="text-xl">După numărul de camere</h2>
         <table className="mt-3 w-full text-sm">
           <thead><tr className="border-b border-rule text-left text-ink-2">
             <th className="py-1.5 font-normal">Camere</th><th className="py-1.5 text-right font-normal">De vânzare</th>
@@ -97,9 +97,9 @@ export default async function StatsPage() {
         </table>
       </section>
 
-      <div className="mt-10 grid gap-10 md:grid-cols-2">
-        <section>
-          <h2 className="section-head text-xl">Bloc nou sau secundar</h2>
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <section className="panel p-4 sm:p-5">
+          <h2 className="text-xl">Bloc nou sau secundar</h2>
           <table className="mt-3 w-full text-sm">
             <tbody>
               {s.byHousing.map((h) => (
@@ -112,8 +112,8 @@ export default async function StatsPage() {
             </tbody>
           </table>
         </section>
-        <section>
-          <h2 className="section-head text-xl">Case</h2>
+        <section className="panel p-4 sm:p-5">
+          <h2 className="text-xl">Case</h2>
           <dl className="mt-3 text-sm">
             {([
               ["Case active", num(s.houses.active)],
@@ -130,13 +130,13 @@ export default async function StatsPage() {
         </section>
       </div>
 
-      <section className="mt-10">
-        <h2 className="section-head text-xl">Anunțuri noi pe zi</h2>
+      <section className="panel mt-5 p-4 sm:p-5">
+        <h2 className="text-xl">Anunțuri noi pe zi</h2>
         <div className="mt-4"><SupplyBars data={s.supply} /></div>
       </section>
 
-      <section className="mt-10">
-        <div className="section-head flex items-baseline justify-between">
+      <section className="panel mt-5 p-4 sm:p-5">
+        <div className="flex items-baseline justify-between">
           <h2 className="text-xl">Zonele, de la cea mai scumpă</h2>
           <Link href="/zone" className="text-sm underline">Tabelul complet</Link>
         </div>

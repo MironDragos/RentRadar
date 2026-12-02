@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import EmptyState from "../components/EmptyState";
+import CardGrid from "../components/CardGrid";
 import ListingCard from "../components/ListingCard";
 import { dealReference } from "../lib/deals";
 import Pagination from "../components/Pagination";
@@ -32,17 +33,17 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
-      <h1 className="text-3xl sm:text-4xl">Oferte sub media zonei</h1>
+      <h1 className="text-2xl sm:text-3xl">Sub prețul pieței</h1>
       <p className="mt-2 max-w-2xl text-ink-2">
-        Anunțuri active al căror preț pe m² e sub media anunțurilor comparabile: aceeași zonă, același tip și număr de camere.
-        Comparăm doar grupuri de cel puțin 10 anunțuri și lăsăm deoparte prețurile evident greșite.
+        Anunțuri cu prețul pe m² mai mic decât media celor asemănătoare (aceeași zonă, același tip și număr de camere).
+        Comparăm doar cu cel puțin 10 anunțuri și ignorăm prețurile evident greșite.
       </p>
 
       <div className="mt-6">
         <Tabs path="/oferte" name="tab" current={tab} tabs={Object.entries(TABS).map(([k, v]) => [k, v.label])} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-        <p className="text-sm text-ink-2"><span className="font-semibold text-ink">{num(deals.total)}</span> oferte</p>
+        <p className="text-ink-2"><span className="money text-lg font-bold text-ink">{num(deals.total)}</span> anunțuri</p>
         <Suspense>
           <ParamSelect name="zona" label="Zona" allLabel="Toate zonele"
             options={facets.zones.map((z) => [z.slug, `${z.name} (${num(z.count)})`])} />
@@ -51,12 +52,12 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
 
       {deals.items.length ? (
         <>
-          <div className="border-t border-rule">
+          <CardGrid>
             {deals.items.map((x, i) => (
               <ListingCard key={x.id} item={x} priority={i < 4} showDiscount={false}
                 note={dealReference(x) ? <span className="tag tag-drop whitespace-normal">{dealReference(x)}</span> : undefined} />
             ))}
-          </div>
+          </CardGrid>
           <Pagination page={deals.page} total={deals.total} pageSize={deals.pageSize} path="/oferte" params={flat(sp)} />
         </>
       ) : (

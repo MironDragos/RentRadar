@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { CardItem } from "../lib/api";
-import { eur, eurM2, listingLine, num, pct, relDate } from "../lib/format";
+import { eur, eurM2, listingLine, pct, relDate } from "../lib/format";
 import Badge from "./Badge";
 import PhotoOrPlaceholder from "./PhotoOrPlaceholder";
 import SaveButton from "./SaveButton";
@@ -14,43 +14,53 @@ export function priceSuffix(offer: string) {
   return PER[offer] ?? "";
 }
 
-/** Small factual signals under a listing: drop, discount, reposts, new, retired. */
+/** Small factual signals on a listing: drop, discount, reposts, new, retired. */
 export function signals(x: CardItem, opts: { discount?: boolean } = {}) {
   const out: { tone: "drop" | "plain" | "rent"; text: string; title?: string }[] = [];
   if (x.last_drop_amount && x.last_drop_amount > 0) {
-    out.push({ tone: "drop", text: `−${eur(x.last_drop_amount)} ${relDate(x.last_drop_date)}`.trim() });
+    out.push({ tone: "drop", text: `↓ ${eur(x.last_drop_amount)} ${relDate(x.last_drop_date)}`.trim() });
   }
   if (opts.discount !== false && x.discount_pct !== null && x.discount_pct >= MIN_DISCOUNT_BADGE) {
     out.push({
       tone: "drop",
       text: `${pct(x.discount_pct)} sub media zonei`,
-      title: x.zone_avg_price_m2 ? `Media comparabilelor: ${eurM2(x.zone_avg_price_m2)}` : undefined,
+      title: x.zone_avg_price_m2 ? `Media anunțurilor asemănătoare: ${eurM2(x.zone_avg_price_m2)}` : undefined,
     });
   }
-  if (x.repost_count > 0) out.push({ tone: "plain", text: x.repost_count === 1 ? "Reapărut o dată" : `Reapărut de ${x.repost_count} ori` });
-  if (x.first_seen && relDate(x.first_seen) === "azi") out.push({ tone: "plain", text: "Nou azi" });
+  if (x.first_seen && relDate(x.first_seen) === "azi") out.push({ tone: "rent", text: "Nou azi" });
+  if (x.repost_count > 0) out.push({ tone: "plain", text: x.repost_count === 1 ? "Republicat o dată" : `Republicat de ${x.repost_count} ori` });
   if (!x.active) out.push({ tone: "plain", text: "Retras" });
   return out;
 }
 
-export default function ListingCard({ item, variant = "row", note, priority = false, showDiscount = true }: {
+function Pin() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d="M12 22s7-6.3 7-12a7 7 0 1 0-14 0c0 5.7 7 12 7 12z" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="10" r="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export default function ListingCard({ item, variant = "tile", note, priority = false, showDiscount = true }: {
   item: CardItem; variant?: "row" | "tile"; note?: React.ReactNode; priority?: boolean; showDiscount?: boolean;
 }) {
-  const line = listingLine(item);
+  const facts = listingLine({ ...item, zone: null });
   const isRent = item.offer_type !== "Vând";
   const tags = signals(item, { discount: showDiscount });
   const href = `/anunt/${item.id}`;
+  const place = [item.zone, item.city && item.city !== item.zone && item.city !== "Chișinău" ? item.city : null].filter(Boolean).join(", ");
+  const alt = [facts, place].filter(Boolean).join(", ");
 
   const price = (
-    <p className="money">
-      <span className={`text-lg font-semibold ${item.active ? "" : "text-ink-2"}`}>{eur(item.price)}</span>
-      {isRent && <span className="text-sm text-ink-2">{priceSuffix(item.offer_type)}</span>}
+    <p className="money leading-tight">
+      <span className={`text-[1.3rem] font-bold ${item.active ? "" : "text-ink-3 line-through decoration-1"}`}>{eur(item.price)}</span>
+      {isRent && <span className="text-sm font-medium text-ink-2">{priceSuffix(item.offer_type)}</span>}
+      {!isRent && item.price_per_m2 ? <span className="ml-2 text-sm font-normal text-ink-3">{eurM2(item.price_per_m2)}</span> : null}
     </p>
   );
-  const sub = !isRent && item.price_per_m2 ? <p className="money text-sm text-ink-2">{eurM2(item.price_per_m2)}</p> : null;
   const tagRow = (tags.length > 0 || note) && (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-      {isRent && <Badge tone="rent">chirie</Badge>}
+    <div className="flex flex-wrap items-center gap-1.5">
       {tags.map((t) => <Badge key={t.text} tone={t.tone} title={t.title}>{t.text}</Badge>)}
       {note}
     </div>
@@ -58,43 +68,38 @@ export default function ListingCard({ item, variant = "row", note, priority = fa
 
   if (variant === "tile") {
     return (
-      <article className="group relative">
-        <PhotoOrPlaceholder file={item.thumb} alt={line} className="aspect-[4/3] w-full" priority={priority} />
-        <div className="mt-2 flex items-start justify-between gap-2">
-          <div>
-            {price}
-            {sub}
-          </div>
-          <SaveButton id={item.id} />
+      <article className="group panel relative flex flex-col overflow-hidden transition-shadow hover:shadow-[0_4px_18px_rgb(0_0_0/0.09)]">
+        <div className="relative">
+          <PhotoOrPlaceholder file={item.thumb} alt={alt} className="aspect-[4/3] w-full" priority={priority} />
+          <div className="absolute right-2 top-2"><SaveButton id={item.id} overlay /></div>
         </div>
-        <Link href={href} className="mt-0.5 block text-sm leading-snug after:absolute after:inset-0 group-hover:underline">
-          {line}
-        </Link>
-        {tagRow}
+        <div className="flex flex-1 flex-col gap-1.5 p-3">
+          {price}
+          <Link href={href} className="font-medium leading-snug after:absolute after:inset-0 group-hover:text-brand">
+            {facts}
+          </Link>
+          {place && <p className="flex items-center gap-1 text-sm text-ink-2"><Pin />{place}</p>}
+          {tagRow && <div className="mt-auto pt-1">{tagRow}</div>}
+        </div>
       </article>
     );
   }
 
   return (
-    <article className="group relative grid grid-cols-[96px_1fr] gap-x-3 gap-y-1 border-b border-rule py-3 sm:grid-cols-[128px_1fr_auto] sm:gap-x-4">
-      <PhotoOrPlaceholder file={item.thumb} alt={line} className="row-span-2 aspect-[4/3] w-full sm:row-span-1" priority={priority} />
-      <div className="min-w-0">
-        <Link href={href} className="block font-medium leading-snug after:absolute after:inset-0 group-hover:underline">
-          {line}
+    <article className="group panel relative grid grid-cols-[112px_1fr] gap-3 overflow-hidden p-2.5 transition-shadow hover:shadow-[0_4px_18px_rgb(0_0_0/0.09)] sm:grid-cols-[180px_1fr_auto] sm:gap-4">
+      <PhotoOrPlaceholder file={item.thumb} alt={alt} className="aspect-[4/3] w-full rounded-sm" priority={priority} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="sm:hidden">{price}</div>
+        <Link href={href} className="font-medium leading-snug after:absolute after:inset-0 group-hover:text-brand">
+          {facts}
         </Link>
-        {item.city && item.city !== "Chișinău" && item.city !== item.zone && (
-          <p className="text-sm text-ink-2">{item.city}</p>
-        )}
-        {tagRow}
+        {place && <p className="flex items-center gap-1 text-sm text-ink-2"><Pin />{place}</p>}
+        {tagRow && <div className="mt-1">{tagRow}</div>}
       </div>
-      <div className="flex items-start justify-between gap-2 sm:flex-col sm:items-end sm:text-right">
-        <div>
-          {price}
-          {sub}
-        </div>
+      <div className="col-start-2 flex items-start justify-end sm:col-start-3 sm:flex-col sm:items-end sm:justify-between">
+        <div className="hidden text-right sm:block">{price}</div>
         <SaveButton id={item.id} />
       </div>
     </article>
   );
 }
-

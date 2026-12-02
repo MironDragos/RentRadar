@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import EmptyState from "../components/EmptyState";
+import CardGrid from "../components/CardGrid";
 import ListingCard from "../components/ListingCard";
 import Pagination from "../components/Pagination";
 import { apiGet, getFacets, type CardPage, type MapPoints } from "../lib/api";
@@ -15,10 +16,21 @@ export const metadata: Metadata = {
 
 type SP = Record<string, string | string[] | undefined>;
 
+const HOUSES = new Set(["houses", "house", "duplex", "townhouse"]);
+
+/** "Apartamente de închiriat", "Case de vânzare", … from the chosen filters. */
+function searchTitle(api: Record<string, string>): string {
+  const what = HOUSES.has(api.kind ?? "") ? "Case" : api.kind === "room" ? "Camere" : api.kind === "apartment" ? "Apartamente" : "Apartamente și case";
+  if (api.offer === "rent") return `${what} de închiriat`;
+  if (api.offer === "daily") return `${what} de închiriat pe zi`;
+  if (api.offer === "sale") return `${what} de vânzare`;
+  return what === "Apartamente și case" ? "Toate anunțurile" : what;
+}
+
 export default async function SearchPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const api = toApiParams(sp);
-  const view = api.view ?? "list";
+  const view = api.view ?? "grid";
   const { view: _v, page: _p, sort: _s, ...facetParams } = api;
 
   const [results, facets, map] = await Promise.all([
@@ -33,8 +45,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   );
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6">
-      <h1 className="mb-5 text-3xl sm:text-4xl">Caută</h1>
+    <main className="mx-auto max-w-7xl px-4 pb-10 pt-5 sm:px-6">
+      <h1 className="mb-4 text-2xl sm:text-3xl">
+        {searchTitle(api)}
+        {!api.city && <span className="font-medium text-ink-2"> în Chișinău</span>}
+      </h1>
       <Suspense>
         <SearchShell facets={facets} total={total}>
           {map ? (
@@ -42,11 +57,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           ) : results && results.items.length > 0 ? (
             <>
               {view === "grid" ? (
-                <div className="grid grid-cols-1 gap-x-5 gap-y-8 pt-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {results.items.map((x, i) => <ListingCard key={x.id} item={x} variant="tile" priority={i < 3} />)}
-                </div>
+                <CardGrid narrow className="pt-4">
+                  {results.items.map((x, i) => <ListingCard key={x.id} item={x} priority={i < 3} />)}
+                </CardGrid>
               ) : (
-                <div>{results.items.map((x, i) => <ListingCard key={x.id} item={x} priority={i < 4} />)}</div>
+                <div className="space-y-2.5 pt-4">{results.items.map((x, i) => <ListingCard key={x.id} item={x} variant="row" priority={i < 4} />)}</div>
               )}
               <Pagination page={results.page} total={results.total} pageSize={results.pageSize} path="/cauta" params={urlParams} />
             </>
