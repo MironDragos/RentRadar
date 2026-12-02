@@ -75,3 +75,36 @@ export async function getFacets(params: Record<string, string | undefined>): Pro
   const f = await apiGet<Facets>("/facets", params);
   return { ...f, cities: mergeBySlug(f.cities), zones: mergeBySlug(f.zones) };
 }
+
+export type ListingDetail = CardItem & {
+  title: string | null;
+  street: string | null;
+  house_number: string | null;
+  housing_type: string | null;
+  images: string[];
+  lat: number | null;
+  lon: number | null;
+  link: string | null;
+  last_check: string | null;
+  posted_at: string | null;
+};
+
+export type DetailResponse =
+  | { redirectTo: number }
+  | {
+      listing: ListingDetail;
+      history: { date: string; old_price: number; new_price: number }[];
+      reposts: { id: number; first_date: string; last_check: string | null; price: number; link: string | null }[];
+      similar: CardItem[];
+    };
+
+/** Listing detail, or null when it doesn't exist. */
+export async function getListing(id: string): Promise<DetailResponse | null> {
+  if (!/^\d{1,9}$/.test(id)) return null;
+  try {
+    return await apiGet<DetailResponse>(`/listings/${id}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
