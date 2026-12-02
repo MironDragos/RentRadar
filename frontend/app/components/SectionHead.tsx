@@ -10,8 +10,8 @@ export default function SectionHead({ title, sub, href, link = "Vezi toate", as:
         {sub && <p className="mt-1 text-sm text-ink-2">{sub}</p>}
       </div>
       {href && (
-        <Link href={href} className="inline-flex items-center gap-1 text-[0.95rem] font-semibold text-brand hover:underline">
-          {link} <span aria-hidden="true">→</span>
+        <Link href={href} className="text-[0.95rem] font-semibold underline decoration-rule-strong underline-offset-4 hover:decoration-ink">
+          {link}
         </Link>
       )}
     </div>

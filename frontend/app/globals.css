@@ -1,46 +1,54 @@
 @import "tailwindcss";
 
 /*
- * RentRadar: a plain, practical classifieds look (white cards on a light gray
- * page, big photos, big prices). Blue = actions. Green = cheaper / good for the
- * buyer (price drops, below the zone average). See frontend/DESIGN.md.
+ * RentRadar: a practical listings site for Chișinău. Limestone page, white
+ * surfaces, ink for actions. Two meaningful colors only: forest green = cheaper
+ * than the zone, wine = pricier. See frontend/DESIGN.md.
  */
 :root {
-  --paper: #f1f2f4;        /* page background */
-  --sheet: #ffffff;        /* cards, panels, inputs */
-  --ink: #15171c;
-  --ink-2: #4b505a;
-  --ink-3: #6a707b;
-  --rule: #e0e3e8;
-  --rule-strong: #c5cad2;
-  --brand: #1556c4;
-  --brand-hover: #0f469f;
-  --brand-soft: #e6eefb;
-  --accent: #0a7a43;       /* cheaper */
-  --accent-soft: #e0f3e8;
-  --rent: #1556c4;
-  --rent-soft: #e6eefb;
-  --focus: #1556c4;
+  --paper: #eceee8;        /* limestone page */
+  --sheet: #ffffff;
+  --ink: #1d2320;
+  --ink-2: #48504b;
+  --ink-3: #656d68;
+  --rule: #d9ddd5;
+  --rule-strong: #bcc3ba;
+  --brand: #1d2320;        /* buttons, active choices */
+  --brand-hover: #38413c;
+  --brand-soft: #dde2d9;
+  --cheap: #1e6b4a;
+  --cheap-soft: #a9d3bd;
+  --dear: #8a2846;
+  --dear-soft: #e2b3c1;
+  --accent: #1e6b4a;
+  --accent-soft: #dcefe4;
+  --rent: #48504b;
+  --rent-soft: #e3e6df;
+  --focus: #1e6b4a;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #111316;
-    --sheet: #1a1d22;
-    --ink: #eceef1;
-    --ink-2: #b4b9c2;
-    --ink-3: #8d939d;
-    --rule: #2c3038;
-    --rule-strong: #3d424c;
-    --brand: #5b93f0;
-    --brand-hover: #7aa8f5;
-    --brand-soft: #1b2a44;
-    --accent: #4cc489;
-    --accent-soft: #14301f;
-    --rent: #7aa8f5;
-    --rent-soft: #1b2a44;
-    --focus: #7aa8f5;
+    --paper: #141816;
+    --sheet: #1c211e;
+    --ink: #e7ebe6;
+    --ink-2: #b3bab4;
+    --ink-3: #8e968f;
+    --rule: #2c332f;
+    --rule-strong: #46504a;
+    --brand: #e7ebe6;
+    --brand-hover: #ffffff;
+    --brand-soft: #2c332f;
+    --cheap: #5cc193;
+    --cheap-soft: #2b5a44;
+    --dear: #e58aa6;
+    --dear-soft: #5e2c3b;
+    --accent: #5cc193;
+    --accent-soft: #183427;
+    --rent: #b3bab4;
+    --rent-soft: #262c29;
+    --focus: #5cc193;
     color-scheme: dark;
   }
 }
@@ -59,14 +67,18 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-rent: var(--rent);
+  --color-cheap: var(--cheap);
+  --color-cheap-soft: var(--cheap-soft);
+  --color-dear: var(--dear);
+  --color-dear-soft: var(--dear-soft);
   --color-rent-soft: var(--rent-soft);
 
   --font-serif: var(--font-golos), "Segoe UI", Roboto, Arial, sans-serif;
   --font-sans: var(--font-golos), "Segoe UI", Roboto, Arial, sans-serif;
 
-  --radius-xs: 4px;
+  --radius-xs: 3px;
   --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-md: 8px;
 }
 
 @layer base {
@@ -140,7 +152,7 @@
     font-weight: 600;
     transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
   }
-  .btn-solid { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn-solid { background: var(--brand); border-color: var(--brand); color: var(--sheet); }
   .btn-solid:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
   .btn-ghost:hover { border-color: var(--ink-3); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
