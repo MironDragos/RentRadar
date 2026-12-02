@@ -1,0 +1,64 @@
+/**
+ * Repost matching rules — the ONE place to tune duplicate detection.
+ * Used by the scraper (new ads) and by the cleanup script (existing data).
+ */
+export const REPOST_RULES = {
+  /** The earlier ad must have been seen at most this many days ago. */
+  windowDays: 60,
+  /** Max difference in m² (ads with a house number). */
+  m2Tolerance: 5,
+  /** Max price difference, as a share of the earlier ad's EUR price. */
+  priceTolerance: 0.2,
+};
+
+export type RepostRules = typeof REPOST_RULES;
+
+export type MatchFields = {
+  street: string;
+  houseNumber: string;
+  zone: string;
+  rooms: number;
+  floor: number;
+  offerType: string;
+  m2: number;
+  priceEur: number;
+};
+
+const DAY_MS = 86_400_000;
+const EPS = 1e-9;
+
+/** True if `newAd` looks like a repost of `old`. */
+export function isRepostMatch(
+  newAd: MatchFields,
+  old: MatchFields & { lastSeen: Date },
+  now: Date,
+  rules: RepostRules = REPOST_RULES,
+): boolean {
+  const ageDays = (now.getTime() - old.lastSeen.getTime()) / DAY_MS;
+  if (ageDays > rules.windowDays + EPS) return false;
+
+  if (
+    newAd.rooms !== old.rooms ||
+    newAd.floor !== old.floor ||
+    newAd.offerType !== old.offerType
+  ) {
+    return false;
+  }
+
+  if (newAd.houseNumber !== "") {
+    return (
+      newAd.street === old.street &&
+      newAd.houseNumber === old.houseNumber &&
+      Math.abs(newAd.m2 - old.m2) <= rules.m2Tolerance + EPS &&
+      Math.abs(newAd.priceEur - old.priceEur) <= old.priceEur * rules.priceTolerance + EPS
+    );
+  }
+
+  // No house number: only exact matches are safe enough.
+  return (
+    old.houseNumber === "" &&
+    newAd.zone === old.zone &&
+    newAd.m2 === old.m2 &&
+    newAd.priceEur === old.priceEur
+  );
+}

@@ -1,0 +1,43 @@
+import { describe, it, expect } from "vitest";
+import { isRepostMatch, REPOST_RULES, type MatchFields } from "../src/dedup/rules.js";
+
+const NOW = new Date("2026-12-02T03:00:00Z");
+const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
+
+const ad = (o: Partial<MatchFields> = {}): MatchFields => ({
+  street: "cuza voda", houseNumber: "14", zone: "Botanica", rooms: 2, floor: 3,
+  offerType: "Vând", m2: 60, priceEur: 100000, ...o,
+});
+const old = (o: Partial<MatchFields> = {}, seen = daysAgo(1)) => ({ ...ad(o), lastSeen: seen });
+
+describe("isRepostMatch with house number", () => {
+  it("matches the same apartment", () => expect(isRepostMatch(ad(), old(), NOW)).toBe(true));
+  it("allows m² +5", () => expect(isRepostMatch(ad({ m2: 65 }), old(), NOW)).toBe(true));
+  it("rejects m² +5.1", () => expect(isRepostMatch(ad({ m2: 65.1 }), old(), NOW)).toBe(false));
+  it("allows price +20%", () => expect(isRepostMatch(ad({ priceEur: 120000 }), old(), NOW)).toBe(true));
+  it("rejects price +21%", () => expect(isRepostMatch(ad({ priceEur: 121000 }), old(), NOW)).toBe(false));
+  it("allows an ad last seen 60 days ago", () =>
+    expect(isRepostMatch(ad(), old({}, daysAgo(60)), NOW)).toBe(true));
+  it("rejects an ad last seen 61 days ago", () =>
+    expect(isRepostMatch(ad(), old({}, daysAgo(61)), NOW)).toBe(false));
+  it("rejects a different floor", () => expect(isRepostMatch(ad({ floor: 4 }), old(), NOW)).toBe(false));
+  it("rejects a different house", () =>
+    expect(isRepostMatch(ad({ houseNumber: "16" }), old(), NOW)).toBe(false));
+  it("rejects a different offer type", () =>
+    expect(isRepostMatch(ad({ offerType: "De închiriat lunar" }), old(), NOW)).toBe(false));
+});
+
+describe("isRepostMatch without house number", () => {
+  const noHouse = { houseNumber: "" };
+  it("matches when every field is exact", () =>
+    expect(isRepostMatch(ad(noHouse), old(noHouse), NOW)).toBe(true));
+  it("rejects m² off by 1", () =>
+    expect(isRepostMatch(ad({ ...noHouse, m2: 61 }), old(noHouse), NOW)).toBe(false));
+  it("rejects any price difference", () =>
+    expect(isRepostMatch(ad({ ...noHouse, priceEur: 100001 }), old(noHouse), NOW)).toBe(false));
+  it("rejects a different zone", () =>
+    expect(isRepostMatch(ad({ ...noHouse, zone: "Centru" }), old(noHouse), NOW)).toBe(false));
+});
+
+it("exposes the agreed rule values", () =>
+  expect(REPOST_RULES).toEqual({ windowDays: 60, m2Tolerance: 5, priceTolerance: 0.2 }));

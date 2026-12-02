@@ -85,4 +85,82 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
     );
     expect(r.rows[0]).toEqual({ active: true, today: true });
   });
+
+  describe("reposts", () => {
+    const apartment = { street: "spartacus", houseNumber: "36", rooms: 1, floor: 12, m2: 49 };
+
+    it("links a repost of an inactive ad and moves the apartment to the new ad", async () => {
+      const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
+      await saveListing(a, pool);
+      await pool.query("UPDATE listing SET active = false, last_check = CURRENT_DATE - 10 WHERE id_extern = $1", [a.id_extern]);
+
+      const b = makeListing({ ...apartment, price: 90000, price_original: 90000 });
+      expect(await saveListing(b, pool)).toBe("repost");
+
+      const ra = await row(a.id_extern);
+      const rb = await row(b.id_extern);
+      expect(rb.canonical_id).toBe(ra.id);
+      expect(ra.canonical_id).toBeNull();
+      expect(ra.active).toBe(true);
+      expect(Number(ra.price)).toBe(90000);
+      expect(ra.link).toBe(`https://999.md/ro/${b.id_extern}`);
+      const h = await history();
+      expect(h).toHaveLength(1);
+      expect(h[0]).toMatchObject({ property_id: ra.id });
+      expect(Number(h[0].old_price)).toBe(100000);
+      expect(Number(h[0].new_price)).toBe(90000);
+    });
+
+    it("links two ads of the same apartment saved back-to-back", async () => {
+      const a = makeListing(apartment);
+      const b = makeListing(apartment);
+      expect(await saveListing(a, pool)).toBe("inserted");
+      expect(await saveListing(b, pool)).toBe("repost");
+      expect((await row(b.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
+    });
+
+    it("links a third repost to the original apartment", async () => {
+      const a = makeListing(apartment);
+      const b = makeListing(apartment);
+      const c = makeListing(apartment);
+      await saveListing(a, pool);
+      await saveListing(b, pool);
+      expect(await saveListing(c, pool)).toBe("repost");
+      expect((await row(c.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
+    });
+
+    it("does not link to an ad last seen more than 60 days ago", async () => {
+      const a = makeListing(apartment);
+      await saveListing(a, pool);
+      await pool.query("UPDATE listing SET active = false, last_check = CURRENT_DATE - 70 WHERE id_extern = $1", [a.id_extern]);
+      expect(await saveListing(makeListing(apartment), pool)).toBe("inserted");
+    });
+
+    it("keeps the apartment active while only the repost is seen", async () => {
+      const a = makeListing(apartment);
+      const b = makeListing(apartment);
+      await saveListing(a, pool);
+      await saveListing(b, pool);
+      await pool.query("UPDATE listing SET last_check = CURRENT_DATE - 2");
+      await saveListing(b, pool);
+      const r = await pool.query(
+        "SELECT active, last_check = CURRENT_DATE AS today FROM listing WHERE id_extern = $1",
+        [a.id_extern],
+      );
+      expect(r.rows[0]).toEqual({ active: true, today: true });
+    });
+
+    it("does not flip-flop the price when old and new ads stay online", async () => {
+      const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
+      const b = makeListing({ ...apartment, price: 105000, price_original: 105000 });
+      await saveListing(a, pool);
+      await saveListing(b, pool); // repost: 1 price change
+      for (let i = 0; i < 3; i++) {
+        await saveListing(a, pool);
+        await saveListing(b, pool);
+      }
+      expect(await history()).toHaveLength(1);
+      expect(Number((await row(a.id_extern)).price)).toBe(105000);
+    });
+  });
 });
