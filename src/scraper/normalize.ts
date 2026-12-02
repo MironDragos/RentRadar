@@ -27,3 +27,10 @@ export function normalizeHouseNumber(raw: string): string {
   const s = raw.trim().toUpperCase().replace(/\s+/g, ""); // "19 A" -> "19A"
   return HOUSE_NUMBER_PLACEHOLDERS.has(s) ? "" : s;
 }
+
+/** 999.md spells some districts more than one way; keep one spelling. */
+const ZONE_SPELLINGS: Record<string, string> = { "Rîșcani": "Râșcani", "Rîşcani": "Râșcani" };
+
+export function normalizeZone(zone: string): string {
+  return ZONE_SPELLINGS[zone] ?? zone;
+}

@@ -65,6 +65,11 @@ export function parseAdView(adView: any): ParseResult {
   }
 }
 
+function parseTotalFloors(ctl: any): number | null {
+  const n = Number(String(ctl?.translated ?? "").match(/\d+/)?.[0]);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 function parseOrFail(a: any): ParseResult {
   if (!a || typeof a !== "object") return { ok: false, reason: "no_adview" };
   if (!hasCharacteristics(a)) return { ok: false, reason: "no_characteristics" };
@@ -99,6 +104,7 @@ function parseOrFail(a: any): ParseResult {
       floor: parseFloor(floor.translated),
       land_area: null,
       levels: null,
+      total_floors: parseTotalFloors(characteristic(a, "Număr de etaje")),
       housing_type: fond.translated,
       property_kind: rooms.kind,
     },

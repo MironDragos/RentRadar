@@ -23,6 +23,11 @@ export function makeListing(overrides: Partial<Listing> = {}): Listing {
     property_kind: "apartment",
     land_area: null,
     levels: null,
+    images: [],
+    lat: null,
+    lon: null,
+    total_floors: null,
+    posted_at: null,
     ...overrides,
   };
 }

@@ -32,4 +32,13 @@ export type Listing = {
   /** "Fond locativ"; apartments only. */
   housing_type: string | null;
   property_kind: PropertyKind;
+  /** Photo file names on 999.md's image server (first = cover). */
+  images: string[];
+  /** Map point; null when the ad has none or 999.md marks it invalid. */
+  lat: number | null;
+  lon: number | null;
+  /** Floors in the building; apartments only. */
+  total_floors: number | null;
+  /** When the ad was posted (ISO). */
+  posted_at: string | null;
 };

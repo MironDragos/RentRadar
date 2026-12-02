@@ -54,6 +54,7 @@ export function parseHouse(a: any): { ok: true; listing: Listing } | { ok: false
       floor: null,
       land_area: land,
       levels,
+      total_floors: null,
       housing_type: null,
       property_kind: kind,
     },
