@@ -97,7 +97,7 @@ npm run scrape        # one-off scrape run (needs Playwright browsers: npx playw
 cd frontend && npm run dev   # frontend on http://localhost:3000
 ```
 
-**Tests:** `npm test` runs the unit tests. `npm run test:db` also runs the integration tests against the local Docker database (it wipes and re-creates its schema). Tests refuse to connect to any Supabase URL.
+**Tests:** `npm test` runs the unit tests. `npm run test:db` also runs the integration tests against the separate `rentradar_test` database in the same Docker container (it wipes and re-creates its schema; create it once with `psql postgres://rentradar:rentradar@localhost:5433/rentradar -c "CREATE DATABASE rentradar_test"`). Tests refuse to connect to any Supabase URL.
 
 The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), not continuously — `npm run scrape` does a single full pass and exits.
 

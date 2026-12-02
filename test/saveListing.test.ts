@@ -88,6 +88,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
 
   describe("reposts", () => {
     const apartment = { street: "spartacus", houseNumber: "36", rooms: 1, floor: 12, m2: 49 };
+    // Simulates a day passing: every ad was last seen one day earlier.
+    const nextDay = () => pool.query("UPDATE listing SET last_check = last_check - 1");
 
     it("links a repost of an inactive ad and moves the apartment to the new ad", async () => {
       const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
@@ -111,12 +113,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       expect(Number(h[0].new_price)).toBe(90000);
     });
 
-    it("links two ads of the same apartment saved back-to-back", async () => {
+    it("does not link two ads of the same apartment online on the same day", async () => {
       const a = makeListing(apartment);
       const b = makeListing(apartment);
       expect(await saveListing(a, pool)).toBe("inserted");
-      expect(await saveListing(b, pool)).toBe("repost");
-      expect((await row(b.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
+      expect(await saveListing(b, pool)).toBe("inserted");
     });
 
     it("links a third repost to the original apartment", async () => {
@@ -124,7 +125,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       const b = makeListing(apartment);
       const c = makeListing(apartment);
       await saveListing(a, pool);
+      await nextDay();
       await saveListing(b, pool);
+      await nextDay();
       expect(await saveListing(c, pool)).toBe("repost");
       expect((await row(c.id_extern)).canonical_id).toBe((await row(a.id_extern)).id);
     });
@@ -140,6 +143,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       const a = makeListing(apartment);
       const b = makeListing(apartment);
       await saveListing(a, pool);
+      await nextDay();
       await saveListing(b, pool);
       await pool.query("UPDATE listing SET last_check = CURRENT_DATE - 2");
       await saveListing(b, pool);
@@ -154,6 +158,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
       const b = makeListing({ ...apartment, price: 105000, price_original: 105000 });
       await saveListing(a, pool);
+      await nextDay();
       await saveListing(b, pool); // repost: 1 price change
       for (let i = 0; i < 3; i++) {
         await saveListing(a, pool);
@@ -167,6 +172,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       const a = makeListing({ ...apartment, price: 100000, price_original: 100000 });
       const b = makeListing({ ...apartment, price: 105000, price_original: 105000 });
       await saveListing(a, pool);
+      await nextDay();
       await saveListing(b, pool);
       await pool.query("UPDATE listing SET active = false WHERE id_extern = $1", [b.id_extern]);
 
@@ -195,12 +201,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("saveListing", () => {
       const a = makeListing({ ...apartment, price: 38461.54, price_original: 45000, currency: "USD" });
       await saveListing(a, pool);
       await pool.query(
-        "UPDATE listing SET price_original = NULL, currency = NULL WHERE id_extern = $1",
+        "UPDATE listing SET price_original = NULL, currency = NULL, last_check = CURRENT_DATE - 1 WHERE id_extern = $1",
         [a.id_extern],
       );
       const b = makeListing({ ...apartment, price: 38461.54, price_original: 45000, currency: "USD" });
       expect(await saveListing(b, pool)).toBe("repost");
       expect(await history()).toHaveLength(0);
+    });
+
+    it("does not link a second new ad when the apartment already has an ad online today", async () => {
+      const a = makeListing(apartment);
+      await saveListing(a, pool);
+      await nextDay();
+      const b = makeListing(apartment);
+      const c = makeListing(apartment);
+      expect(await saveListing(b, pool)).toBe("repost");
+      expect(await saveListing(c, pool)).toBe("inserted");
     });
   });
 });
