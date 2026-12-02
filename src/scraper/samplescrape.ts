@@ -8,7 +8,7 @@ import { markInactiveSince } from "../repositories/repositoryListings.js";
 function simultanios(startIndex: number, count: number, links: string[]) {
   var list = [];
   for (var i = startIndex; i < startIndex + count; i++) {
-    list.push(scrape(links[i]));
+    list.push(scrape(links[i]).then((r) => (r.ok ? r.listing : undefined)));
   }
   return list;
 }

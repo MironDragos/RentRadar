@@ -1,0 +1,277 @@
+{
+  "id": "105963109",
+  "title": "Apartament cu 1 cameră, 43 m², 2 etaj",
+  "price": {
+    "id": 2,
+    "value": {
+      "bargain": false,
+      "down_payment": 0,
+      "measurement": "UNIT_USD",
+      "mode": "PM_FIXED",
+      "unit": "UNIT_USD",
+      "value": 45000
+    },
+    "__typename": "FeatureValue"
+  },
+  "offerType": {
+    "id": 1,
+    "value": {
+      "abbreviations": {},
+      "translated": "Vând",
+      "value": 776
+    },
+    "__typename": "FeatureValue"
+  },
+  "region": {
+    "id": 7,
+    "value": {
+      "abbreviations": {},
+      "translated": "Bender mun.",
+      "value": 12882
+    },
+    "__typename": "FeatureValue"
+  },
+  "city": {
+    "id": 8,
+    "value": {
+      "abbreviations": {},
+      "translated": "Bender/Tighina",
+      "value": 13498
+    },
+    "__typename": "FeatureValue"
+  },
+  "district": {
+    "id": 9,
+    "value": {
+      "abbreviations": {},
+      "translated": "Centru",
+      "value": 14819
+    },
+    "__typename": "FeatureValue"
+  },
+  "street": {
+    "id": 10,
+    "value": "Првомайская",
+    "__typename": "FeatureValue"
+  },
+  "appartment": {
+    "id": 11,
+    "value": "5",
+    "__typename": "FeatureValue"
+  },
+  "groups": [
+    {
+      "title": "Tipul ofertei",
+      "controls": [
+        {
+          "title": "Tipul ofertei",
+          "with_link": true,
+          "feature": {
+            "id": 1,
+            "type": "FEATURE_OFFER_TYPE",
+            "value": {
+              "abbreviations": {},
+              "translated": "Vând",
+              "value": 776
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "General",
+      "controls": [
+        {
+          "title": "Preț",
+          "with_link": false,
+          "feature": {
+            "id": 2,
+            "type": "FEATURE_PRICE",
+            "value": {
+              "bargain": false,
+              "down_payment": 0,
+              "measurement": "UNIT_USD",
+              "mode": "PM_FIXED",
+              "unit": "UNIT_USD",
+              "value": 45000
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "Caracteristici",
+      "controls": [
+        {
+          "title": "Autorul anunțului",
+          "with_link": true,
+          "feature": {
+            "id": 795,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Persoană fizică",
+              "value": 18895
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de camere",
+          "with_link": true,
+          "feature": {
+            "id": 241,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Apartament cu 1 cameră",
+              "value": 893
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață totală",
+          "with_link": false,
+          "feature": {
+            "id": 244,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 43
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Fond locativ",
+          "with_link": true,
+          "feature": {
+            "id": 852,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Secundar",
+              "value": 19109
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Etaj",
+          "with_link": true,
+          "feature": {
+            "id": 248,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "2",
+              "value": 935
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de etaje",
+          "with_link": true,
+          "feature": {
+            "id": 249,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "5",
+              "value": 910
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață locativă",
+          "with_link": false,
+          "feature": {
+            "id": 239,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 25
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Grup sanitar",
+          "with_link": true,
+          "feature": {
+            "id": 252,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "1",
+              "value": 900
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Balcon/ lojie",
+          "with_link": true,
+          "feature": {
+            "id": 250,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Nu",
+              "value": 917
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Inălțimea tavanelor",
+          "with_link": false,
+          "feature": {
+            "id": 237,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_CENTIMETER",
+              "value": 2600
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Loc de parcare",
+          "with_link": true,
+          "feature": {
+            "id": 251,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Deschis",
+              "value": 901
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    }
+  ]
+}
