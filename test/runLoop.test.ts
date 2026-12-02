@@ -241,4 +241,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
       expect(await active("stale-house")).toBe(1);
     });
   });
+
+  it("treats pages with no ad data as a site problem (soft block)", async () => {
+    await seedStale();
+    const summary = await runScrape({
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+      scrape: async () => ({ ok: false, reason: "no_adview_http_200" }),
+    });
+    expect(summary.byCategory.apartments.siteFailed).toBe(10);
+    expect(summary.inactiveMarked).toBeNull();
+    expect(await count("SELECT count(*) n FROM listing WHERE id_extern='stale' AND active")).toBe(1);
+  });
+
+  it("treats a page format change as a site problem", async () => {
+    await seedStale();
+    const summary = await runScrape({
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+      scrape: async () => ({ ok: false, reason: "no_characteristics" }),
+    });
+    expect(summary.inactiveMarked).toBeNull();
+  });
 });

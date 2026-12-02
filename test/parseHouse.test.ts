@@ -63,6 +63,16 @@ describe("house rejections", () => {
       ok: false, reason: "unknown_house_type",
     }));
 
+  it("rejects a surface that is not a number", () =>
+    expect(parseAdView(withControl("Suprafața totală", (v) => (v.value = "abc")))).toEqual({
+      ok: false, reason: "missing_surface",
+    }));
+
+  it("rejects land that is not a number", () =>
+    expect(parseAdView(withControl("Suprafața terenului", (v) => (v.value = "abc")))).toEqual({
+      ok: false, reason: "sanity_check",
+    }));
+
   it("rejects a 15 m² house", () =>
     expect(parseAdView(withControl("Suprafața totală", (v) => (v.value = 15)))).toEqual({
       ok: false, reason: "sanity_check",
