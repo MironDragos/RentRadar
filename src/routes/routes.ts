@@ -41,12 +41,27 @@ app.get("/listings", async (req, res) => {
     const sortKey = req.query.sort as keyof typeof LISTING_SORTS | undefined;
     const sort = sortKey && LISTING_SORTS[sortKey] ? LISTING_SORTS[sortKey] : LISTING_SORTS.newest;
 
-    const conditions: string[] = [];
+    const city = (req.query.city as string | undefined) ?? "Chișinău";
+    const kind = req.query.kind as string | undefined;
+
+    // Reposts are folded into their canonical listing.
+    const conditions: string[] = ["canonical_id IS NULL"];
     const params: any[] = [];
 
     if (offer_type) {
       params.push(offer_type);
       conditions.push(`offer_type = $${params.length}`);
+    } else {
+      // Daily rentals only when explicitly requested.
+      conditions.push(`offer_type <> 'De închiriat pe zi'`);
+    }
+    if (city !== "all") {
+      params.push(city);
+      conditions.push(`city = $${params.length}`);
+    }
+    if (kind === "apartment" || kind === "room") {
+      params.push(kind);
+      conditions.push(`property_kind = $${params.length}`);
     }
     if (zone) {
       params.push(zone);
@@ -87,29 +102,36 @@ app.get("/listings/:id", async (req, res) => {
 app.get("/listings/:id/price_history", async (req, res) => {
   const id = req.params.id;
   const rezultat = await DB.query(
-    "SELECT * FROM price_history WHERE property_id = ($1)",
+    "SELECT * FROM price_history WHERE property_id = ($1) ORDER BY date_change, id",
     [id],
+  );
+  res.json(rezultat.rows);
+});
+app.get("/listings/:id/reposts", async (req, res) => {
+  const rezultat = await DB.query(
+    "SELECT * FROM listing WHERE canonical_id = ($1) ORDER BY first_date, id",
+    [req.params.id],
   );
   res.json(rezultat.rows);
 });
 app.get("/stats", async (req, res) => {
   try {
-    const totalListings = await DB.query("SELECT COUNT(*) FROM listing");
+    const totalListings = await DB.query("SELECT COUNT(*) FROM listing WHERE canonical_id IS NULL");
     const totalChirie = await DB.query(
-      "SELECT COUNT(*) FROM listing WHERE offer_type IN ('De închiriat lunar', 'De închiriat pe zi');",
+      "SELECT COUNT(*) FROM listing WHERE canonical_id IS NULL AND offer_type IN ('De închiriat lunar', 'De închiriat pe zi');",
     );
     const totalVanzare = await DB.query(
-      "SELECT COUNT(*) FROM listing WHERE offer_type ='Vând';",
+      "SELECT COUNT(*) FROM listing WHERE canonical_id IS NULL AND offer_type ='Vând';",
     );
     const avgPriceChirie = await DB.query(
-      "SELECT AVG(price) FROM listing WHERE offer_type IN ('De închiriat lunar');",
+      "SELECT AVG(price) FROM listing WHERE canonical_id IS NULL AND offer_type IN ('De închiriat lunar');",
     );
     const avgPriceVanzare = await DB.query(
-      "SELECT AVG(price) FROM listing WHERE offer_type ='Vând';",
+      "SELECT AVG(price) FROM listing WHERE canonical_id IS NULL AND offer_type ='Vând';",
     );
-    const avgArea = await DB.query("SELECT AVG(m2) FROM listing;");
+    const avgArea = await DB.query("SELECT AVG(m2) FROM listing WHERE canonical_id IS NULL;");
     const avgPricesPerSector = await DB.query(
-      "SELECT zone, CEIL(AVG(CASE WHEN offer_type = 'De închiriat lunar' THEN price END)) AS avgChirie, CEIL(AVG(CASE WHEN offer_type = 'Vând' THEN price END)) AS avgVanzare FROM listing WHERE zone IN ('Botanica', 'Ciocana', 'Centru', 'Râșcani', 'Buiucani') AND offer_type IN ('Vând', 'De închiriat lunar') GROUP BY zone;",
+      "SELECT zone, CEIL(AVG(CASE WHEN offer_type = 'De închiriat lunar' THEN price END)) AS avgChirie, CEIL(AVG(CASE WHEN offer_type = 'Vând' THEN price END)) AS avgVanzare FROM listing WHERE canonical_id IS NULL AND zone IN ('Botanica', 'Ciocana', 'Centru', 'Râșcani', 'Buiucani') AND offer_type IN ('Vând', 'De închiriat lunar') GROUP BY zone;",
     );
     const avgPricem2History = await DB.query(
       "SELECT avg_vanzare_m2 FROM stats_history ORDER BY date DESC LIMIT 7",
@@ -131,16 +153,16 @@ app.get("/stats", async (req, res) => {
 });
 app.get("/deals", async (req, res) => {
   const averageVanzare = await DB.query(
-    "SELECT AVG(price/m2) FROM listing WHERE offer_type = 'Vând'",
+    "SELECT AVG(price/m2) FROM listing WHERE canonical_id IS NULL AND offer_type = 'Vând'",
   );
   const averageChirie = await DB.query(
-    "SELECT AVG(price/m2) FROM listing WHERE offer_type = 'De închiriat lunar'",
+    "SELECT AVG(price/m2) FROM listing WHERE canonical_id IS NULL AND offer_type = 'De închiriat lunar'",
   );
   const dealsVanzare = await DB.query(
-    "SELECT * FROM (SELECT id, price, m2, zone, rooms, ROUND((price/m2),2) as price_per_m2 FROM listing WHERE offer_type = 'Vând' AND active = TRUE AND zone IN ('Centru','Râșcani','Ciocana','Botanica','Buiucani')) AS d WHERE price_per_m2 > 1000 ORDER BY price_per_m2 ASC LIMIT 21",
+    "SELECT * FROM (SELECT id, price, m2, zone, rooms, ROUND((price/m2),2) as price_per_m2 FROM listing WHERE canonical_id IS NULL AND offer_type = 'Vând' AND active = TRUE AND zone IN ('Centru','Râșcani','Ciocana','Botanica','Buiucani')) AS d WHERE price_per_m2 > 1000 ORDER BY price_per_m2 ASC LIMIT 21",
   );
   const dealsChirie = await DB.query(
-    "SELECT * FROM (SELECT id, price, m2, zone, rooms, ROUND((price/m2),2) as price_per_m2 FROM listing WHERE offer_type = 'De închiriat lunar' AND active = TRUE AND zone IN ('Centru','Râșcani','Ciocana','Botanica','Buiucani')) AS d WHERE price_per_m2>1 ORDER BY price_per_m2 ASC LIMIT 21",
+    "SELECT * FROM (SELECT id, price, m2, zone, rooms, ROUND((price/m2),2) as price_per_m2 FROM listing WHERE canonical_id IS NULL AND offer_type = 'De închiriat lunar' AND active = TRUE AND zone IN ('Centru','Râșcani','Ciocana','Botanica','Buiucani')) AS d WHERE price_per_m2>1 ORDER BY price_per_m2 ASC LIMIT 21",
   );
   res.json({
     averageVanzare: averageVanzare.rows,
