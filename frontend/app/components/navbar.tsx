@@ -26,10 +26,6 @@ export default function Navbar() {
     <header className="border-b border-rule bg-sheet">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 px-4 sm:px-6 lg:flex-nowrap">
         <Link href="/" className="flex items-center gap-2 py-3 text-xl font-bold tracking-tight text-ink" aria-label="RentRadar, pagina principală">
-          <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-            <rect width="26" height="26" rx="6" fill="var(--brand)" />
-            <path d="M6 13.5 13 7l7 6.5V20h-4.5v-4.5h-5V20H6z" fill="#fff" />
-          </svg>
           RentRadar
         </Link>
         <Link
@@ -54,7 +50,7 @@ export default function Navbar() {
             return (
               <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined}
                 className={`whitespace-nowrap rounded-full px-3 py-2 text-[0.9375rem] font-medium transition-colors ${
-                  on ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-paper hover:text-ink"
+                  on ? "bg-ink text-sheet" : "text-ink-2 hover:bg-paper hover:text-ink"
                 }`}>
                 {l.label}
               </Link>

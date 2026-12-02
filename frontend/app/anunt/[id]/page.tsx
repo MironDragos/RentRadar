@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import Badge from "../../components/Badge";
+import PriceMeter from "../../components/PriceMeter";
 import CardGrid from "../../components/CardGrid";
 import ListingCard, { priceSuffix, signals } from "../../components/ListingCard";
 import SaveButton from "../../components/SaveButton";
@@ -96,7 +97,7 @@ export default async function ListingPage({ params }: Props) {
 
   return (
     <main className="mx-auto max-w-7xl px-4 pb-28 pt-4 sm:px-6 lg:pb-12">
-      <Link href={x.zone ? zoneSearchHref(x.zone, x.city) : "/cauta"} className="inline-flex min-h-10 items-center text-[0.95rem] font-medium text-brand hover:underline">
+      <Link href={x.zone ? zoneSearchHref(x.zone, x.city) : "/cauta"} className="inline-flex min-h-10 items-center text-[0.95rem] font-medium underline decoration-rule-strong underline-offset-4 hover:decoration-ink">
         ← {x.zone ? `Toate anunțurile din ${x.zone}` : "Înapoi la căutare"}
       </Link>
 
@@ -156,8 +157,9 @@ export default async function ListingPage({ params }: Props) {
           {/* Only when the API trusts the comparison: no junk prices, no daily rents. */}
           {x.price_per_m2 && x.zone_avg_price_m2 && x.discount_pct !== null && x.offer_type !== "De închiriat pe zi" && (
             <section className="mt-5 border-t border-rule pt-4">
-              <h2 className="text-base">Prețul față de zonă</h2>
-              <div className="mt-3">
+              <h2 className="sr-only">Prețul față de zonă</h2>
+              <PriceMeter discountPct={x.discount_pct} large />
+              <div className="mt-4">
                 <ZoneComparison ppm={x.price_per_m2} avg={x.zone_avg_price_m2} group={groupLabel(x)} />
               </div>
             </section>
@@ -205,8 +207,8 @@ export default async function ListingPage({ params }: Props) {
               <ol className="mt-3 border-l-2 border-rule pl-4 text-sm">
                 {reposts.map((r) => (
                   <li key={r.id} className="relative py-1.5 before:absolute before:-left-[1.4rem] before:top-3 before:size-2 before:rounded-full before:bg-ink-3">
-                    {shortDate(r.first_date)} · <span className="money">{eur(r.price)}{suffix}</span>
-                    {r.link && <> · <a className="text-brand underline" href={r.link} target="_blank" rel="noopener noreferrer">anunțul de atunci</a></>}
+                    {shortDate(r.first_date)}, <span className="money">{eur(r.price)}{suffix}</span>
+                    {r.link && <>, <a className="underline" href={r.link} target="_blank" rel="noopener noreferrer">anunțul de atunci</a></>}
                   </li>
                 ))}
               </ol>
