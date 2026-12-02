@@ -85,7 +85,12 @@ So houses must flow through everything apartments already use: price history, re
 - `/stats`: existing fields are restricted to apartments + rooms, so current numbers don't move. A new `houses` object holds count, average sale price, average €/m², average monthly rent, and average per zone.
   - *(My call)* Scope: canonical listings in the Chișinău municipality (`city = 'Chișinău'`), all house kinds. Rent averages use monthly rent only (no daily). Active and inactive both count, like the apartment stats.
   - *(My call)* Per-zone averages only for zones with at least 20 houses, so one listing doesn't decide a village's average.
-- `/deals`: existing `dealsVanzare` and `dealsChirie` are restricted to apartments + rooms. A new `dealsCase` list holds houses for sale (all three house kinds) ranked by €/m² ascending within the 5 Chișinău sectors plus the suburbs inside the municipality (city = Chișinău). Same 21-item limit.
+- `/deals`: existing `dealsVanzare` and `dealsChirie` are restricted to apartments + rooms. A new `dealsCase` list holds houses for sale (all three house kinds), **chosen by the owner (option A): cheapest compared to their own area.**
+  - Each active, canonical house for sale in the Chișinău municipality is compared with the average €/m² of houses for sale in the **same zone**.
+  - Ranked by % below that zone average, biggest discount first; only houses below the average are listed.
+  - Excluded: houses under €300/m² (ruins, land-only sales) and zones with fewer than 10 houses for sale (an average needs enough data).
+  - Each item includes `zone_avg_price_per_m2` and `discount_pct`, so the site and the bot can say "18% below Durlești average". Limit 21.
+  - Rejected alternatives: ranking by € per are of land (misses good houses on small plots), and plain cheapest €/m² (a list of the cheapest villages).
 
 ### Frontend (minimum)
 - Listings page: a type filter (Toate / Apartamente / Case). House cards show land (ari) and levels instead of rooms and floor.
