@@ -147,3 +147,14 @@ describe("toApiParams: filters that can't apply", () => {
     expect(toApiParams({ proprietate: "apartament", camere: "2" })).toHaveProperty("rooms", "2");
   });
 });
+
+import { cityParam } from "../../frontend/app/lib/pageParams";
+
+describe("cityParam", () => {
+  it("is undefined when missing or unsafe, the slug otherwise", () => {
+    expect(cityParam({})).toBeUndefined();
+    expect(cityParam({ oras: "" })).toBeUndefined();
+    expect(cityParam({ oras: "../x" })).toBeUndefined();
+    expect(cityParam({ oras: "balti" })).toBe("balti");
+  });
+});
