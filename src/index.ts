@@ -1,3 +1,4 @@
+import { DB } from "./db/db.js";
 import { scrape } from "./scraper/scrape.js";
 import type { Listing } from "./types/listing.js";
 import { collectLinks } from "./scraper/collectLinks.js";
@@ -34,7 +35,7 @@ async function run() {
     }
   }
   console.log("Marking inactive");
-  const inactiveCount = await markInactiveSince(runStartDate);
+  const inactiveCount = await markInactiveSince(DB, runStartDate);
   console.log(`I marked ${inactiveCount} listings inactive.`);
 }
 await run();

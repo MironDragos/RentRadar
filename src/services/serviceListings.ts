@@ -1,41 +1,69 @@
+import type { Pool } from "pg";
 import type { Listing } from "../types/listing.js";
+import { DB } from "../db/db.js";
 import {
   findByExternalId,
-  updateListingData,
-  insertListing,
-  updatePrice,
-  updateLastCheck,
   findPotentialDuplicate,
-  updateActiveStatus
+  insertListing,
+  insertPriceHistory,
+  updateLastCheck,
+  updateSeenListing,
+  type Queryable,
 } from "../repositories/repositoryListings.js";
 
-export async function saveListing(listing: Listing) {
-  const pre_old_listing = await findByExternalId(listing.id_extern);
-  const old_listing = pre_old_listing[0];
-  //listing inserted
-  if (old_listing === undefined) {
-    const duplicate = await findPotentialDuplicate(listing);
-    if (duplicate) {
-      console.log(
-        `SKIP: Duplicat pentru ${listing.id_extern}. Păstrăm ID-ul: ${duplicate}`,
-      );
-      await updateLastCheck(duplicate);
-      return;
-    }
-    await insertListing(listing);
-    console.log("was insereted");
-     //price changed
-  } else if (old_listing.price != listing.price) {
-    await updatePrice(listing.price, listing.id_extern);
-    await updateListingData(listing);
-    await updateLastCheck(listing.id_extern);
-    await updateActiveStatus(listing.id_extern)
-    console.log("price changed");
-    //listing changed
-  } else {
-    await updateListingData(listing);
-    await updateLastCheck(listing.id_extern);
-    await updateActiveStatus(listing.id_extern)
-    console.log("last check changed");
+export type SaveOutcome =
+  | "inserted"
+  | "repost"
+  | "price_changed"
+  | "unchanged"
+  | "initialized";
+
+/** Saves one scraped ad in its own transaction. */
+export async function saveListing(listing: Listing, db: Pool = DB): Promise<SaveOutcome> {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const outcome = await save(client, listing);
+    await client.query("COMMIT");
+    return outcome;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
+}
+
+async function save(db: Queryable, listing: Listing): Promise<SaveOutcome> {
+  const existing = await findByExternalId(db, listing.id_extern);
+
+  if (!existing) {
+    const duplicate = await findPotentialDuplicate(db, listing);
+    if (duplicate) {
+      await updateLastCheck(db, duplicate);
+      return "repost";
+    }
+    await insertListing(db, listing);
+    return "inserted";
+  }
+
+  // Rows scraped before original prices were stored: just record them.
+  if (existing.price_original === null) {
+    await updateSeenListing(db, listing);
+    return "initialized";
+  }
+
+  const priceChanged =
+    Number(existing.price_original) !== listing.price_original ||
+    existing.currency !== listing.currency;
+  if (priceChanged) {
+    await insertPriceHistory(
+      db,
+      existing.canonical_id ?? existing.id,
+      Number(existing.price),
+      listing.price,
+    );
+  }
+  await updateSeenListing(db, listing);
+  return priceChanged ? "price_changed" : "unchanged";
 }
