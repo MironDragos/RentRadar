@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useTra
 import type { Facets } from "../lib/api";
 import { num } from "../lib/format";
 import {
-  APT_URL_KINDS, FOND_LABEL, HOUSE_URL_KINDS, KIND_LABEL, OFFER_LABEL, SORT_LABEL,
+  APT_URL_KINDS, FOND_LABEL, HOUSE_URL_KINDS, KIND_LABEL, SORT_LABEL,
 } from "../lib/labels";
 import { applyPatch, type Patch } from "../lib/searchState";
 type Ctx = {
@@ -19,6 +19,8 @@ const useSearch = () => useContext(SearchCtx)!;
 
 /** Keys that are not filters (don't count, don't reset the page). */
 const NOT_FILTERS = new Set(["sort", "pagina", "vedere"]);
+/** Set in the quick bar, not in the filter panel. */
+const QUICK = new Set(["tip", "proprietate", "camere"]);
 
 export default function SearchShell({ facets, total, children }: {
   facets: Facets; total: number; children: React.ReactNode;
@@ -58,7 +60,7 @@ export default function SearchShell({ facets, total, children }: {
     start(() => (opts.replace ? router.replace(url, { scroll: false }) : router.push(url, { scroll: false })));
   };
 
-  const filterCount = Object.keys(params).filter((k) => !NOT_FILTERS.has(k)).length;
+  const filterCount = Object.keys(params).filter((k) => !NOT_FILTERS.has(k) && !QUICK.has(k)).length;
 
   useEffect(() => {
     if (!sheet) return;
@@ -73,20 +75,24 @@ export default function SearchShell({ facets, total, children }: {
 
   return (
     <SearchCtx.Provider value={{ params, set, pending }}>
-      <div className="grid gap-x-10 lg:grid-cols-[17rem_1fr]">
+      <QuickBar />
+      <div className="mt-4 grid gap-x-6 lg:grid-cols-[17.5rem_1fr]">
         <aside aria-label="Filtre" className="hidden lg:block">
-          <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto pr-2 [scrollbar-width:thin]">
+          <div className="panel sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 [scrollbar-width:thin]">
             <Filters facets={facets} />
           </div>
         </aside>
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
-            <p className="text-sm text-ink-2" aria-live="polite">
-              {pending ? "Se încarcă…" : <><span className="font-semibold text-ink">{num(total)}</span> {total === 1 ? "anunț" : "anunțuri"}</>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-ink-2" aria-live="polite">
+              {pending ? "Se încarcă…" : <><span className="money text-lg font-bold text-ink">{num(total)}</span> {total === 1 ? "anunț" : "anunțuri"}</>}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn btn-ghost lg:hidden" aria-expanded={sheet} onClick={() => setSheet(true)}>
+              <button type="button" className="btn lg:hidden" aria-expanded={sheet} onClick={() => setSheet(true)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
+                </svg>
                 Filtre{filterCount > 0 && ` (${filterCount})`}
               </button>
               <SortSelect />
@@ -101,16 +107,16 @@ export default function SearchShell({ facets, total, children }: {
       </div>
 
       {sheet && (
-        <div role="dialog" aria-modal="true" aria-label="Filtre" className="fixed inset-0 z-50 flex flex-col bg-paper lg:hidden">
+        <div role="dialog" aria-modal="true" aria-label="Filtre" className="fixed inset-0 z-50 flex flex-col bg-sheet lg:hidden">
           <div className="flex items-center justify-between border-b border-rule px-4 py-3">
-            <p className="font-serif text-xl">Filtre</p>
+            <p className="text-lg font-bold">Filtre</p>
             <button type="button" className="btn btn-ghost" onClick={() => setSheet(false)}>Închide</button>
           </div>
           <div className="flex-1 overflow-y-auto px-4 py-4">
             <Filters facets={facets} />
           </div>
-          <div className="border-t border-rule bg-paper px-4 py-3">
-            <button type="button" className="btn btn-solid w-full" onClick={() => setSheet(false)}>
+          <div className="border-t border-rule bg-sheet px-4 py-3">
+            <button type="button" className="btn btn-solid h-12 w-full text-base" onClick={() => setSheet(false)}>
               {pending ? "Se încarcă…" : `Arată ${num(total)} ${total === 1 ? "anunț" : "anunțuri"}`}
             </button>
           </div>
@@ -120,12 +126,53 @@ export default function SearchShell({ facets, total, children }: {
   );
 }
 
+/* ---------- quick bar: the three choices almost everyone makes ---------- */
+
+const QUICK_OFFERS: [string, string][] = [["chirie", "Chirie"], ["vanzare", "Vânzare"], ["zi", "Pe zi"], ["", "Toate"]];
+
+function QuickBar() {
+  const { params, set } = useSearch();
+  const kind = params.proprietate ?? "";
+  const houses = HOUSE_URL_KINDS.includes(kind);
+  const tip = params.tip ?? "";
+  const chosen = (params.camere ?? "").split(",").filter(Boolean);
+  const toggleRoom = (r: string) => {
+    const next = chosen.includes(r) ? chosen.filter((x) => x !== r) : [...chosen, r].sort();
+    set({ camere: next.join(",") || null });
+  };
+  return (
+    <div className="panel flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
+      <div role="group" aria-label="Ofertă" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+        {QUICK_OFFERS.map(([v, label]) => (
+          <button key={v || "all"} type="button" className="chip" aria-pressed={tip === v} onClick={() => set({ tip: v || null })}>{label}</button>
+        ))}
+      </div>
+      <div role="group" aria-label="Tip de proprietate" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+        {([["apartament", "Apartament"], ["case", "Casă"], ["camera", "Cameră"], ["", "Oricare"]] as [string, string][]).map(([v, label]) => (
+          <button key={v || "any"} type="button" className="chip" aria-pressed={(houses ? "case" : kind) === v}
+            onClick={() => set({ proprietate: v || null })}>{label}</button>
+        ))}
+      </div>
+      {!houses && kind !== "camera" && (
+        <div role="group" aria-label="Camere" className="flex items-center gap-1">
+          <span className="mr-1 text-sm text-ink-2">Camere</span>
+          {["1", "2", "3", "4"].map((r) => (
+            <button key={r} type="button" className="chip min-w-11 px-0" aria-pressed={chosen.includes(r)} onClick={() => toggleRoom(r)}>
+              {r === "4" ? "4+" : r}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- controls ---------- */
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset className="border-t border-rule py-4 first:border-t-0 first:pt-0">
-      <legend className="float-left mb-2 w-full text-sm font-semibold">{title}</legend>
+      <legend className="float-left mb-2 w-full font-semibold">{title}</legend>
       <div className="clear-both">{children}</div>
     </fieldset>
   );
@@ -142,9 +189,7 @@ function Segmented({ name, options, allLabel = "Toate", current }: {
       {entries.map(([v, label]) => (
         <button key={v || "all"} type="button" aria-pressed={value === v}
           onClick={() => set({ [name]: v || null })}
-          className={`rounded-sm border px-2.5 py-1.5 text-sm transition-colors ${
-            value === v ? "border-ink bg-ink text-paper" : "border-rule hover:border-ink-3"
-          }`}>
+          className="chip min-h-9 px-3 text-sm">
           {label}
         </button>
       ))}
@@ -206,27 +251,6 @@ function Range({ min, max, unit, label }: { min: string; max: string; unit: stri
     <div className="grid grid-cols-2 gap-2">
       <NumberField name={min} placeholder={`de la ${unit}`} label={`${label} minim`} />
       <NumberField name={max} placeholder={`până la ${unit}`} label={`${label} maxim`} />
-    </div>
-  );
-}
-
-function Rooms() {
-  const { params, set } = useSearch();
-  const chosen = (params.camere ?? "").split(",").filter(Boolean);
-  const toggle = (r: string) => {
-    const next = chosen.includes(r) ? chosen.filter((x) => x !== r) : [...chosen, r].sort();
-    set({ camere: next.join(",") || null });
-  };
-  return (
-    <div className="grid grid-cols-4 gap-1.5">
-      {["1", "2", "3", "4"].map((r) => (
-        <button key={r} type="button" aria-pressed={chosen.includes(r)} onClick={() => toggle(r)}
-          className={`rounded-sm border py-1.5 text-sm transition-colors ${
-            chosen.includes(r) ? "border-ink bg-ink text-paper" : "border-rule hover:border-ink-3"
-          }`}>
-          {r === "4" ? "4+" : r}
-        </button>
-      ))}
     </div>
   );
 }
@@ -306,27 +330,15 @@ function Filters({ facets }: { facets: Facets }) {
 
   return (
     <div>
-      <Group title="Ce cauți">
-        <Segmented name="tip" options={{ vanzare: "Cumpăr", chirie: "Chirie", zi: "Pe zi" }} />
-      </Group>
-      <Group title="Tip de proprietate">
-        <Segmented name="proprietate" current={houses ? "case" : kind}
-          options={{ apartament: "Apartament", camera: "Cameră", case: "Casă" }} />
-        {houses && (
-          <div className="mt-2">
-            <Segmented name="proprietate" allLabel={null}
-              options={{ case: "Toate casele", casa: "Casă", duplex: "Duplex", townhouse: "Townhouse" }} />
-          </div>
-        )}
-      </Group>
+      {houses && (
+        <Group title="Tip de casă">
+          <Segmented name="proprietate" allLabel={null}
+            options={{ case: "Toate", casa: "Casă", duplex: "Duplex", townhouse: "Townhouse" }} />
+        </Group>
+      )}
       <Group title="Oraș">
         <CitySelect facets={facets} />
       </Group>
-      {!houses && kind !== "camera" && (
-        <Group title="Camere">
-          <Rooms />
-        </Group>
-      )}
       <Group title={rent ? "Chirie (€)" : "Preț (€)"}>
         <Range min="pret_min" max="pret_max" unit="€" label="Preț" />
       </Group>
@@ -390,18 +402,18 @@ function SortSelect() {
   );
 }
 
-const VIEWS: [string, string][] = [["lista", "Listă"], ["grila", "Grilă"], ["harta", "Hartă"]];
+const VIEWS: [string, string][] = [["grila", "Poze"], ["lista", "Listă"], ["harta", "Hartă"]];
 
 function ViewToggle() {
   const { params, set } = useSearch();
-  const value = params.vedere ?? "lista";
+  const value = params.vedere ?? "grila";
   return (
     <div role="group" aria-label="Mod de afișare" className="flex">
       {VIEWS.map(([v, label], i) => (
         <button key={v} type="button" aria-pressed={value === v}
-          onClick={() => set({ vedere: v === "lista" ? null : v, pagina: params.pagina ?? null })}
-          className={`border px-2.5 py-1.5 text-sm ${i === 0 ? "rounded-l-sm" : ""} ${i === VIEWS.length - 1 ? "rounded-r-sm" : ""} ${
-            i > 0 ? "-ml-px" : ""} ${value === v ? "relative border-ink bg-ink text-paper" : "border-rule hover:border-ink-3"}`}>
+          onClick={() => set({ vedere: v === "grila" ? null : v, pagina: params.pagina ?? null })}
+          className={`min-h-11 border px-3 text-sm font-medium ${i === 0 ? "rounded-l-sm" : ""} ${i === VIEWS.length - 1 ? "rounded-r-sm" : ""} ${
+            i > 0 ? "-ml-px" : ""} ${value === v ? "relative border-ink bg-ink text-sheet" : "border-rule-strong bg-sheet hover:border-ink-3"}`}>
           {label}
         </button>
       ))}
@@ -419,10 +431,9 @@ function ActiveChips({ facets }: { facets: Facets }) {
   const add = (key: string, label: string, patch: Patch = { [key]: null }) => chips.push({ key, label, patch });
   const p = params;
 
-  if (p.tip && OFFER_LABEL[p.tip]) add("tip", OFFER_LABEL[p.tip]!);
-  if (p.proprietate && KIND_LABEL[p.proprietate]) add("proprietate", KIND_LABEL[p.proprietate]!);
+  // Offer, type and rooms are shown by the quick bar above; chips list the rest.
+  if (p.proprietate && KIND_LABEL[p.proprietate] && !["apartament", "camera", "case"].includes(p.proprietate)) add("proprietate", KIND_LABEL[p.proprietate]!);
   if (p.oras) add("oras", p.oras === "toata-moldova" ? "Toată Moldova" : cityName.get(p.oras) ?? p.oras, { oras: null, zona: null });
-  if (p.camere) add("camere", `${p.camere.split(",").map((r) => (r === "4" ? "4+" : r)).join(", ")} ${p.camere === "1" ? "cameră" : "camere"}`);
   for (const z of (p.zona ?? "").split(",").filter(Boolean)) {
     const rest = p.zona!.split(",").filter((x) => x !== z).join(",");
     add(`zona-${z}`, zoneName.get(z) ?? z, { zona: rest || null });
@@ -450,15 +461,15 @@ function ActiveChips({ facets }: { facets: Facets }) {
   if (!chips.length) return null;
   const reset: Patch = Object.fromEntries(Object.keys(p).filter((k) => !NOT_FILTERS.has(k)).map((k) => [k, null]));
   return (
-    <div className="flex flex-wrap items-center gap-1.5 py-3">
+    <div className="flex flex-wrap items-center gap-1.5 pt-3">
       {chips.map((c) => (
         <button key={c.key} type="button" onClick={() => set(c.patch)} aria-label={`Elimină filtrul ${c.label}`}
-          className="inline-flex items-center gap-1.5 rounded-sm border border-rule bg-sheet px-2 py-1 text-sm hover:border-ink">
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 text-sm font-medium text-brand hover:border-brand">
           {c.label}
           <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M1 1l7 7M8 1L1 8" stroke="currentColor" strokeWidth="1.3" /></svg>
         </button>
       ))}
-      <button type="button" onClick={() => set(reset)} className="px-2 py-1 text-sm underline">Resetează</button>
+      <button type="button" onClick={() => set(reset)} className="min-h-9 px-2 text-sm font-semibold text-ink-2 underline hover:text-ink">Șterge tot</button>
     </div>
   );
 }

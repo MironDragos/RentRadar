@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ChangeFigure from "../../components/ChangeFigure";
+import SectionHead from "../../components/SectionHead";
+import CardGrid from "../../components/CardGrid";
 import ListingCard from "../../components/ListingCard";
 import TrendChart from "../../components/TrendChart";
 import { ApiError, apiGet, type ZoneResponse } from "../../lib/api";
@@ -39,12 +41,12 @@ export default async function ZonePage({ params, searchParams }: Props) {
   const n = z.numbers;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6">
-      <Link href="/zone" className="text-sm text-ink-2 hover:text-ink">← Toate zonele</Link>
-      <h1 className="mt-2 text-3xl sm:text-4xl">{z.zone.name}</h1>
+    <main className="mx-auto max-w-6xl px-4 pb-10 pt-4 sm:px-6">
+      <Link href="/zone" className="inline-flex min-h-10 items-center font-medium text-brand hover:underline">← Toate zonele</Link>
+      <h1 className="mt-2 text-2xl sm:text-3xl">{z.zone.name}</h1>
       <p className="mt-1 text-ink-2">{z.zone.city}</p>
 
-      <dl className="mt-6 grid grid-cols-2 border-y border-rule sm:grid-cols-4">
+      <dl className="panel mt-5 grid grid-cols-2 px-4 sm:grid-cols-4">
         {[
           ["Anunțuri active", num(n.active), null],
           ["Vânzare, medie", eurM2(n.saleAvgM2) || "—", <ChangeFigure key="c" value={n.change30dPct} />],
@@ -58,15 +60,15 @@ export default async function ZonePage({ params, searchParams }: Props) {
         ))}
         <div className="py-3 sm:border-l sm:border-rule sm:pl-4">
           <dt className="text-sm text-ink-2">Caută aici</dt>
-          <dd className="mt-1 text-sm">
-            <Link className="underline" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=vanzare`}>vânzare</Link>{" · "}
-            <Link className="underline" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=chirie`}>chirie</Link>
+          <dd className="mt-1 flex gap-1.5">
+            <Link className="chip min-h-9 text-sm" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=chirie`}>Chirie</Link>
+            <Link className="chip min-h-9 text-sm" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}&tip=vanzare`}>Vânzare</Link>
           </dd>
         </div>
       </dl>
 
       <section className="mt-10">
-        <h2 className="section-head text-xl">Prețul pe m² la vânzare, ultimele 90 de zile</h2>
+        <h2 className="text-xl">Prețul pe m² la vânzare, ultimele 90 de zile</h2>
         <div className="mt-4">
           <TrendChart label={`Preț pe m² în ${z.zone.name}`} format={(v) => eurM2(v)}
             data={z.trend.map((t) => ({ date: t.date, value: t.avgM2, estimated: t.estimated }))} />
@@ -75,7 +77,7 @@ export default async function ZonePage({ params, searchParams }: Props) {
 
       {z.byRooms.length > 0 && (
         <section className="mt-10">
-          <h2 className="section-head text-xl">După numărul de camere</h2>
+          <h2 className="text-xl">După numărul de camere</h2>
           <table className="mt-3 w-full text-sm">
             <thead><tr className="border-b border-rule text-left text-ink-2">
               <th className="py-1.5 font-normal">Camere</th><th className="py-1.5 text-right font-normal">De vânzare</th>
@@ -97,21 +99,15 @@ export default async function ZonePage({ params, searchParams }: Props) {
 
       {z.deals.length > 0 && (
         <section className="mt-10">
-          <div className="section-head flex items-baseline justify-between gap-3">
-            <h2 className="text-xl">Sub media zonei</h2>
-            <Link href={`/oferte?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} className="text-sm underline">Toate ofertele</Link>
-          </div>
-          <div>{z.deals.map((x) => <ListingCard key={x.id} item={x} />)}</div>
+          <SectionHead title="Sub media zonei" href={`/oferte?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} />
+          <CardGrid>{z.deals.map((x) => <ListingCard key={x.id} item={x} />)}</CardGrid>
         </section>
       )}
 
       {z.newest.length > 0 && (
         <section className="mt-10">
-          <div className="section-head flex items-baseline justify-between gap-3">
-            <h2 className="text-xl">Cele mai noi</h2>
-            <Link href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} className="text-sm underline">Toate anunțurile</Link>
-          </div>
-          <div>{z.newest.map((x) => <ListingCard key={x.id} item={x} />)}</div>
+          <SectionHead title="Cele mai noi" href={`/cauta?zona=${z.zone.slug}${oras ? `&oras=${oras}` : ""}`} />
+          <CardGrid>{z.newest.map((x) => <ListingCard key={x.id} item={x} />)}</CardGrid>
         </section>
       )}
     </main>

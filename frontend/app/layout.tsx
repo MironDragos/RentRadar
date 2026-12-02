@@ -1,20 +1,14 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, Newsreader } from "next/font/google";
+import { Golos_Text } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
 import Navbar from "./components/navbar";
 import Footer from "./components/footer";
 
-const serif = Newsreader({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600"],
-  variable: "--font-newsreader",
-  display: "swap",
-});
-
-const sans = IBM_Plex_Sans({
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex",
+const golos = Golos_Text({
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-golos",
   display: "swap",
 });
 
@@ -27,9 +21,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ro" className={`${serif.variable} ${sans.variable}`}>
+    <html lang="ro" className={golos.variable}>
       <body className="min-h-dvh bg-paper text-ink">
-        <Navbar />
+        <Suspense fallback={<div className="h-[7.25rem] border-b border-rule bg-sheet md:h-16" />}>
+          <Navbar />
+        </Suspense>
         {children}
         <Footer />
       </body>
