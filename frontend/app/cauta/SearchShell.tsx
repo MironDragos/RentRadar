@@ -76,7 +76,7 @@ export default function SearchShell({ facets, total, children }: {
             <p className="text-sm text-ink-2" aria-live="polite">
               {pending ? "Se încarcă…" : <><span className="font-semibold text-ink">{num(total)}</span> {total === 1 ? "anunț" : "anunțuri"}</>}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-ghost lg:hidden" onClick={() => setSheet(true)}>
                 Filtre{filterCount > 0 && ` (${filterCount})`}
               </button>
@@ -361,7 +361,7 @@ function SortSelect() {
   const { params, set } = useSearch();
   const houses = HOUSE_URL_KINDS.includes(params.proprietate ?? "");
   return (
-    <select className="field" aria-label="Ordonează" value={params.sort ?? "noi"}
+    <select className="field max-w-[11rem]" aria-label="Ordonează" value={params.sort ?? "noi"}
       onChange={(e) => set({ sort: e.target.value === "noi" ? null : e.target.value })}>
       {Object.entries(SORT_LABEL).filter(([k]) => k !== "teren" || houses).map(([k, v]) => (
         <option key={k} value={k}>{v}</option>
