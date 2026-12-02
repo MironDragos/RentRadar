@@ -12,6 +12,10 @@ export default async function Home() {
     apiGet<CardPage>("/price-drops", { limit: "6" }),
     apiGet<ZonesResponse>("/zones"),
   ]);
+  // Prefer deals with photos; until photos are scraped, show the deals anyway.
+  const dealItems = deals.items.length
+    ? deals.items
+    : (await apiGet<CardPage>("/deals", { offer: "sale", kind: "apartments", limit: "6" })).items;
   const t = stats.totals;
   const zoneList = [...zones.zones].sort((a, b) => b.active - a.active);
 
@@ -45,7 +49,7 @@ export default async function Home() {
           </div>
           <p className="mt-1 text-sm text-ink-2">Apartamente de vânzare cu prețul pe m² sub cel al anunțurilor comparabile din aceeași zonă.</p>
           <div className="mt-4 grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-            {deals.items.map((x, i) => <ListingCard key={x.id} item={x} variant="tile" priority={i < 3} />)}
+            {dealItems.map((x, i) => <ListingCard key={x.id} item={x} variant="tile" priority={i < 3} />)}
           </div>
         </section>
 
