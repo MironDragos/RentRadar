@@ -1,21 +1,25 @@
+import Link from "next/link";
+
 export default function Footer() {
   return (
-    <footer className="border-t border-line">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 sm:py-10 md:grid-cols-[1.3fr_1fr]">
-        <div>
-          <p className="font-display text-xl">
-            RENT<span className="text-accent">RADAR</span>
-          </p>
-          <p className="mt-2 max-w-sm font-body text-sm text-text/70">
-            Date culese zilnic de pe 999.md prin scraper automat. Fără
-            estimări, fără interpolări, doar ce e listat public.
+    <footer className="mt-20 border-t border-rule">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-sm text-ink-2 sm:px-6 md:grid-cols-[2fr_1fr_1fr]">
+        <div className="max-w-md">
+          <p className="font-serif text-lg font-semibold text-ink">RentRadar</p>
+          <p className="mt-1">
+            Toate apartamentele și casele de pe 999.md, citite în fiecare noapte. Anunțurile republicate sunt
+            unite într-unul singur, iar fiecare schimbare de preț rămâne în istoric.
           </p>
         </div>
-
-        <div className="flex flex-col gap-2 font-mono text-[10px] uppercase tracking-widest text-text/60 sm:text-xs md:items-end">
-          <span>Sursă: 999.md</span>
-          <span>Actualizat zilnic, ora 04:00</span>
-          <span>Chișinău, Moldova</span>
+        <ul className="space-y-1">
+          <li><Link className="hover:text-ink" href="/cauta?tip=chirie">Chirii în Chișinău</Link></li>
+          <li><Link className="hover:text-ink" href="/cauta?tip=vanzare">Apartamente de vânzare</Link></li>
+          <li><Link className="hover:text-ink" href="/cauta?proprietate=case">Case</Link></li>
+        </ul>
+        <div className="space-y-1">
+          <p>Sursa: <a className="underline hover:text-ink" href="https://999.md" rel="noopener">999.md</a></p>
+          <p>Actualizat zilnic, după ora 07:00.</p>
+          <p className="text-ink-3">Trendurile dinaintea lui decembrie 2026 sunt estimate din istoricul anunțurilor.</p>
         </div>
       </div>
     </footer>

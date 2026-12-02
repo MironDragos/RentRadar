@@ -1,0 +1,149 @@
+import { describe, it, expect } from "vitest";
+import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
+import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
+import { photoUrl } from "../../frontend/app/lib/photos";
+
+describe("search params", () => {
+  it("round-trips a full filter set", () => {
+    const url = {
+      tip: "vanzare", proprietate: "apartament", camere: "2,3", zona: "rascani,posta-veche", oras: "toata-moldova",
+      pret_min: "30000", pret_max: "90000", mp_min: "40", mp_max: "80", pret_mp_max: "1500",
+      etaj_min: "2", etaj_max: "9", nu_primul: "1", nu_ultimul: "1", fond: "nou",
+      teren_min: "5", teren_max: "10", nivele: "2", scazute: "1", sub_medie: "1", zile: "7",
+      poze: "1", harta: "1", inactive: "1", sort: "reducere", pagina: "3", vedere: "harta",
+    };
+    const api = toApiParams(url);
+    expect(api).toMatchObject({
+      offer: "sale", kind: "apartment", rooms: "2,3", zones: "rascani,posta-veche", city: "all",
+      priceMax: "90000", notFirst: "1", housing: "new", landMin: "5", dropped: "1", belowAvg: "1",
+      days: "7", photos: "1", withMap: "1", active: "all", sort: "discount", page: "3", view: "map",
+    });
+    expect(toUrlParams(api)).toEqual(url);
+  });
+
+  it("drops unknown keys and values", () => {
+    expect(toApiParams({ tip: "nimic", foo: "bar", sort: "constructor", pret_max: "" })).toEqual({});
+  });
+
+  it("defaults the city to Chișinău and leaves it out of the URL", () => {
+    expect(toApiParams({}).city).toBeUndefined();
+    expect(toUrlParams({ city: "chisinau" })).toEqual({});
+    expect(toUrlParams({ city: "balti" })).toEqual({ oras: "balti" });
+  });
+});
+
+describe("format", () => {
+  it("formats money and percentages", () => {
+    expect(eur(55330)).toBe("55.330 €");
+    expect(eur(400)).toBe("400 €");
+    expect(eur(1250000)).toBe("1.250.000 €");
+    expect(eurM2(1180.4)).toBe("1.180 €/m²");
+    expect(pct(12.34)).toBe("12%");
+    expect(eur(null)).toBe("");
+  });
+
+  it("formats relative dates", () => {
+    const today = new Date(2026, 11, 2);
+    expect(relDate("2026-12-02", today)).toBe("azi");
+    expect(relDate("2026-12-01", today)).toBe("ieri");
+    expect(relDate("2026-11-28", today)).toBe("acum 4 zile");
+    expect(relDate("2026-09-12", today)).toBe("12 sep");
+    expect(relDate("2025-09-12", today)).toBe("12 sep 2025");
+  });
+
+  it("describes listings in one line without nulls", () => {
+    expect(listingLine({ property_kind: "apartment", rooms: 2, m2: 54, floor: 3, total_floors: 9, zone: "Botanica" }))
+      .toBe("2 camere · 54 m² · etaj 3/9 · Botanica");
+    expect(listingLine({ property_kind: "house", m2: 140, land_area: 6, levels: 2, zone: "Durlești" }))
+      .toBe("Casă · 140 m² · 6 ari · 2 nivele · Durlești");
+    expect(listingLine({ property_kind: "apartment", rooms: 1, m2: 30, floor: null, total_floors: null, zone: null }))
+      .toBe("1 cameră · 30 m²");
+    expect(listingLine({ property_kind: "room", rooms: 1, m2: 18, floor: 2, total_floors: null, zone: "Centru" }))
+      .toBe("Cameră · 18 m² · etaj 2 · Centru");
+    const line = listingLine({ property_kind: "duplex", m2: null, land_area: null, levels: 1, zone: "Stăuceni" });
+    expect(line).toBe("Duplex · 1 nivel · Stăuceni");
+    expect(line).not.toMatch(/null|undefined|NaN/);
+  });
+});
+
+describe("photos", () => {
+  it("builds 999.md image URLs", () => {
+    expect(photoUrl("abc.jpg", "small")).toBe("https://i.simpalsmedia.com/999.md/BoardImages/320x240/abc.jpg");
+    expect(photoUrl("abc.jpg", "large")).toBe("https://i.simpalsmedia.com/999.md/BoardImages/900x900/abc.jpg");
+    expect(photoUrl(null, "small")).toBeNull();
+    expect(photoUrl("../x.jpg", "small")).toBeNull();
+  });
+});
+
+import { applyPatch } from "../../frontend/app/lib/searchState";
+import { dealReference } from "../../frontend/app/lib/deals";
+import { zoneHref, zoneSearchHref } from "../../frontend/app/lib/links";
+import { swapSaved } from "../../frontend/app/lib/savedIds";
+
+describe("applyPatch (search URL state)", () => {
+  const q = (s: string) => Object.fromEntries(new URLSearchParams(s));
+  it("builds on the latest query, not a stale one", () => {
+    const a = applyPatch("", { zona: "botanica" });
+    expect(q(applyPatch(a, { camere: "2" }))).toEqual({ zona: "botanica", camere: "2" });
+  });
+  it("drops apartment-only filters for houses and rooms for single rooms", () => {
+    expect(q(applyPatch("camere=2&etaj_min=3&fond=nou&zona=centru", { proprietate: "case" }))).toEqual({ proprietate: "case", zona: "centru" });
+    expect(q(applyPatch("camere=2&teren_min=5", { proprietate: "camera" }))).toEqual({ proprietate: "camera" });
+    expect(q(applyPatch("teren_min=5&nivele=2&camere=3", { proprietate: "apartament" }))).toEqual({ proprietate: "apartament", camere: "3" });
+  });
+  it("drops the land sort when leaving houses", () => {
+    expect(q(applyPatch("proprietate=case&sort=teren", { proprietate: "apartament" }))).toEqual({ proprietate: "apartament" });
+  });
+  it("drops prices when switching between buying and renting", () => {
+    expect(q(applyPatch("tip=vanzare&pret_min=30000&pret_mp_max=1500&zona=centru", { tip: "chirie" }))).toEqual({ tip: "chirie", zona: "centru" });
+    expect(q(applyPatch("tip=chirie&pret_max=500", { tip: "chirie" }))).toEqual({ tip: "chirie", pret_max: "500" });
+  });
+  it("resets the page unless the patch sets it", () => {
+    expect(q(applyPatch("pagina=3&zona=centru", { camere: "1" }))).toEqual({ zona: "centru", camere: "1" });
+    expect(q(applyPatch("zona=centru", { pagina: "2" }))).toEqual({ zona: "centru", pagina: "2" });
+  });
+});
+
+describe("dealReference", () => {
+  const base = { property_kind: "apartment", rooms: 2, zone: "Botanica", zone_avg_price_m2: 1180, discount_pct: 12.4 };
+  it("describes the comparison group", () => {
+    expect(dealReference(base)).toBe("12% sub media (2 camere, Botanica: 1.180 €/m²)");
+    expect(dealReference({ ...base, property_kind: "room", rooms: 1 })).toBe("12% sub media (camere de închiriat, Botanica: 1.180 €/m²)");
+    expect(dealReference({ ...base, property_kind: "house", rooms: null })).toBe("12% sub media (case, Botanica: 1.180 €/m²)");
+  });
+  it("never shows a 0% deal", () => {
+    expect(dealReference({ ...base, discount_pct: 0.3 })).toBe("");
+    expect(dealReference({ ...base, discount_pct: null })).toBe("");
+  });
+});
+
+describe("format: small €/m²", () => {
+  it("keeps a decimal for rent-sized €/m²", () => {
+    expect(eurM2(5.32)).toBe("5,3 €/m²");
+    expect(eurM2(1180.4)).toBe("1.180 €/m²");
+  });
+});
+
+describe("zone links", () => {
+  it("adds the city outside Chișinău", () => {
+    expect(zoneHref("Botanica", "Chișinău")).toBe("/zone/botanica");
+    expect(zoneHref("Centru", "Bălți")).toBe("/zone/centru?oras=balti");
+    expect(zoneSearchHref("Bender/Tighina", "Bender/Tighina")).toBe("/cauta?zona=bender-tighina&oras=bender-tighina");
+    expect(zoneSearchHref("Râșcani", "Chișinău")).toBe("/cauta?zona=rascani");
+  });
+});
+
+describe("swapSaved", () => {
+  it("replaces reposts by their apartment once, never removing anything", () => {
+    expect(swapSaved([1, 2, 3], new Map([[1, 10], [3, 10]]))).toEqual([10, 2]);
+    expect(swapSaved([10, 1], new Map([[1, 10]]))).toEqual([10]);
+    expect(swapSaved([5], new Map())).toEqual([5]);
+  });
+});
+
+describe("toApiParams: filters that can't apply", () => {
+  it("ignores rooms for a single room", () => {
+    expect(toApiParams({ proprietate: "camera", camere: "2" })).not.toHaveProperty("rooms");
+    expect(toApiParams({ proprietate: "apartament", camere: "2" })).toHaveProperty("rooms", "2");
+  });
+});
