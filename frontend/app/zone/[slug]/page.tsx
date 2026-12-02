@@ -6,13 +6,12 @@ import ListingCard from "../../components/ListingCard";
 import TrendChart from "../../components/TrendChart";
 import { ApiError, apiGet, type ZoneResponse } from "../../lib/api";
 import { eur, eurM2, num } from "../../lib/format";
-import { one, type SP } from "../../lib/pageParams";
+import { cityParam, type SP } from "../../lib/pageParams";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SP> };
 
 async function getZone(slug: string, city: string | undefined): Promise<ZoneResponse | null> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
-  if (city !== undefined && !/^[a-z0-9-]{1,80}$/.test(city)) return null;
   try {
     return await apiGet<ZoneResponse>(`/zones/${slug}`, city ? { city } : {});
   } catch (e) {
@@ -22,7 +21,7 @@ async function getZone(slug: string, city: string | undefined): Promise<ZoneResp
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const z = await getZone((await params).slug, one(await searchParams, "oras"));
+  const z = await getZone((await params).slug, cityParam(await searchParams));
   if (!z) return { title: "Zonă" };
   return {
     title: `Prețuri în ${z.zone.name}`,
@@ -34,7 +33,7 @@ const ROOMS_LABEL: Record<string, string> = { "1": "1 cameră", "2": "2 camere",
 
 export default async function ZonePage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const oras = one(await searchParams, "oras");
+  const oras = cityParam(await searchParams);
   const z = await getZone(slug, oras);
   if (!z) notFound();
   const n = z.numbers;
