@@ -1,3 +1,5 @@
+import { isHouseKind } from "../types/listing.js";
+
 /**
  * Repost matching rules — the ONE place to tune duplicate detection.
  * Used by the scraper (new ads) and by the cleanup script (existing data).
@@ -13,19 +15,58 @@ export const REPOST_RULES = {
 
 export type RepostRules = typeof REPOST_RULES;
 
+/** Houses: bigger m² wobble, plus land; same window and price rule. */
+export const HOUSE_REPOST_RULES = {
+  windowDays: 60,
+  m2Tolerance: 10,
+  /** Max difference in land area, in ari (only when both ads give it). */
+  landTolerance: 0.5,
+  priceTolerance: 0.2,
+};
+
 export type MatchFields = {
   street: string;
   houseNumber: string;
   zone: string;
-  rooms: number;
-  floor: number;
+  rooms: number | null;
+  floor: number | null;
   offerType: string;
   m2: number;
   priceEur: number;
+  kind: string;
+  landArea: number | null;
+  levels: number | null;
 };
 
 const DAY_MS = 86_400_000;
 const EPS = 1e-9;
+
+/** Equal when both are known; a missing value on either side doesn't block. */
+const closeIfKnown = (a: number | null, b: number | null, tolerance: number) =>
+  a === null || b === null || Math.abs(a - b) <= tolerance + EPS;
+
+function isHouseMatch(newAd: MatchFields, old: MatchFields): boolean {
+  const r = HOUSE_REPOST_RULES;
+  if (newAd.kind !== old.kind || newAd.offerType !== old.offerType) return false;
+  if (newAd.levels !== null && old.levels !== null && newAd.levels !== old.levels) return false;
+
+  if (newAd.houseNumber !== "") {
+    return (
+      newAd.street === old.street &&
+      newAd.houseNumber === old.houseNumber &&
+      Math.abs(newAd.m2 - old.m2) <= r.m2Tolerance + EPS &&
+      closeIfKnown(newAd.landArea, old.landArea, r.landTolerance) &&
+      Math.abs(newAd.priceEur - old.priceEur) <= old.priceEur * r.priceTolerance + EPS
+    );
+  }
+  return (
+    old.houseNumber === "" &&
+    newAd.zone === old.zone &&
+    newAd.m2 === old.m2 &&
+    newAd.landArea === old.landArea &&
+    newAd.priceEur === old.priceEur
+  );
+}
 
 /**
  * True if `newAd` looks like a repost of `old`: the earlier ad stopped being
@@ -44,6 +85,9 @@ export function isRepostMatch(
   // a parallel listing (another agency, or an identical flat), not a repost.
   if (ageDays < 1) return false;
   if (ageDays > rules.windowDays) return false;
+
+  // Houses have their own rules; a house never matches an apartment.
+  if (isHouseKind(newAd.kind) || isHouseKind(old.kind)) return isHouseMatch(newAd, old);
 
   if (
     newAd.rooms !== old.rooms ||

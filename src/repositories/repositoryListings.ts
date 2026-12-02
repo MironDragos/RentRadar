@@ -37,14 +37,15 @@ export async function insertListing(
   const r = await db.query(
     `INSERT INTO listing (id_extern, offer_type, title, price, price_original, currency,
        zone, city, street, house_number, m2, rooms, floor, housing_type, property_kind,
-       link, canonical_id, last_check, active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, NOW(), true)
+       link, canonical_id, land_area, levels, last_check, active)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, NOW(), true)
      RETURNING id`,
     [
       listing.id_extern, listing.offer_type, listing.title, listing.price,
       listing.price_original, listing.currency, listing.zone, listing.city,
       listing.street, listing.houseNumber, listing.m2, listing.rooms, listing.floor,
       listing.housing_type, listing.property_kind, linkFor(listing.id_extern), canonicalId,
+      listing.land_area, listing.levels,
     ],
   );
   return r.rows[0].id;
@@ -56,13 +57,13 @@ export async function updateSeenListing(db: Queryable, listing: Listing): Promis
     `UPDATE listing SET title = $1, price = $2, price_original = $3, currency = $4,
        zone = $5, city = $6, street = $7, house_number = $8, m2 = $9, rooms = $10,
        floor = $11, housing_type = $12, property_kind = $13, link = $14,
-       last_check = NOW(), active = true
+       land_area = $16, levels = $17, last_check = NOW(), active = true
      WHERE id_extern = $15`,
     [
       listing.title, listing.price, listing.price_original, listing.currency,
       listing.zone, listing.city, listing.street, listing.houseNumber, listing.m2,
       listing.rooms, listing.floor, listing.housing_type, listing.property_kind,
-      linkFor(listing.id_extern), listing.id_extern,
+      linkFor(listing.id_extern), listing.id_extern, listing.land_area, listing.levels,
     ],
   );
 }
