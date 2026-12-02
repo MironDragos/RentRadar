@@ -1,0 +1,263 @@
+{
+  "id": "80333032",
+  "title": "Apartament cu 3 camere, 78 m², 3 etaj",
+  "price": {
+    "id": 2,
+    "value": {
+      "bargain": false,
+      "down_payment": 0,
+      "measurement": "UNIT_MDL",
+      "mode": "PM_FIXED",
+      "unit": "UNIT_MDL",
+      "value": 2850
+    },
+    "__typename": "FeatureValue"
+  },
+  "offerType": {
+    "id": 1,
+    "value": {
+      "abbreviations": {},
+      "translated": "De închiriat lunar",
+      "value": 912
+    },
+    "__typename": "FeatureValue"
+  },
+  "region": {
+    "id": 7,
+    "value": {
+      "abbreviations": {},
+      "translated": "Bălți mun.",
+      "value": 12912
+    },
+    "__typename": "FeatureValue"
+  },
+  "city": {
+    "id": 8,
+    "value": {
+      "abbreviations": {},
+      "translated": "Bălți",
+      "value": 14247
+    },
+    "__typename": "FeatureValue"
+  },
+  "district": {
+    "id": 9,
+    "value": {
+      "abbreviations": {},
+      "translated": "BAM",
+      "value": 15675
+    },
+    "__typename": "FeatureValue"
+  },
+  "street": {
+    "id": 10,
+    "value": "str. Ivan Conev",
+    "__typename": "FeatureValue"
+  },
+  "appartment": {
+    "id": 11,
+    "value": "12",
+    "__typename": "FeatureValue"
+  },
+  "groups": [
+    {
+      "title": "Tipul ofertei",
+      "controls": [
+        {
+          "title": "Tipul ofertei",
+          "with_link": true,
+          "feature": {
+            "id": 1,
+            "type": "FEATURE_OFFER_TYPE",
+            "value": {
+              "abbreviations": {},
+              "translated": "De închiriat lunar",
+              "value": 912
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "General",
+      "controls": [
+        {
+          "title": "Preț",
+          "with_link": false,
+          "feature": {
+            "id": 2,
+            "type": "FEATURE_PRICE",
+            "value": {
+              "bargain": false,
+              "down_payment": 0,
+              "measurement": "UNIT_MDL",
+              "mode": "PM_FIXED",
+              "unit": "UNIT_MDL",
+              "value": 2850
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    },
+    {
+      "title": "Caracteristici",
+      "controls": [
+        {
+          "title": "Autorul anunțului",
+          "with_link": true,
+          "feature": {
+            "id": 795,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Dezvoltator imobiliar",
+              "value": 20364
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de camere",
+          "with_link": true,
+          "feature": {
+            "id": 241,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Apartament cu 3 camere",
+              "value": 902
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață totală",
+          "with_link": false,
+          "feature": {
+            "id": 244,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 78
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Fond locativ",
+          "with_link": true,
+          "feature": {
+            "id": 852,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Secundar",
+              "value": 19109
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Etaj",
+          "with_link": true,
+          "feature": {
+            "id": 248,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "3",
+              "value": 905
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Număr de etaje",
+          "with_link": true,
+          "feature": {
+            "id": 249,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "9",
+              "value": 896
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Compartimentare",
+          "with_link": true,
+          "feature": {
+            "id": 246,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "143",
+              "value": 943
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Suprafață bucătărie",
+          "with_link": false,
+          "feature": {
+            "id": 242,
+            "type": "FEATURE_INT_UNIT",
+            "value": {
+              "unit": "UNIT_METER_SQUARE",
+              "value": 12
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Balcon/ lojie",
+          "with_link": true,
+          "feature": {
+            "id": 250,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "2",
+              "value": 933
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        },
+        {
+          "title": "Loc de parcare",
+          "with_link": true,
+          "feature": {
+            "id": 251,
+            "type": "FEATURE_OPTIONS",
+            "value": {
+              "abbreviations": {},
+              "translated": "Deschis",
+              "value": 901
+            },
+            "__typename": "FeatureValue"
+          },
+          "__typename": "Ad_ViewControl"
+        }
+      ],
+      "__typename": "Ad_ViewControlGroup"
+    }
+  ]
+}
