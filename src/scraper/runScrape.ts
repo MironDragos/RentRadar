@@ -32,12 +32,14 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
   const startedAt = new Date();
   const links = await deps.collectLinks();
 
+  // Baseline = best of the last 7 finished runs. A one-off bad run can't lower
+  // it, and a lasting market drop stops blocking after a week.
   const previous = await db.query(
-    `SELECT links_found FROM scrape_run
-     WHERE finished_at IS NOT NULL AND inactive_skipped = false
-     ORDER BY started_at DESC LIMIT 1`,
+    `SELECT max(links_found) AS n FROM (
+       SELECT links_found FROM scrape_run WHERE finished_at IS NOT NULL
+       ORDER BY started_at DESC LIMIT 7) recent`,
   );
-  const previousLinksFound: number | null = previous.rows[0]?.links_found ?? null;
+  const previousLinksFound: number | null = previous.rows[0]?.n ?? null;
   const run = await db.query(
     "INSERT INTO scrape_run (started_at, links_found) VALUES ($1, $2) RETURNING id",
     [startedAt, links.length],

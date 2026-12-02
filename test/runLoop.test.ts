@@ -104,4 +104,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     });
     expect(await count(`SELECT count(*) n FROM listing WHERE id_extern='${idOf(links[5])}' AND active`)).toBe(1);
   });
+
+  it("uses the best of the last 7 runs as baseline, so a lasting drop unblocks", async () => {
+    await pool.query(
+      `INSERT INTO scrape_run (started_at, finished_at, links_found, inactive_skipped)
+       SELECT now() - make_interval(days => d), now() - make_interval(days => d), n, d < 8
+       FROM (VALUES (8, 100), (7, 11), (6, 11), (5, 11), (4, 11), (3, 11), (2, 11), (1, 11)) v(d, n)`,
+    );
+    await seedStale();
+    const summary = await runScrape({
+      db: pool, collectLinks: async () => links, saveListing, scrape: async (l) => okResult(l),
+    });
+    // 10 links vs best-of-last-7 = 11 → 90.9% → allowed (the 100 is 8 runs old).
+    expect(summary.inactiveMarked).toBe(1);
+  });
 });
