@@ -30,7 +30,10 @@ const idFromLink = (link: string) => link.split("/").pop()?.split("?")[0] ?? nul
 export async function runScrape(deps: RunDeps): Promise<RunSummary> {
   const { db, concurrency = 7, markInactive = true } = deps;
   const startedAt = new Date();
-  const links = await deps.collectLinks();
+  // Older ads (lower ids) first: an old ad that is still online is seen before
+  // any newer copy of it, so the copy isn't mistaken for a repost.
+  const idNum = (l: string) => Number(idFromLink(l)) || 0;
+  const links = (await deps.collectLinks()).sort((a, b) => idNum(a) - idNum(b));
 
   // Baseline = best of the last 7 finished runs. A one-off bad run can't lower
   // it, and a lasting market drop stops blocking after a week.
@@ -103,6 +106,7 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
       linksFound: links.length,
       previousLinksFound,
       rateLimited: summary.rateLimited,
+      failed: summary.failed,
     });
   if (canMark) summary.inactiveMarked = await markInactiveSince(db, startedAt);
 

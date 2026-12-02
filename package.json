@@ -8,7 +8,7 @@
     "test": "vitest run",
     "scrape": "tsx src/index.ts",
     "start": "tsx src/server.ts",
-    "test:db": "TEST_DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar vitest run"
+    "test:db": "TEST_DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar_test vitest run"
   },
   "author": "",
   "license": "ISC",

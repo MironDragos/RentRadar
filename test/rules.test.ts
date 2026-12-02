@@ -20,6 +20,8 @@ describe("isRepostMatch with house number", () => {
     expect(isRepostMatch(ad(), old({}, daysAgo(60)), NOW)).toBe(true));
   it("rejects an ad last seen 61 days ago", () =>
     expect(isRepostMatch(ad(), old({}, daysAgo(61)), NOW)).toBe(false));
+  it("rejects an earlier ad still seen on the day the new ad appeared", () =>
+    expect(isRepostMatch(ad(), old({}, daysAgo(0)), NOW)).toBe(false));
   it("rejects a different floor", () => expect(isRepostMatch(ad({ floor: 4 }), old(), NOW)).toBe(false));
   it("rejects a different house", () =>
     expect(isRepostMatch(ad({ houseNumber: "16" }), old(), NOW)).toBe(false));

@@ -118,4 +118,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     // 10 links vs best-of-last-7 = 11 → 90.9% → allowed (the 100 is 8 runs old).
     expect(summary.inactiveMarked).toBe(1);
   });
+  it("scrapes older ads (lower ids) first", async () => {
+    const seen: string[] = [];
+    await runScrape({
+      db: pool,
+      collectLinks: async () => [...links].reverse(),
+      saveListing,
+      concurrency: 1,
+      scrape: async (l) => {
+        seen.push(l);
+        return okResult(l);
+      },
+    });
+    expect(seen).toEqual(links);
+  });
 });

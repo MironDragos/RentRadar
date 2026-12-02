@@ -32,6 +32,9 @@ export async function scrape(link: string): Promise<ScrapeResult> {
   }
 
   const adView = extractAdView(await response.text());
+  // A non-200 page (blocked, captcha, server error) says nothing about the ad:
+  // throw so the run keeps the listing alive instead of letting it go inactive.
+  if (!adView && response.status !== 200) throw new Error(`HTTP_${response.status}`);
   if (!adView) return { ok: false, reason: `no_adview_http_${response.status}` };
 
   const parsed = parseAdView(adView);

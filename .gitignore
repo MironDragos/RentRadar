@@ -40,3 +40,5 @@ listings.json
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+# Cleanup script report
+link-report.csv

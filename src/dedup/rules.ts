@@ -27,15 +27,23 @@ export type MatchFields = {
 const DAY_MS = 86_400_000;
 const EPS = 1e-9;
 
-/** True if `newAd` looks like a repost of `old`. */
+/**
+ * True if `newAd` looks like a repost of `old`: the earlier ad stopped being
+ * seen before the new one appeared, within the window, and the flat matches.
+ */
 export function isRepostMatch(
   newAd: MatchFields,
   old: MatchFields & { lastSeen: Date },
   now: Date,
   rules: RepostRules = REPOST_RULES,
 ): boolean {
-  const ageDays = (now.getTime() - old.lastSeen.getTime()) / DAY_MS;
-  if (ageDays > rules.windowDays + EPS) return false;
+  // Whole days between the earlier ad's last sighting and the new ad (rounded,
+  // so daylight-saving shifts don't matter).
+  const ageDays = Math.round((now.getTime() - old.lastSeen.getTime()) / DAY_MS);
+  // Seen on the same day the new ad appeared: both are online at once, so it's
+  // a parallel listing (another agency, or an identical flat), not a repost.
+  if (ageDays < 1) return false;
+  if (ageDays > rules.windowDays) return false;
 
   if (
     newAd.rooms !== old.rooms ||

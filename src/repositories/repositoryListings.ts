@@ -15,6 +15,9 @@ export type ListingRow = {
 
 const linkFor = (idExtern: string) => `https://999.md/ro/${idExtern}`;
 
+/** EUR difference below which a legacy price counts as unchanged. */
+const LEGACY_EUR_TOLERANCE = 0.5;
+
 export async function findByExternalId(
   db: Queryable,
   idExtern: string,
@@ -91,10 +94,14 @@ export async function markInactiveSince(db: Queryable, runStartDate: Date): Prom
   return r.rowCount ?? 0;
 }
 
-/** Id of the apartment's newest ad (the canonical row or one of its linked reposts). */
+/**
+ * Id of the ad that drives the apartment's price: its newest *active* ad
+ * (the canonical row or a linked repost), or the newest ad if none is active.
+ */
 export async function newestAdId(db: Queryable, apartmentId: number): Promise<number> {
   const r = await db.query(
-    "SELECT max(id) AS id FROM listing WHERE id = $1 OR canonical_id = $1",
+    `SELECT coalesce(max(id) FILTER (WHERE active), max(id)) AS id
+     FROM listing WHERE id = $1 OR canonical_id = $1`,
     [apartmentId],
   );
   return r.rows[0].id;
@@ -111,14 +118,22 @@ export async function updateApartmentFromAd(
   listing: Listing,
 ): Promise<boolean> {
   const r = await db.query(
-    "SELECT price, price_original, currency FROM listing WHERE id = $1 FOR UPDATE",
+    "SELECT id_extern, price, price_original, currency FROM listing WHERE id = $1 FOR UPDATE",
     [apartmentId],
   );
   const apt = r.rows[0];
-  const changed =
-    apt.price_original !== null &&
-    (Number(apt.price_original) !== listing.price_original ||
-      apt.currency !== listing.currency);
+  let changed: boolean;
+  if (apt.price_original !== null) {
+    changed =
+      Number(apt.price_original) !== listing.price_original ||
+      apt.currency !== listing.currency;
+  } else if (apt.id_extern !== listing.id_extern) {
+    // Legacy apartment (no original price) seen through another ad: compare in
+    // EUR. Old rows used the same fixed rates, so half a euro absorbs rounding.
+    changed = Math.abs(Number(apt.price) - listing.price) > LEGACY_EUR_TOLERANCE;
+  } else {
+    changed = false; // the same legacy ad: just initialize it
+  }
   if (changed) {
     await insertPriceHistory(db, apartmentId, Number(apt.price), listing.price);
   }
