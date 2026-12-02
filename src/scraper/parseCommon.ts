@@ -1,5 +1,5 @@
 import { isCurrency, toEur, type Currency } from "../config/currency.js";
-import { normalizeHouseNumber, normalizeStreet } from "./normalize.js";
+import { normalizeHouseNumber, normalizeStreet, normalizeZone } from "./normalize.js";
 
 export const OFFER_TYPES = ["Vând", "De închiriat lunar", "De închiriat pe zi"];
 
@@ -15,7 +15,28 @@ export type CommonFields = {
   city: string;
   street: string;
   houseNumber: string;
+  images: string[];
+  lat: number | null;
+  lon: number | null;
+  posted_at: string | null;
 };
+
+const MAX_IMAGES = 30;
+const IMAGE_FILE = /^[\w-]+\.(jpe?g|png|webp)$/i;
+
+function parseImages(a: any): string[] {
+  const v = a.images?.value;
+  if (!Array.isArray(v)) return [];
+  return v.filter((f: unknown) => typeof f === "string" && IMAGE_FILE.test(f)).slice(0, MAX_IMAGES);
+}
+
+function parseMapPoint(a: any): { lat: number | null; lon: number | null } {
+  const v = a.mapPoint?.value;
+  const lat = Number(v?.lat);
+  const lon = Number(v?.lon);
+  if (!v || v.is_invalid || !Number.isFinite(lat) || !Number.isFinite(lon)) return { lat: null, lon: null };
+  return { lat, lon };
+}
 
 /** Value of a control in the "Caracteristici" group, or undefined. */
 export function characteristic(a: any, title: string): any {
@@ -48,10 +69,13 @@ export function parseCommon(a: any): { ok: true; fields: CommonFields } | { ok: 
       price: toEur(priceOriginal, currency),
       price_original: priceOriginal,
       currency,
-      zone: inChisinauCity ? a.district?.value?.translated : cityName,
+      zone: normalizeZone(inChisinauCity ? a.district?.value?.translated : cityName),
       city: inChisinauMun ? "Chișinău" : cityName,
       street: normalizeStreet(a.street?.value ?? ""),
       houseNumber: normalizeHouseNumber(a.appartment?.value ?? ""),
+      images: parseImages(a),
+      ...parseMapPoint(a),
+      posted_at: typeof a.postedIso === "string" ? a.postedIso : null,
     },
   };
 }
