@@ -6,6 +6,7 @@ import { apiGet, getFacets, type CardPage, type MapPoints } from "../lib/api";
 import { localize, type Dict } from "../lib/i18n";
 import { getT } from "../lib/i18n/server";
 import { toApiParams } from "../lib/search";
+import { pageMeta } from "../lib/seo";
 import SearchShell from "./SearchShell";
 import Results from "./MapLoader";
 
@@ -20,9 +21,22 @@ function searchTitle(t: Dict, api: Record<string, string>): string {
   return t.search.title.all;
 }
 
+/** Query keys that make a search page worth indexing on its own; anything else is a filtered view. */
+const INDEXED = ["tip", "proprietate", "zona", "oras"];
+
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
-  const { t } = await getT();
-  return { title: searchTitle(t, toApiParams(await searchParams)), description: t.meta.description };
+  const { lang, t } = await getT();
+  const sp = await searchParams;
+  const keep = new URLSearchParams();
+  for (const k of INDEXED) { const v = sp[k]; if (typeof v === "string" && v) keep.set(k, v); }
+  const extra = Object.keys(sp).some((k) => !INDEXED.includes(k) && k !== "pagina");
+  const q = keep.toString();
+  return pageMeta(lang, {
+    title: `${searchTitle(t, toApiParams(sp))}${t.search.inCity}`,
+    description: t.meta.description,
+    path: `/cauta${q ? `?${q}` : ""}`,
+    noindex: extra,
+  });
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<SP> }) {

@@ -14,6 +14,8 @@ import { comparedLine, verdictOf, where } from "../../lib/verdict";
 import { zoneSearchHref } from "../../lib/links";
 import Gallery from "./Gallery";
 import MiniMap from "./MiniMap";
+import JsonLd from "../../components/JsonLd";
+import { SITE_URL, pageMeta } from "../../lib/seo";
 import ShareButton from "./ShareButton";
 
 type Props = { params: Promise<{ id: string }> };
@@ -38,11 +40,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const x = data.listing;
   const what = title(lang, t, x);
   const img = photoUrl(x.images[0], "large");
-  return {
+  return pageMeta(lang, {
     title: `${what}, ${zoneName(lang, x.zone)}, ${eur(x.price)}${per(t, x.offer_type)}`,
     description: fmt(t.listing.metaDesc, { what, zone: zoneName(lang, x.zone) }),
-    openGraph: img ? { images: [img] } : undefined,
-  };
+    path: `/anunt/${x.id}`,
+    image: img ?? undefined,
+    noindex: !x.active,
+  });
 }
 
 type Event = { date: string | null; kind: "seen" | "down" | "up" | "repost" | "now" | "gone"; text: string };
@@ -104,8 +108,50 @@ export default async function ListingPage({ params }: Props) {
     [t.listing.f.status, x.active ? fmt(t.listing.active, { d: relDate(t, x.last_check) }) : fmt(t.listing.retiredOn, { d: shortDate(t, x.last_check) })],
   ];
 
+  const abs = (p: string) => `${SITE_URL}${l(p)}`;
+  const offerKey = OFFER_KEY[x.offer_type] ?? "sale";
+  const tip = { sale: "vanzare", rent: "chirie", daily: "zi" }[offerKey];
+  const crumbs = [
+    { name: "RentRadar", url: abs("/") },
+    { name: t.search.title[offerKey], url: abs(`/cauta?tip=${tip}`) },
+    ...(x.zone ? [{ name: zoneName(lang, x.zone), url: abs(`${zoneSearchHref(x.zone, x.city)}&tip=${tip}`) }] : []),
+    { name: what, url: abs(`/anunt/${x.id}`) },
+  ];
+  const ld = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })),
+      },
+      {
+        "@type": "RealEstateListing",
+        name: `${what}, ${zoneName(lang, x.zone)}`,
+        url: abs(`/anunt/${x.id}`),
+        inLanguage: lang,
+        ...(x.first_seen ? { datePosted: x.first_seen } : {}),
+        image: x.images.slice(0, 6).map((i) => photoUrl(i, "large")).filter(Boolean),
+        about: {
+          "@type": isHouse(x.property_kind) ? "SingleFamilyResidence" : "Apartment",
+          ...(x.m2 ? { floorSize: { "@type": "QuantitativeValue", value: Number(x.m2), unitCode: "MTK" } } : {}),
+          ...(x.rooms ? { numberOfRooms: x.rooms } : {}),
+          address: { "@type": "PostalAddress", addressLocality: x.city ?? "Chișinău", ...(x.zone ? { addressRegion: x.zone } : {}), addressCountry: "MD" },
+          ...(x.lat && x.lon ? { geo: { "@type": "GeoCoordinates", latitude: x.lat, longitude: x.lon } } : {}),
+        },
+        offers: {
+          "@type": "Offer",
+          price: x.price,
+          priceCurrency: "EUR",
+          businessFunction: offerKey === "sale" ? "http://purl.org/goodrelations/v1#Sell" : "http://purl.org/goodrelations/v1#LeaseOut",
+          availability: x.active ? "https://schema.org/InStock" : "https://schema.org/SoldOut",
+        },
+      },
+    ],
+  };
+
   return (
     <main className="mx-auto max-w-[1120px] px-4 pb-28 pt-4 sm:px-6 lg:pb-12">
+      <JsonLd data={ld} />
       <Link href={l(x.zone ? zoneSearchHref(x.zone, x.city) : "/cauta")} className="text-ink-2 no-underline hover:text-ink">
         {x.zone ? fmt(t.listing.backZone, { zone: zoneName(lang, x.zone) }) : t.listing.back}
       </Link>

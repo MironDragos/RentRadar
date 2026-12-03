@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import Logo from "./Logo";
 import { useSaved } from "../lib/saved";
 import { usePagePath, useT } from "../lib/i18n/client";
 
@@ -29,7 +30,8 @@ export default function Navbar() {
     <header className="bg-tei text-white">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 px-4 sm:px-6 md:h-[58px] md:flex-nowrap">
         <Link href={href("/")} aria-label={t.nav.home}
-          className="flex items-center py-3 font-serif text-[21px] font-bold no-underline after:ml-1 after:inline-block after:size-[7px] after:rounded-full after:bg-blossom after:content-['']">
+          className="flex items-center gap-2 py-2.5 font-serif text-[21px] font-bold no-underline">
+          <Logo size={34} light />
           RentRadar
         </Link>
         <div className="ml-auto flex items-center gap-2 md:order-last">

@@ -9,6 +9,7 @@ import TrendChart from "../../components/TrendChart";
 import { ApiError, apiGet, type ZoneResponse } from "../../lib/api";
 import { eur, eurM2, num } from "../../lib/format";
 import { cityParam, type SP } from "../../lib/pageParams";
+import { pageMeta } from "../../lib/seo";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<SP> };
 
@@ -23,12 +24,16 @@ async function getZone(slug: string, city: string | undefined): Promise<ZoneResp
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const z = await getZone((await params).slug, cityParam(await searchParams));
+  const slug = (await params).slug;
+  const city = cityParam(await searchParams);
+  const z = await getZone(slug, city);
   if (!z) return { title: "Zonă" };
-  return {
-    title: `Prețuri în ${z.zone.name}`,
-    description: `${z.zone.name}: ${num(z.numbers.active)} anunțuri active${z.numbers.saleAvgM2 ? `, în medie ${eurM2(z.numbers.saleAvgM2)} la vânzare` : ""}.`,
-  };
+  return pageMeta("ro", {
+    title: `Prețuri locuințe în ${z.zone.name}`,
+    description: `${z.zone.name}: ${num(z.numbers.active)} anunțuri active${z.numbers.saleAvgM2 ? `, în medie ${eurM2(z.numbers.saleAvgM2)} la vânzare` : ""}${z.numbers.rentAvg ? `, chiria medie ${eur(z.numbers.rentAvg)}/lună` : ""}.`,
+    path: `/zone/${slug}${city ? `?oras=${city}` : ""}`,
+    russian: false,
+  });
 }
 
 const ROOMS_LABEL: Record<string, string> = { "1": "1 cameră", "2": "2 camere", "3": "3 camere", "4+": "4+ camere" };

@@ -8,14 +8,19 @@ import { thousands, zoneName } from "../lib/text";
 import { Suspense } from "react";
 import { Bars, Dumbbell, Heat, RangeChart } from "./charts";
 import StatsMap from "./StatsMap";
+import { pageMeta } from "../lib/seo";
 
 type SP = Record<string, string | string[] | undefined>;
 const TABS: MarketTab[] = ["chirie", "vanzare", "case", "zi"];
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT();
-  return { title: t.stats.title, description: t.stats.lead };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const { lang, t } = await getT();
+  const sp = await searchParams;
+  const tab = TABS.includes(one(sp.tab) as MarketTab) && one(sp.tab) !== "chirie" ? one(sp.tab) : "";
+  return pageMeta(lang, {
+    title: t.stats.title, description: t.stats.lead, path: `/statistici${tab ? `?tab=${tab}` : ""}`, noindex: !!one(sp.zona),
+  });
 }
 
 /** Sale prices in thousands keep the tables narrow; rents stay whole. */
