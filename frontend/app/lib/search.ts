@@ -31,6 +31,9 @@ const FIELDS: Field[] = [
   { url: "nivele", api: "levels" },
   { url: "scazute", api: "dropped", values: { "1": "1" } },
   { url: "sub_medie", api: "belowAvg", values: { "1": "1" } },
+  { url: "sub_pret", api: "verdict", values: { "1": "under" } },
+  { url: "reducere_min", api: "minDiff" },
+  { url: "zona_harta", api: "bbox" },
   { url: "zile", api: "days" },
   { url: "poze", api: "photos", values: { "1": "1" } },
   { url: "harta", api: "withMap", values: { "1": "1" } },
@@ -40,6 +43,7 @@ const FIELDS: Field[] = [
     values: {
       noi: "newest", pret_asc: "price_asc", pret_desc: "price_desc", pret_mp: "ppm_asc",
       reducere: "discount", scadere: "drop", mp_desc: "m2_desc", teren: "land_desc",
+      valoare: "value", economie: "saving",
     },
   },
   { url: "pagina", api: "page" },
@@ -50,10 +54,12 @@ const FIELDS: Field[] = [
 const NUMERIC = /^\d+(\.\d+)?$/;
 const SLUGS = /^[a-z0-9-]+(,[a-z0-9-]+)*$/;
 const ROOMS = /^[1-4](,[1-4])*$/;
+const BBOX = /^-?\d{1,3}(\.\d+)?(,-?\d{1,3}(\.\d+)?){3}$/;
 
 function validFree(api: string, v: string): boolean {
   if (api === "zones" || api === "city") return SLUGS.test(v);
   if (api === "rooms") return ROOMS.test(v);
+  if (api === "bbox") return BBOX.test(v);
   return NUMERIC.test(v);
 }
 
