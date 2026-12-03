@@ -163,7 +163,7 @@ export default async function ListingPage({ params }: Props) {
                 {reposts.map((r) => (
                   <li key={r.id}>
                     {shortDate(t, r.first_date)}: <span className="money">{eur(r.price)}{suffix}</span>
-                    {r.link && <> · <a className="underline" href={r.link} target="_blank" rel="noopener noreferrer">999.md</a></>}
+                    {r.link && <> · <a className="underline" href={r.link} target="_blank" rel="noopener noreferrer">{t.listing.view999.toLowerCase()}</a></>}
                   </li>
                 ))}
               </ul>

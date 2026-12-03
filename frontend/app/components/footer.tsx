@@ -21,7 +21,6 @@ export default async function Footer() {
           <li><Link className="hover:text-ink" href={l("/statistici")}>{t.nav.stats}</Link></li>
         </ul>
         <div className="space-y-1">
-          <p>{t.footer.source}</p>
           <p>{t.footer.updated}</p>
           <p className="text-ink-3">{t.footer.method}</p>
         </div>
