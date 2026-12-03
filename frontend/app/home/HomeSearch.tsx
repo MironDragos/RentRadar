@@ -51,10 +51,10 @@ export default function HomeSearch({ data }: { data: HomeResponse }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1.05fr] lg:items-stretch">
       <div className="flex flex-col justify-center">
-        <h1 className="max-w-[18ch] text-[34px] sm:text-[44px]">{t.home.title}</h1>
+        <h1 className="max-w-[18ch] text-[30px] sm:text-[44px]">{t.home.title}</h1>
         <p className="mt-2 text-[18px] text-ink-2">{t.home.lead}</p>
         <form className="panel mt-6 p-5 sm:p-6" onSubmit={(e) => { e.preventDefault(); go(); }}>
-          <p className="text-[21px] leading-[2.1] sm:text-[23px]">
+          <p className="text-[19px] leading-[2.1] sm:text-[23px]">
             {t.home.want}{" "}
             <select aria-label={t.home.what} className={sel} value={act} onChange={(e) => setAct(e.target.value as Do)}>
               <option value="rent">{t.home.rentMonthly}</option>
@@ -88,7 +88,7 @@ export default function HomeSearch({ data }: { data: HomeResponse }) {
           </div>
         </form>
       </div>
-      <figure className="panel flex min-h-[420px] flex-col overflow-hidden">
+      <figure className="panel flex min-h-[340px] flex-col overflow-hidden sm:min-h-[420px]">
         <figcaption className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule px-4 py-2.5">
           <span className="font-bold">{caption}</span>
           <span className="text-sm text-ink-2">{t.home.mapHint}</span>

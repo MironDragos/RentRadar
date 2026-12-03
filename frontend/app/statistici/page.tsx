@@ -69,7 +69,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | React.ReactNode
 function Trend({ lang, t, data, zone, unit }: { lang: Lang; t: Dict; data: MarketResponse["trend"]; zone: string | null; unit: string }) {
   const pts = data.filter((d) => d.city !== null);
   if (pts.length < 2) return <p className="text-ink-2">{t.stats.noData}</p>;
-  const W = 460, H = 220, L = 8, R = 86, T = 16, B = 28;
+  const W = 400, H = 220, L = 8, R = 92, T = 16, B = 30;
   const vals = pts.flatMap((d) => [d.city, d.zone]).filter((v): v is number => v !== null);
   const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.03;
   const x = (i: number) => L + (i / (pts.length - 1)) * (W - L - R);
@@ -86,9 +86,9 @@ function Trend({ lang, t, data, zone, unit }: { lang: Lang; t: Dict; data: Marke
         {pts.map((d, i) => <circle key={d.month} cx={x(i)} cy={y(d.city!)} r="4" fill="var(--tei)" stroke="#fff" strokeWidth="2"><title>{`${month(d.month)}: ${num(Math.round(d.city!))} ${unit}`}</title></circle>)}
         {hasZone && <polyline points={line("zone")} fill="none" stroke="#a88f1c" strokeWidth="2" strokeDasharray="5 4" />}
         {hasZone && pts.map((d, i) => d.zone !== null && <circle key={`z${d.month}`} cx={x(i)} cy={y(d.zone)} r="4" fill="#a88f1c" stroke="#fff" strokeWidth="2"><title>{`${month(d.month)}: ${num(Math.round(d.zone))} ${unit}`}</title></circle>)}
-        <text x={W - R + 8} y={y(end.city!) + 4} fontSize="13" fontWeight="700" fill="var(--ink)">{num(Math.round(end.city!))} {unit}</text>
-        {hasZone && end.zone !== null && <text x={W - R + 8} y={y(end.zone) + 4 + (Math.abs(y(end.zone) - y(end.city!)) < 14 ? 15 : 0)} fontSize="13" fontWeight="700" fill="#7a6812">{num(Math.round(end.zone))} {unit}</text>}
-        {pts.map((d, i) => <text key={`m${d.month}`} x={x(i)} y={H - 8} fontSize="12" textAnchor="middle" fill="var(--ink-2)">{month(d.month)}</text>)}
+        <text x={W - R + 8} y={y(end.city!) + 4} fontSize="15" fontWeight="700" fill="var(--ink)">{num(Math.round(end.city!))} {unit}</text>
+        {hasZone && end.zone !== null && <text x={W - R + 8} y={y(end.zone) + 4 + (Math.abs(y(end.zone) - y(end.city!)) < 14 ? 15 : 0)} fontSize="15" fontWeight="700" fill="#7a6812">{num(Math.round(end.zone))} {unit}</text>}
+        {pts.map((d, i) => <text key={`m${d.month}`} x={x(i)} y={H - 8} fontSize="14" textAnchor="middle" fill="var(--ink-2)">{month(d.month)}</text>)}
       </svg>
       <figcaption className="mt-2 flex flex-wrap gap-4 text-sm text-ink-2">
         <span className="inline-flex items-center gap-1.5"><i className="inline-block h-0.5 w-5 bg-tei" />{t.common.wholeCity}</span>
@@ -148,12 +148,12 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <p className="mt-1 max-w-[60ch] text-[18px] text-ink-2">{t.stats.lead}</p>
       </div>
 
-      <nav aria-label={t.stats.title} className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      <nav aria-label={t.stats.title} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
         {TABS.map((x) => <Link key={x} href={l({ tab: x, zona: null })} aria-current={x === tab ? "page" : undefined} className="chip no-underline">{tabLabel[x]}</Link>)}
       </nav>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[15px] text-ink-2">{t.stats.sector}</span>
+      <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+        <span className="mr-1 shrink-0 text-[15px] text-ink-2">{t.stats.sector}</span>
         <Link href={l({ zona: null })} aria-current={!zone ? "page" : undefined} className="chip chip-soft chip-sm no-underline aria-[current=page]:bg-tei-soft aria-[current=page]:text-tei aria-[current=page]:font-bold">{t.common.wholeCity}</Link>
         {m.sectors.slice(0, 12).map((s) => (
           <Link key={s.slug} href={l({ zona: s.slug })} aria-current={zone === s.slug ? "page" : undefined}
