@@ -24,7 +24,7 @@ describe("planReads", () => {
     price: amount === null ? null : { amount, currency: currency as "EUR" },
   });
   const known = (entries: [number, KnownAd][]) => new Map(entries.map(([id, k]) => [String(id), k]));
-  const fresh = (price: number, currency = "EUR"): KnownAd => ({ priceOriginal: price, currency, scrapedAt: daysAgo(1) });
+  const fresh = (price: number, currency = "EUR"): KnownAd => ({ priceOriginal: price, currency, scrapedAt: daysAgo(1), comparePrice: true });
 
   it("reads new ads, changed prices and unreadable prices; skips the rest", () => {
     const plan = planReads(
@@ -40,16 +40,28 @@ describe("planReads", () => {
     const plan = planReads(
       [ad(1, 1), ad(2, 1), ad(3, 1), ad(4, 1)],
       known([
-        [1, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(8) }],
-        [2, { priceOriginal: 1, currency: "EUR", scrapedAt: null }],
-        [3, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(20) }],
-        [4, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(2) }],
+        [1, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(8), comparePrice: true }],
+        [2, { priceOriginal: 1, currency: "EUR", scrapedAt: null, comparePrice: true }],
+        [3, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(20), comparePrice: true }],
+        [4, { priceOriginal: 1, currency: "EUR", scrapedAt: daysAgo(2), comparePrice: true }],
       ]),
       { now, maxWeekly: 2 },
     );
     // Never-read (2) and the oldest (3) win; 1 waits; 4 is fresh.
     expect(plan.links.map((l) => l.split("/").pop())).toEqual(["2", "3"]);
     expect(plan.counts).toEqual({ new: 0, price: 0, weekly: 2, skipped: 2 });
+  });
+
+  it("skips the price check when the stored price isn't this ad's (repost-priced or rejected)", () => {
+    const plan = planReads(
+      [ad(1, 999), ad(2, 999)],
+      known([
+        [1, { priceOriginal: 500, currency: "EUR", scrapedAt: daysAgo(1), comparePrice: false }],
+        [2, { priceOriginal: null, currency: null, scrapedAt: daysAgo(1), comparePrice: false }],
+      ]),
+      { now, maxWeekly: 100 },
+    );
+    expect(plan.counts).toEqual({ new: 0, price: 0, weekly: 0, skipped: 2 });
   });
 
   it("orders reads by ad id so older ads are seen before their reposts", () => {
