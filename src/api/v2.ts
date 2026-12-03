@@ -118,4 +118,41 @@ v2.get(
   }),
 );
 
+const SIMILAR_PAGE = 24;
+const SIMILAR_MAX = 60;
+const SCOPES = ["zone", "2km", "city"];
+
+/** The listings a verdict was computed from (same rules as refresh_listing_similar). */
+v2.get(
+  "/listings/:id/similar",
+  handle(async (req, res) => {
+    const raw = String(req.params.id);
+    if (!/^\d{1,9}$/.test(raw)) return notFound(res);
+    const id = Number(raw);
+    const r = await DB.query(
+      "SELECT canonical_id, sim_n, sim_scope, sim_median, verdict FROM listing_card WHERE id = $1", [id]);
+    const row = r.rows[0];
+    if (!row) return notFound(res);
+    if (row.canonical_id !== null) return res.json({ redirectTo: row.canonical_id });
+
+    const limit = Math.min(Math.max(Number.parseInt(String(req.query.limit ?? SIMILAR_PAGE), 10) || SIMILAR_PAGE, 1), SIMILAR_MAX);
+    const scope = Math.max(0, SCOPES.indexOf(row.sim_scope ?? "city"));
+    const pairs = await DB.query(
+      `SELECT mv, lv, ${CARD_COLUMNS}
+       FROM (SELECT p.mv, p.v AS lv, c.* FROM similar_pairs($1) p
+             JOIN listing_card c ON c.id = p.match_id WHERE p.scope <= $2) m
+       ORDER BY abs(mv - lv), id`,
+      [id, scope],
+    );
+    res.json({
+      scope: row.sim_scope ?? (pairs.rows.length ? "city" : null),
+      n: pairs.rows.length,
+      median: row.sim_median === null ? null : Number(row.sim_median),
+      verdict: row.verdict,
+      values: pairs.rows.map((x) => Number(x.mv)).sort((a, b) => a - b),
+      items: pairs.rows.slice(0, limit).map(({ mv, lv, ...card }) => toCard(card)),
+    });
+  }),
+);
+
 mountMarket(v2);

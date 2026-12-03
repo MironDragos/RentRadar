@@ -170,14 +170,16 @@ export function buildWhere(f: ListingFilters, skip: { zones?: boolean; city?: bo
 export const CARD_COLUMNS = `id, offer_type, property_kind, price, price_per_m2, m2, rooms, floor,
   total_floors, land_area, levels, zone, city, images[1] AS thumb, discount_pct, zone_avg_price_m2,
   last_drop_amount, to_char(last_drop_date, 'YYYY-MM-DD') AS last_drop_date, repost_count,
-  to_char(first_seen, 'YYYY-MM-DD') AS first_seen, active`;
+  to_char(first_seen, 'YYYY-MM-DD') AS first_seen, active,
+  verdict, sim_n, sim_scope, sim_median, sim_diff_pct, sim_cheaper_share, sim_points`;
 
 const NUMERIC = ["price", "price_per_m2", "m2", "land_area", "discount_pct", "zone_avg_price_m2",
-  "last_drop_amount", "lat", "lon"];
+  "last_drop_amount", "lat", "lon", "sim_median", "sim_diff_pct"];
 
 /** pg returns NUMERIC as strings; the API returns numbers (or null). */
 export function toCard<T extends Record<string, any>>(row: T): T {
   const out: Record<string, any> = { ...row };
   for (const k of NUMERIC) if (out[k] !== undefined && out[k] !== null) out[k] = Number(out[k]);
+  if (Array.isArray(out.sim_points)) out.sim_points = out.sim_points.map(Number);
   return out as T;
 }
