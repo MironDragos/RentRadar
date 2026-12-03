@@ -126,10 +126,10 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const yields = m.yield.filter((y) => Object.values(y.rooms).filter((v) => v !== null).length >= 2);
   const unitFmt = (v: number) => (sale ? ppm(v) : eur(v));
   const roomName = (r: string) => (r === "4+" ? c.r4 : c[`r${r}` as "r1"]);
-  const mapZones = m.sectors.filter((s) => s.lat !== null && s.lon !== null && s.n >= 10).map((s) => ({
-    slug: s.slug, name: zoneName(lang, s.zone), lat: s.lat!, lon: s.lon!, n: s.n,
-    value: sale ? (s.medianPpm ? `${num(Math.round(s.medianPpm))} €/m²` : null) : s.median ? eur(s.median) : null,
-  })).filter((z) => z.value);
+  const mapZones = m.sectors.filter((s) => s.lat !== null && s.lon !== null && s.n >= 10 && (sale ? s.medianPpm : s.median)).map((s) => {
+    const value = (sale ? s.medianPpm : s.median)!;
+    return { slug: s.slug, name: zoneName(lang, s.zone), lat: s.lat!, lon: s.lon!, n: s.n, value, text: sale ? `${num(Math.round(value))} €/m²` : eur(value) };
+  });
   const chosen = zone ? m.sectors.find((s) => s.slug === zone) : null;
   const left = [t.stats.leftWhat.supply, t.stats.leftWhat.speed, ...(tab === "chirie" ? [t.stats.leftWhat.rentTrend] : [])].join("; ");
 
@@ -171,14 +171,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           ))}
           {chosen && <p className="col-span-2 text-sm text-ink-2">{zoneName(lang, chosen.zone)}</p>}
         </dl>
-        <figure className="panel flex min-h-[360px] flex-col overflow-hidden">
+        <figure className="panel flex min-h-[460px] flex-col overflow-hidden sm:min-h-[420px]">
           <figcaption className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule px-4 py-2.5">
             <span className="font-bold">{t.stats.mapTitle}</span>
             <span className="text-sm text-ink-2">{t.stats.mapCap}</span>
           </figcaption>
           <div className="relative flex-1">
             <div className="absolute inset-0">
-              <Suspense><StatsMap zones={mapZones} chosen={zone ?? ""} /></Suspense>
+              <Suspense><StatsMap spots={mapZones} chosen={zone ?? ""} lowText={t.verdict.cheaper} highText={t.verdict.pricier} /></Suspense>
             </div>
           </div>
         </figure>
