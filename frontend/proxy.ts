@@ -1,0 +1,48 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * Language: Russian pages live under /ru (shareable), Romanian at the root.
+ * /ru/... is rewritten to the same page with an x-lang header; the choice is
+ * remembered in a cookie, so a Russian reader who opens a plain link lands on
+ * the Russian page. ?hl=ro switches back to Romanian.
+ */
+const YEAR = 60 * 60 * 24 * 365;
+
+function withLang(req: NextRequest, lang: "ro" | "ru") {
+  const headers = new Headers(req.headers);
+  headers.set("x-lang", lang);
+  return headers;
+}
+
+export function proxy(req: NextRequest) {
+  const { pathname, searchParams } = req.nextUrl;
+
+  if (pathname === "/ru" || pathname.startsWith("/ru/")) {
+    const url = req.nextUrl.clone();
+    url.pathname = pathname.slice(3) || "/";
+    const res = NextResponse.rewrite(url, { request: { headers: withLang(req, "ru") } });
+    if (req.cookies.get("lang")?.value !== "ru") res.cookies.set("lang", "ru", { path: "/", maxAge: YEAR });
+    return res;
+  }
+
+  if (searchParams.get("hl") === "ro") {
+    const url = req.nextUrl.clone();
+    url.searchParams.delete("hl");
+    const res = NextResponse.redirect(url);
+    res.cookies.set("lang", "ro", { path: "/", maxAge: YEAR });
+    return res;
+  }
+
+  if (req.cookies.get("lang")?.value === "ru") {
+    const url = req.nextUrl.clone();
+    url.pathname = pathname === "/" ? "/ru" : `/ru${pathname}`;
+    return NextResponse.redirect(url);
+  }
+
+  return NextResponse.next({ request: { headers: withLang(req, "ro") } });
+}
+
+export const config = {
+  // Pages only: not the Next internals, the image proxy or files with an extension.
+  matcher: ["/((?!_next/|api/|favicon|.*\\..*).*)"],
+};

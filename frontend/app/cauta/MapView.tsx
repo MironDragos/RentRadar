@@ -2,20 +2,22 @@
 
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import type { MapPoints } from "../lib/api";
-import { eur, kindLabel, num } from "../lib/format";
+import { num } from "../lib/format";
+import { useT } from "../lib/i18n/client";
 
-type Point = MapPoints["points"][number];
+export type Point = MapPoints["points"][number];
 type Cluster = { lat: number; lon: number; count: number; points: Point[] };
 
 const CHISINAU: [number, number] = [47.0245, 28.8323];
-const CLUSTER_ABOVE = 500;
-const CELL_PX = 56;
+/** Price labels when this many points or fewer are on screen; clusters above. */
+const LABELS_UP_TO = 150;
+const CELL_PX = 64;
 
-/** Groups points into ~56px screen cells at the current zoom (only for big sets). */
+const short = (p: number) => (p >= 10_000 ? `${num(Math.round(p / 1000))}k €` : `${num(p)} €`);
+
 function cluster(map: L.Map, points: Point[]): Cluster[] {
   const zoom = map.getZoom();
   const cells = new Map<string, Cluster>();
@@ -33,83 +35,98 @@ function cluster(map: L.Map, points: Point[]): Cluster[] {
   return [...cells.values()];
 }
 
-function clusterIcon(count: number) {
-  const size = count < 10 ? 28 : count < 100 ? 34 : 42;
+const clusterIcon = (c: Cluster) => {
+  const under = c.points.filter((p) => p.verdict === "under").length;
+  const size = c.count < 10 ? 30 : c.count < 100 ? 36 : 44;
   return L.divIcon({
     className: "",
     iconSize: [size, size],
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;font:600 12px var(--font-sans);border:2px solid var(--paper)">${num(count)}</div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#285a40;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 13px var(--font-sans);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);line-height:1">${num(c.count)}${under ? `<span style="font-size:9px;font-weight:400;color:#e6d57c">−${num(under)}</span>` : ""}</div>`,
   });
-}
+};
 
-function PointMarker({ p }: { p: Point }) {
-  return (
-    <CircleMarker center={[p.lat, p.lon]} radius={6}
-      pathOptions={{ color: "#fbf9f4", weight: 1.5, fillColor: "#1b1a17", fillOpacity: 0.9 }}>
-      <Popup>
-        <div style={{ font: "14px var(--font-sans)", minWidth: 140 }}>
-          <strong style={{ fontSize: 16 }}>{eur(p.price)}</strong>
-          <div style={{ color: "#5d584e" }}>{kindLabel(p.kind)}</div>
-          <Link href={`/anunt/${p.id}`} style={{ color: "#1b1a17", textDecoration: "underline" }}>Vezi anunțul</Link>
-        </div>
-      </Popup>
-    </CircleMarker>
-  );
-}
+const pinIcon = (p: Point, on: boolean) =>
+  L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="pin ${p.verdict ?? ""} ${on ? "on" : ""}">${short(p.price)}</div>` });
 
-function Layer({ points }: { points: Point[] }) {
-  const [view, setView] = useState(0);
-  const map = useMapEvents({ zoomend: () => setView((v) => v + 1), moveend: () => setView((v) => v + 1) });
-  const groups = useMemo(
-    () => (points.length > CLUSTER_ABOVE ? cluster(map, points) : null),
+function Layer({ points, hover, onPick }: { points: Point[]; hover: number | null; onPick: (id: number) => void }) {
+  const [tick, setTick] = useState(0);
+  const map = useMapEvents({ zoomend: () => setTick((v) => v + 1), moveend: () => setTick((v) => v + 1) });
+  const view = useMemo(() => {
+    const b = map.getBounds().pad(0.1);
+    const inView = points.filter((p) => b.contains([p.lat, p.lon]));
+    return inView.length <= LABELS_UP_TO ? { pins: inView, groups: null } : { pins: null, groups: cluster(map, inView) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [map, points, view],
-  );
-  if (!groups) return <>{points.map((p) => <PointMarker key={p.id} p={p} />)}</>;
-  return (
-    <>
-      {groups.map((g) =>
-        g.count === 1 ? (
-          <PointMarker key={g.points[0]!.id} p={g.points[0]!} />
-        ) : (
-          <Marker key={`${g.points[0]!.id}-${g.count}`} position={[g.lat, g.lon]} icon={clusterIcon(g.count)}
-            eventHandlers={{ click: () => map.flyTo([g.lat, g.lon], Math.min(map.getZoom() + 2, 18), { duration: 0.4 }) }}
-            title={`${g.count} anunțuri`} />
-        ),
-      )}
-    </>
-  );
+  }, [map, points, tick]);
+  if (view.pins) {
+    return <>{view.pins.map((p) => (
+      <Marker key={`${p.id}-${hover === p.id}`} position={[p.lat, p.lon]} icon={pinIcon(p, hover === p.id)}
+        zIndexOffset={hover === p.id ? 1000 : p.verdict === "under" ? 100 : 0} eventHandlers={{ click: () => onPick(p.id) }} />
+    ))}</>;
+  }
+  return <>{view.groups!.map((g) => (
+    <Marker key={`${g.points[0]!.id}-${g.count}`} position={[g.lat, g.lon]} icon={clusterIcon(g)}
+      eventHandlers={{ click: () => map.flyTo([g.lat, g.lon], Math.min(map.getZoom() + 2, 18), { duration: 0.4 }) }} />
+  ))}</>;
 }
 
-/** react-leaflet reads bounds only at mount; refit when the filtered points change. */
-function FitToPoints({ points, bounds }: { points: Point[]; bounds: L.LatLngBounds | undefined }) {
+function Fit({ bounds, fixed }: { bounds: L.LatLngBounds | undefined; fixed: L.LatLngBounds | undefined }) {
   const map = useMap();
   useEffect(() => {
-    if (bounds) map.fitBounds(bounds);
-    else if (points.length === 1) map.setView([points[0]!.lat, points[0]!.lon], 15);
-  }, [map, points, bounds]);
+    if (fixed) map.fitBounds(fixed);
+    else if (bounds) map.fitBounds(bounds);
+  }, [map, bounds, fixed]);
   return null;
 }
 
-export default function MapView({ points }: { points: Point[] }) {
+/** "Search this area": shown once the map is moved; sets the bbox filter. */
+function AreaButton({ onSearch }: { onSearch: (b: L.LatLngBounds) => void }) {
+  const { t } = useT();
+  const [moved, setMoved] = useState(false);
+  // Only the person's own moves count, not the map fitting itself to results.
+  const map = useMapEvents({ dragend: () => setMoved(true) });
+  useEffect(() => {
+    const el = map.getContainer();
+    const on = () => setMoved(true);
+    el.addEventListener("wheel", on, { passive: true });
+    el.addEventListener("dblclick", on);
+    el.querySelector(".leaflet-control-zoom")?.addEventListener("click", on);
+    return () => { el.removeEventListener("wheel", on); el.removeEventListener("dblclick", on); };
+  }, [map]);
+  if (!moved) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center">
+      <button type="button" className="btn btn-solid pointer-events-auto shadow-md"
+        onClick={() => { onSearch(map.getBounds()); setMoved(false); }}>
+        {t.search.area}
+      </button>
+    </div>
+  );
+}
+
+export default function MapView({ points, hover, onPick, bbox, onArea, className = "" }: {
+  points: Point[]; hover: number | null; onPick: (id: number) => void; bbox: string | null;
+  onArea: (b: string) => void; className?: string;
+}) {
   const bounds = useMemo(() => {
     if (points.length < 2) return undefined;
     return L.latLngBounds(points.map((p) => [p.lat, p.lon] as [number, number])).pad(0.05);
   }, [points]);
+  const fixed = useMemo(() => {
+    if (!bbox) return undefined;
+    const [s, w, n, e] = bbox.split(",").map(Number);
+    return L.latLngBounds([s!, w!], [n!, e!]);
+  }, [bbox]);
   return (
-    <MapContainer
-      center={points.length === 1 ? [points[0]!.lat, points[0]!.lon] : CHISINAU}
-      zoom={12}
-      bounds={bounds}
-      scrollWheelZoom
-      className="h-[70vh] min-h-96 w-full rounded-sm border border-rule"
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      <Layer points={points} />
-      <FitToPoints points={points} bounds={bounds} />
-    </MapContainer>
+    <div className={`relative ${className}`}>
+      <MapContainer center={CHISINAU} zoom={12} bounds={fixed ?? bounds} scrollWheelZoom className="h-full w-full">
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <Layer points={points} hover={hover} onPick={onPick} />
+        <Fit bounds={bounds} fixed={fixed} />
+        <AreaButton onSearch={(b) => onArea([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((x) => x.toFixed(5)).join(","))} />
+      </MapContainer>
+    </div>
   );
 }

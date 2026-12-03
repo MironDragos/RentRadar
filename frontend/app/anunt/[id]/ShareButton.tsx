@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "../../lib/i18n/client";
 
 export default function ShareButton({ title }: { title: string }) {
+  const { t } = useT();
   const [copied, setCopied] = useState(false);
   return (
-    <button type="button" className="btn btn-ghost" onClick={async () => {
+    <button type="button" className="btn btn-ghost w-full" onClick={async () => {
       const url = window.location.href;
       try {
         if (navigator.share) await navigator.share({ title, url });
@@ -18,7 +20,7 @@ export default function ShareButton({ title }: { title: string }) {
         /* share sheet closed */
       }
     }}>
-      {copied ? "Link copiat" : "Trimite"}
+      {copied ? t.listing.copied : t.listing.share}
     </button>
   );
 }

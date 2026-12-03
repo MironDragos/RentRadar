@@ -1,17 +1,17 @@
-/** Number formatting for Romanian readers: 55.330 €, 1.180 €/m², 12%. */
+/** Number formatting, the same in both languages: 55 330 €, 1 180 €/m², 12%. */
 
 const group = (n: number) => {
   const s = String(Math.round(Math.abs(n)));
-  return (n < 0 ? "−" : "") + s.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (n < 0 ? "−" : "") + s.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 };
 
 const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
 export const num = (n: number | null | undefined) => (ok(n) ? group(n) : "");
-export const eur = (n: number | null | undefined) => (ok(n) ? `${group(n)} €` : "");
+export const eur = (n: number | null | undefined) => (ok(n) ? `${group(n)}\u00a0€` : "");
 /** Rent-sized values (under 100 €/m²) keep one decimal: "5,3 €/m²". */
 export const eurM2 = (n: number | null | undefined) =>
-  !ok(n) ? "" : Math.abs(n) < 100 ? `${(Math.round(n * 10) / 10).toString().replace(".", ",")} €/m²` : `${group(n)} €/m²`;
+  !ok(n) ? "" : Math.abs(n) < 100 ? `${(Math.round(n * 10) / 10).toString().replace(".", ",")}\u00a0€/m²` : `${group(n)}\u00a0€/m²`;
 export const pct = (n: number | null | undefined) => (ok(n) ? `${Math.round(n)}%` : "");
 
 const MONTHS = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"];

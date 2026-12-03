@@ -35,10 +35,10 @@ describe("search params", () => {
 
 describe("format", () => {
   it("formats money and percentages", () => {
-    expect(eur(55330)).toBe("55.330 €");
-    expect(eur(400)).toBe("400 €");
-    expect(eur(1250000)).toBe("1.250.000 €");
-    expect(eurM2(1180.4)).toBe("1.180 €/m²");
+    expect(eur(55330)).toBe("55\u00a0330\u00a0€");
+    expect(eur(400)).toBe("400\u00a0€");
+    expect(eur(1250000)).toBe("1\u00a0250\u00a0000\u00a0€");
+    expect(eurM2(1180.4)).toBe("1\u00a0180\u00a0€/m²");
     expect(pct(12.34)).toBe("12%");
     expect(eur(null)).toBe("");
   });
@@ -108,9 +108,9 @@ describe("applyPatch (search URL state)", () => {
 describe("dealReference", () => {
   const base = { property_kind: "apartment", rooms: 2, zone: "Botanica", zone_avg_price_m2: 1180, discount_pct: 12.4 };
   it("describes the comparison group", () => {
-    expect(dealReference(base)).toBe("12% sub media (2 camere, Botanica: 1.180 €/m²)");
-    expect(dealReference({ ...base, property_kind: "room", rooms: 1 })).toBe("12% sub media (camere de închiriat, Botanica: 1.180 €/m²)");
-    expect(dealReference({ ...base, property_kind: "house", rooms: null })).toBe("12% sub media (case, Botanica: 1.180 €/m²)");
+    expect(dealReference(base)).toBe("12% sub media (2 camere, Botanica: 1\u00a0180\u00a0€/m²)");
+    expect(dealReference({ ...base, property_kind: "room", rooms: 1 })).toBe("12% sub media (camere de închiriat, Botanica: 1\u00a0180\u00a0€/m²)");
+    expect(dealReference({ ...base, property_kind: "house", rooms: null })).toBe("12% sub media (case, Botanica: 1\u00a0180\u00a0€/m²)");
   });
   it("never shows a 0% deal", () => {
     expect(dealReference({ ...base, discount_pct: 0.3 })).toBe("");
@@ -120,8 +120,8 @@ describe("dealReference", () => {
 
 describe("format: small €/m²", () => {
   it("keeps a decimal for rent-sized €/m²", () => {
-    expect(eurM2(5.32)).toBe("5,3 €/m²");
-    expect(eurM2(1180.4)).toBe("1.180 €/m²");
+    expect(eurM2(5.32)).toBe("5,3\u00a0€/m²");
+    expect(eurM2(1180.4)).toBe("1\u00a0180\u00a0€/m²");
   });
 });
 
@@ -180,5 +180,49 @@ describe("fairness", () => {
     expect(fairness(-15)!.position).toBeGreaterThan(0.5);
     expect(fairness(90)!.position).toBeGreaterThan(0);
     expect(fairness(-90)!.position).toBeLessThan(1);
+  });
+});
+
+import { DICTS } from "../../frontend/app/lib/i18n";
+import { plural } from "../../frontend/app/lib/i18n";
+import { facts, zoneName } from "../../frontend/app/lib/text";
+import { beads, verdictOf } from "../../frontend/app/lib/verdict";
+
+describe("i18n plurals", () => {
+  it("uses Romanian and Russian forms", () => {
+    const ads = DICTS.ro.common.ads;
+    expect(plural("ro", 1, ads)).toBe("anunț");
+    expect(plural("ro", 5, ads)).toBe("anunțuri");
+    expect(plural("ro", 25, ads)).toBe("de anunțuri");
+    const ru = DICTS.ru.common.rooms;
+    expect([1, 3, 5, 21, 12].map((n) => plural("ru", n, ru))).toEqual([ru[0], ru[1], ru[2], ru[0], ru[2]]);
+  });
+});
+
+describe("text", () => {
+  it("names sectors in Russian and describes a flat", () => {
+    expect(zoneName("ru", "Botanica")).toBe("Ботаника");
+    expect(zoneName("ru", "Tohatin")).toBe("Тохатин");
+    expect(facts("ro", DICTS.ro, { property_kind: "apartment", rooms: 2, m2: 65 })).toBe("2 camere · 65 m²");
+  });
+});
+
+describe("verdict", () => {
+  const x = { offer_type: "Vând", price: 88350, m2: 57, zone: "Ciocana", verdict: "under", sim_n: 306, sim_scope: "zone",
+    sim_median: 2168, sim_diff_pct: -28.5, sim_cheaper_share: 9, sim_points: [1300, 1408, 1900, 2168, 2500, 2806, 3000], sim_saving: 35200 };
+  it("words an under-market ad with a signed badge", () => {
+    const v = verdictOf("ro", DICTS.ro, x)!;
+    expect(v.level).toBe("under");
+    expect(v.badge).toBe("−29% (−35\u00a0200\u00a0€)");
+    expect(v.sentence).toBe("Mai ieftin decât 9 din 10 anunțuri similare din Ciocana");
+  });
+  it("gives no verdict without a comparison", () => {
+    expect(verdictOf("ro", DICTS.ro, { ...x, verdict: null })).toBeNull();
+  });
+  it("keeps this ad's bead inside the string", () => {
+    const b = beads(x.sim_points, 88350 / 57);
+    expect(b.dots).toHaveLength(5);
+    expect(b.me).toBeGreaterThan(0);
+    expect(b.me).toBeLessThan(100);
   });
 });

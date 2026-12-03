@@ -1,27 +1,29 @@
 import Link from "next/link";
+import { localize } from "../lib/i18n";
+import { getT } from "../lib/i18n/server";
 
-export default function Footer() {
+export default async function Footer() {
+  const { lang, t } = await getT();
+  const l = (p: string) => localize(lang, p);
   return (
-    <footer className="mt-12 border-t border-rule bg-sheet">
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-sm text-ink-2 sm:px-6 md:grid-cols-[2fr_1fr_1fr]">
+    <footer className="mt-16 border-t border-rule bg-sheet">
+      <div className="mx-auto grid max-w-[1240px] gap-6 px-4 py-8 text-[15px] text-ink-2 sm:px-6 md:grid-cols-[2fr_1fr_1fr]">
         <div className="max-w-md">
-          <p className="text-lg font-bold text-ink">RentRadar</p>
-          <p className="mt-1">
-            Toate apartamentele și casele de pe 999.md, citite în fiecare noapte. Anunțurile republicate sunt
-            unite într-unul singur, iar fiecare schimbare de preț rămâne în istoric.
-          </p>
+          <p className="font-serif text-lg font-bold text-ink">RentRadar</p>
+          <p className="mt-1">{t.footer.about}</p>
         </div>
         <ul className="space-y-1">
-          <li><Link className="hover:text-ink" href="/cauta?tip=chirie">Chirii în Chișinău</Link></li>
-          <li><Link className="hover:text-ink" href="/cauta?tip=vanzare">Apartamente de vânzare</Link></li>
-          <li><Link className="hover:text-ink" href="/cauta?proprietate=case">Case</Link></li>
-          <li><Link className="hover:text-ink" href="/statistici">Statistici de piață</Link></li>
-          <li><Link className="hover:text-ink" href="/salvate">Anunțuri salvate</Link></li>
+          <li><Link className="hover:text-ink" href={l("/cauta?tip=chirie")}>{t.services.rent}</Link></li>
+          <li><Link className="hover:text-ink" href={l("/cauta?tip=vanzare&proprietate=apartament")}>{t.services.sale}</Link></li>
+          <li><Link className="hover:text-ink" href={l("/cauta?tip=vanzare&proprietate=case")}>{t.services.houses}</Link></li>
+          <li><Link className="hover:text-ink" href={l("/cauta?tip=zi")}>{t.services.daily}</Link></li>
+          <li><Link className="hover:text-ink" href={l("/oferte")}>{t.nav.offers}</Link></li>
+          <li><Link className="hover:text-ink" href={l("/statistici")}>{t.nav.stats}</Link></li>
         </ul>
         <div className="space-y-1">
-          <p>Sursa: <a className="underline hover:text-ink" href="https://999.md" rel="noopener">999.md</a></p>
-          <p>Actualizat zilnic, după ora 07:00.</p>
-          <p className="text-ink-3">Trendurile dinaintea lui decembrie 2026 sunt estimate din istoricul anunțurilor.</p>
+          <p>{t.footer.source}</p>
+          <p>{t.footer.updated}</p>
+          <p className="text-ink-3">{t.footer.method}</p>
         </div>
       </div>
     </footer>
