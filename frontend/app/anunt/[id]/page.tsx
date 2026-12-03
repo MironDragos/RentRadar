@@ -10,7 +10,7 @@ import { fmt, localize, plural, type Dict, type Lang } from "../../lib/i18n";
 import { getT } from "../../lib/i18n/server";
 import { photoUrl } from "../../lib/photos";
 import { daysSince, isHouse, isSale, per, place, relDate, roomsLabel, shortDate, title, zoneName } from "../../lib/text";
-import { beads, comparedLine, verdictOf, where } from "../../lib/verdict";
+import { comparedLine, verdictOf, where } from "../../lib/verdict";
 import { zoneSearchHref } from "../../lib/links";
 import Gallery from "./Gallery";
 import MiniMap from "./MiniMap";
@@ -84,7 +84,6 @@ export default async function ListingPage({ params }: Props) {
   const suffix = per(t, x.offer_type);
   const sub = [place(lang, t, x), floorWord(t, x), buildingWord(t, x.housing_type)].filter(Boolean).join(" · ");
   const events = story(lang, t, x, history, reposts.length);
-  const b = v ? beads(v.points, v.value) : null;
   const unit = isSale(x.offer_type) ? t.common.perM2 : suffix;
   const money = (n: number) => (isSale(x.offer_type) ? eur(n) : eur(n));
   const similarWhat = isHouse(x.property_kind) ? t.common.kind[x.property_kind as "house"] ?? t.common.kind.house : roomsLabel(lang, t, x.rooms);
@@ -124,15 +123,12 @@ export default async function ListingPage({ params }: Props) {
             </p>
           )}
 
-          {v && b ? (
+          {v ? (
             <section className="panel mt-6 p-5 sm:p-6">
               <h2 className={`text-[19px] ${v.level === "under" ? "text-tei" : v.level === "over" ? "text-over" : ""}`}>{v.label}</h2>
               <p className="mt-1">{v.sentence}.</p>
-              <div className="mt-4"><Beads v={v} large /></div>
-              <div className="money mt-1 flex justify-between text-sm text-ink-2">
-                <span>{money(b.lo)}{isSale(x.offer_type) ? t.common.perM2 : ""}</span>
-                <span>{fmt(t.verdict.typical, { v: `${money(v.median)}${unit}` })}</span>
-                <span>{money(b.hi)}{isSale(x.offer_type) ? t.common.perM2 : ""}</span>
+              <div className="mt-4">
+                <Beads v={v} large labels={[t.verdict.cheaper, fmt(t.verdict.typical, { v: `${money(v.median)}${unit}` }), t.verdict.pricier]} />
               </div>
               <p className="mt-3 text-[15px] text-ink-2">
                 {fmt(t.verdict.explain, {
