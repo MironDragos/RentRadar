@@ -249,6 +249,76 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     });
   });
 
+  describe("incremental reads", () => {
+    const listed = (price: number) =>
+      links.map((link) => ({ link, price: { amount: price, currency: "EUR" as const } }));
+    const firstRun = () =>
+      runScrape({
+        db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+        scrape: async (l) => okResult(l),
+      });
+
+    it("opens only ads whose list price changed, marks the rest seen", async () => {
+      await firstRun();
+      await pool.query("UPDATE listing SET last_check = CURRENT_DATE - 1");
+      const opened: string[] = [];
+      const cards = listed(100000);
+      cards[2] = { link: links[2]!, price: { amount: 95000, currency: "EUR" } };
+      const summary = await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: cards, houses: [] }), saveListing,
+        scrape: async (l) => {
+          opened.push(l);
+          return { ok: true, listing: makeListing({ id_extern: idOf(l), floor: Number(idOf(l)) % 20, price: 95000, price_original: 95000 }) };
+        },
+      });
+      expect(opened).toEqual([links[2]]);
+      expect(summary.plan).toEqual({ new: 0, price: 1, weekly: 0, skipped: 9 });
+      expect(summary.outcomes.price_changed).toBe(1);
+      expect(await count("SELECT count(*) n FROM listing WHERE last_check = CURRENT_DATE AND active")).toBe(10);
+      expect(await count("SELECT count(*) n FROM price_history")).toBe(1);
+    });
+
+    it("re-reads ads not fully read for a week", async () => {
+      await firstRun();
+      await pool.query(`UPDATE listing SET scraped_at = now() - interval '8 days' WHERE id_extern IN ('1000', '1001')`);
+      const opened: string[] = [];
+      await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: listed(100000), houses: [] }), saveListing,
+        scrape: async (l) => { opened.push(l); return okResult(l); },
+      });
+      expect(opened).toEqual([links[0], links[1]]);
+      expect(await count("SELECT count(*) n FROM listing WHERE scraped_at < now() - interval '1 day'")).toBe(0);
+    });
+
+    it("keeps an apartment alive when only its repost is listed and unchanged", async () => {
+      await firstRun();
+      await pool.query(`UPDATE listing SET canonical_id = (SELECT id FROM listing WHERE id_extern = '1000') WHERE id_extern = '1001'`);
+      await pool.query("UPDATE listing SET last_check = CURRENT_DATE - 3");
+      await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: listed(100000).slice(1), houses: [] }), saveListing,
+        scrape: async (l) => okResult(l),
+      });
+      expect(await count("SELECT count(*) n FROM listing WHERE id_extern = '1000' AND active")).toBe(1);
+    });
+
+    it("stops reading at the deadline but still finishes the run", async () => {
+      const opened: string[] = [];
+      const summary = await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+        concurrency: 2,
+        deadline: new Date(Date.now() + 50),
+        scrape: async (l) => { opened.push(l); await new Promise((r) => setTimeout(r, 30)); return okResult(l); },
+      });
+      expect(summary.timedOut).toBe(true);
+      expect(opened.length).toBeLessThan(10);
+      const run = (await pool.query("SELECT finished_at, timed_out, plan FROM scrape_run")).rows[0];
+      expect(run.finished_at).not.toBeNull();
+      expect(run.timed_out).toBe(true);
+      expect(run.plan).toMatchObject({ new: 10 });
+      expect(await count("SELECT count(*) n FROM listing_card")).toBe(opened.length);
+    });
+  });
+
   it("treats pages with no ad data as a site problem (soft block)", async () => {
     await seedStale();
     const summary = await runScrape({
