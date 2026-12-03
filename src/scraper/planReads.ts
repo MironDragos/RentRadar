@@ -6,6 +6,12 @@ export type KnownAd = {
   currency: string | null;
   /** When the ad's page was last fully read; null if never (or before this was tracked). */
   scrapedAt: Date | null;
+  /**
+   * False when the stored price can't be compared with the ad's list price:
+   * the apartment's price comes from a newer repost, or the ad was rejected
+   * (not stored). Such ads wait for the weekly full read.
+   */
+  comparePrice: boolean;
 };
 
 /** Why an ad page is opened tonight. */
@@ -26,6 +32,7 @@ const idNum = (link: string) => Number(link.split("/").pop()?.split("?")[0]) || 
  * Picks the ad pages worth opening tonight:
  *  - new: not in the database yet
  *  - price: the list shows a different price than we have (or none we can read)
+ * Recently rejected ads (bad data) count as known, so they aren't re-read nightly.
  *  - weekly: not fully read for a week, oldest first, at most `maxWeekly`
  * Everything else is unchanged and only marked as seen.
  */
@@ -44,7 +51,7 @@ export function planReads(
     if (!row) {
       counts.new++;
       read.push(ad.link);
-    } else if (priceMoved(ad, row)) {
+    } else if (row.comparePrice && priceMoved(ad, row)) {
       counts.price++;
       read.push(ad.link);
     } else {

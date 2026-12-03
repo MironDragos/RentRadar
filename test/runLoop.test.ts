@@ -301,6 +301,33 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
       expect(await count("SELECT count(*) n FROM listing WHERE id_extern = '1000' AND active")).toBe(1);
     });
 
+    it("does not re-open an ad rejected in the last week", async () => {
+      await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+        scrape: async (l) => (l === links[0] ? { ok: false, reason: "sanity_check" } : okResult(l)),
+      });
+      const opened: string[] = [];
+      const summary = await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: listed(100000), houses: [] }), saveListing,
+        scrape: async (l) => { opened.push(l); return okResult(l); },
+      });
+      expect(opened).toEqual([]);
+      expect(summary.plan).toMatchObject({ new: 0, skipped: 10 });
+    });
+
+    it("checks an apartment's price on its active repost, not on the apartment row", async () => {
+      await firstRun();
+      // 1000 is the apartment; 1001 its active repost, which set the price to 90k.
+      await pool.query(`UPDATE listing SET canonical_id = (SELECT id FROM listing WHERE id_extern = '1000') WHERE id_extern = '1001'`);
+      await pool.query(`UPDATE listing SET price_original = 90000 WHERE id_extern = '1000'`);
+      const opened: string[] = [];
+      await runScrape({
+        db: pool, collectLinks: async () => ({ apartments: listed(100000), houses: [] }), saveListing,
+        scrape: async (l) => { opened.push(l); return okResult(l); },
+      });
+      expect(opened).toEqual([]);
+    });
+
     it("stops reading at the deadline but still finishes the run", async () => {
       const opened: string[] = [];
       const summary = await runScrape({

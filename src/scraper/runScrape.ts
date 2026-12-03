@@ -7,7 +7,7 @@ import { markInactiveSince, updateLastCheck } from "../repositories/repositoryLi
 import { shouldMarkInactive } from "./runGuard.js";
 import { recordZoneStats } from "../stats/zoneStats.js";
 import type { ListedAd } from "./listPrice.js";
-import { planReads, type KnownAd, type ReadPlan, type ReadReason } from "./planReads.js";
+import { FULL_READ_EVERY_DAYS, planReads, type KnownAd, type ReadPlan, type ReadReason } from "./planReads.js";
 import { duration, num, parts, progress, row, section } from "./log.js";
 
 export type RunDeps = {
@@ -285,22 +285,38 @@ function printSummary(s: RunSummary, failureReasons: Record<string, number>, ms:
   row("Inactive", s.inactiveMarked === null ? "skipped" : num(s.inactiveMarked));
 }
 
-/** Ads already in the database, by external id. */
+/**
+ * Ads we know, by external id: stored ads, plus ads rejected in the last
+ * week (bad data, never stored) so they aren't opened again every night.
+ */
 async function knownAds(db: Pool, ids: string[]): Promise<Map<string, KnownAd>> {
-  const r = await db.query(
-    `SELECT id_extern, price_original, currency, scraped_at FROM listing WHERE id_extern = ANY($1)`,
+  const stored = await db.query(
+    `SELECT l.id_extern, l.price_original, l.currency, l.scraped_at,
+            -- The apartment row holds its newest active repost's price, not this ad's.
+            EXISTS (SELECT 1 FROM listing r WHERE r.canonical_id = l.id AND r.active) AS price_elsewhere
+     FROM listing l WHERE l.id_extern = ANY($1)`,
     [ids],
   );
-  return new Map(
-    r.rows.map((row) => [
-      row.id_extern,
-      {
-        priceOriginal: row.price_original === null ? null : Number(row.price_original),
-        currency: row.currency,
-        scrapedAt: row.scraped_at,
-      },
-    ]),
+  const rejected = await db.query(
+    `SELECT id_extern, reason, created_at FROM scrape_failure
+     WHERE id_extern = ANY($1) AND created_at > now() - make_interval(days => $2)
+     ORDER BY created_at`,
+    [ids, FULL_READ_EVERY_DAYS],
   );
+  const known = new Map<string, KnownAd>();
+  for (const r of rejected.rows) {
+    if (!isAdRejection(r.reason)) continue;
+    known.set(r.id_extern, { priceOriginal: null, currency: null, scrapedAt: r.created_at, comparePrice: false });
+  }
+  for (const r of stored.rows) {
+    known.set(r.id_extern, {
+      priceOriginal: r.price_original === null ? null : Number(r.price_original),
+      currency: r.currency,
+      scrapedAt: r.scraped_at,
+      comparePrice: !r.price_elsewhere,
+    });
+  }
+  return known;
 }
 
 /** Marks listed ads, and the apartments they belong to, as seen today. */
