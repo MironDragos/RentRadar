@@ -40,6 +40,14 @@ export type CardItem = {
   repost_count: number;
   first_seen: string | null;
   active: boolean;
+  verdict: "under" | "fair" | "over" | null;
+  sim_n: number | null;
+  sim_scope: "zone" | "2km" | "city" | null;
+  sim_median: number | null;
+  sim_diff_pct: number | null;
+  sim_cheaper_share: number | null;
+  sim_points: number[] | null;
+  sim_saving: number | null;
 };
 
 export type CardPage = { items: CardItem[]; total: number; page: number; pageSize: number };
@@ -53,7 +61,7 @@ export type Facets = {
 };
 
 export type MapPoints = {
-  points: { id: number; lat: number; lon: number; price: number; kind: string }[];
+  points: { id: number; lat: number; lon: number; price: number; kind: string; verdict: CardItem["verdict"] }[];
   withoutCoords: number;
   total: number;
   truncated: boolean;
@@ -131,3 +139,42 @@ export type StatsResponse = {
   houses: { active: number; saleAvgM2: number | null; saleAvg: number | null; rentAvg: number | null };
   supply: { date: string; newCount: number; activeCount: number | null }[];
 };
+
+export type SimilarResponse =
+  | { redirectTo: number }
+  | { scope: CardItem["sim_scope"]; n: number; median: number | null; verdict: CardItem["verdict"]; values: number[]; items: CardItem[] };
+
+export type ServiceKey = "rent" | "sale" | "houses" | "daily";
+export type Rooms = Record<string, number | null>;
+export type HomeResponse = {
+  services: { key: ServiceKey; n: number; under: number; typical: number | null; typicalPpm: number | null; photo: { id: number; thumb: string } | null }[];
+  zones: { zone: string; slug: string; lat: number; lon: number; n: number; rent: Rooms; daily: Rooms; salePpm: Rooms; salePrice: Rooms; house: number | null }[];
+  trend: { month: string; ppm: number | null }[];
+};
+
+export type MarketTab = "chirie" | "vanzare" | "case" | "zi";
+export type MarketResponse = {
+  tab: MarketTab;
+  zone: string | null;
+  key: { active: number; median: number | null; medianPpm: number | null; new7: number; underShare: number | null; judgedShare: number | null; cutShare: number | null };
+  sectors: {
+    zone: string; slug: string; n: number; lat: number | null; lon: number | null; median: number | null; medianPpm: number | null;
+    p20: number | null; p80: number | null; rooms: Rooms; newBuild: number | null; oldBuild: number | null;
+    medianM2?: number | null; medianLand?: number | null;
+  }[];
+  rooms: { rooms: string; n: number; median: number | null; medianPpm: number | null }[];
+  trend: { month: string; city: number | null; zone: number | null }[];
+  supply: { week: string; newAds: number }[];
+  cuts: { share: number | null; medianPct: number | null; medianDays: number | null; repostShare: number | null };
+  yield: { zone: string; slug: string; rooms: Rooms }[];
+};
+
+/** The ads a listing's verdict was computed from, closest price first. */
+export async function getSimilar(id: number, limit = 8): Promise<SimilarResponse | null> {
+  try {
+    return await apiGet<SimilarResponse>(`/listings/${id}/similar`, { limit: String(limit) });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}

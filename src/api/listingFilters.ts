@@ -17,6 +17,11 @@ const KINDS: Record<string, readonly string[]> = {
 const HOUSING: Record<string, string> = { new: "Construcţii noi", secondary: "Secundar" };
 const ROOMS: Record<string, string> = { "1": "1", "2": "2", "3": "3", "4": "4+" };
 
+/** € the asked price is under the similar ads' median (negative when over). */
+export const SAVING = `CASE WHEN sim_median IS NULL THEN NULL
+  WHEN offer_type = 'Vând' THEN round(sim_median * m2 - price, -2)
+  ELSE round(sim_median - price) END`;
+
 export const SORTS: Record<string, string> = {
   newest: "first_seen DESC NULLS LAST, id DESC",
   price_asc: "price ASC, id DESC",
@@ -26,6 +31,9 @@ export const SORTS: Record<string, string> = {
   drop: "last_drop_date DESC NULLS LAST, last_drop_amount DESC NULLS LAST, id DESC",
   m2_desc: "m2 DESC, id DESC",
   land_desc: "land_area DESC NULLS LAST, id DESC",
+  // Price check: biggest discount first, or biggest saving in €.
+  value: "sim_diff_pct ASC NULLS LAST, id DESC",
+  saving: `(${SAVING.replace(/\s+/g, " ")}) DESC NULLS LAST, id DESC`,
 };
 
 export const DEFAULT_CITY = "chisinau";
@@ -49,6 +57,9 @@ export type ListingFilters = {
   landMin?: number; landMax?: number;
   levels?: number;
   dropped: boolean; belowAvg: boolean; photos: boolean; withMap: boolean;
+  verdict: string | null;
+  minDiff?: number;
+  bbox: [number, number, number, number] | null;
   days?: number;
   includeInactive: boolean;
   sort: string;
@@ -82,6 +93,17 @@ const int = (v: unknown, max: number): number | undefined => {
 
 const flag = (v: unknown) => v === "1" || v === "true";
 
+const VERDICTS = ["under", "fair", "over"];
+
+/** "south,west,north,east" in degrees; anything else is ignored. */
+function parseBbox(v: unknown): [number, number, number, number] | null {
+  const parts = (str(v) ?? "").split(",").map(Number);
+  if (parts.length !== 4 || parts.some((x) => !Number.isFinite(x))) return null;
+  const [s, w, n, e] = parts as [number, number, number, number];
+  if (s > n || w > e || Math.abs(s) > 90 || Math.abs(n) > 90 || Math.abs(w) > 180 || Math.abs(e) > 180) return null;
+  return [s, w, n, e];
+}
+
 const csv = (v: unknown): string[] =>
   (str(v) ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -106,6 +128,9 @@ export function parseListingFilters(q: Record<string, unknown>): ListingFilters 
     landMin: num(q.landMin, MAX_AREA), landMax: num(q.landMax, MAX_AREA),
     levels: int(q.levels, MAX_FLOOR),
     dropped: flag(q.dropped), belowAvg: flag(q.belowAvg), photos: flag(q.photos), withMap: flag(q.withMap),
+    verdict: typeof q.verdict === "string" && VERDICTS.includes(q.verdict) ? q.verdict : null,
+    minDiff: num(q.minDiff, 100),
+    bbox: parseBbox(q.bbox),
     days: int(q.days, MAX_DAYS),
     includeInactive: q.active === "all",
     sort: pick(SORTS, q.sort) ? (q.sort as string) : "newest",
@@ -147,6 +172,12 @@ export function buildWhere(f: ListingFilters, skip: { zones?: boolean; city?: bo
   if (f.belowAvg) c.push("discount_pct > 0");
   if (f.photos) c.push("cardinality(images) > 0");
   if (f.withMap) c.push("lat IS NOT NULL AND lon IS NOT NULL");
+  if (f.verdict) c.push(`verdict = ${p(f.verdict)}`);
+  if (f.minDiff !== undefined) c.push(`sim_diff_pct <= -${p(f.minDiff)}::numeric`);
+  if (f.bbox) {
+    const [s, w, n, e] = f.bbox;
+    c.push(`lat BETWEEN ${p(s)} AND ${p(n)} AND lon BETWEEN ${p(w)} AND ${p(e)}`);
+  }
   if (f.days !== undefined) c.push(`first_seen >= CURRENT_DATE - ${p(f.days)}::int`);
 
   if (f.rooms) apt.push(`rooms_group = ANY(${p(f.rooms)}::text[])`);
@@ -171,10 +202,11 @@ export const CARD_COLUMNS = `id, offer_type, property_kind, price, price_per_m2,
   total_floors, land_area, levels, zone, city, images[1] AS thumb, discount_pct, zone_avg_price_m2,
   last_drop_amount, to_char(last_drop_date, 'YYYY-MM-DD') AS last_drop_date, repost_count,
   to_char(first_seen, 'YYYY-MM-DD') AS first_seen, active,
-  verdict, sim_n, sim_scope, sim_median, sim_diff_pct, sim_cheaper_share, sim_points`;
+  verdict, sim_n, sim_scope, sim_median, sim_diff_pct, sim_cheaper_share, sim_points,
+  ${SAVING} AS sim_saving`;
 
 const NUMERIC = ["price", "price_per_m2", "m2", "land_area", "discount_pct", "zone_avg_price_m2",
-  "last_drop_amount", "lat", "lon", "sim_median", "sim_diff_pct"];
+  "last_drop_amount", "lat", "lon", "sim_median", "sim_diff_pct", "sim_saving"];
 
 /** pg returns NUMERIC as strings; the API returns numbers (or null). */
 export function toCard<T extends Record<string, any>>(row: T): T {

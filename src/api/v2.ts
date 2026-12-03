@@ -6,6 +6,7 @@ import {
 } from "./listingFilters.js";
 import { handle, notFound } from "./handle.js";
 import { mountMarket } from "./market.js";
+import { mountV3 } from "./v3.js";
 
 export const v2 = Router();
 
@@ -28,7 +29,7 @@ v2.get(
       const k = where.params.length;
       const [pts, counts] = await Promise.all([
         DB.query(
-          `SELECT id, lat, lon, price, property_kind AS kind FROM listing_card
+          `SELECT id, lat, lon, price, property_kind AS kind, verdict FROM listing_card
            ${where.sql} AND lat IS NOT NULL AND lon IS NOT NULL
            ORDER BY ${SORTS[f.sort]} LIMIT $${k + 1}`,
           [...where.params, MAP_POINT_LIMIT],
@@ -42,7 +43,7 @@ v2.get(
       ]);
       const c = counts.rows[0];
       return res.json({
-        points: pts.rows.map((x) => ({ id: x.id, lat: Number(x.lat), lon: Number(x.lon), price: Number(x.price), kind: x.kind })),
+        points: pts.rows.map((x) => ({ id: x.id, lat: Number(x.lat), lon: Number(x.lon), price: Number(x.price), kind: x.kind, verdict: x.verdict })),
         withoutCoords: c.without,
         total: c.with_coords,
         truncated: c.with_coords > MAP_POINT_LIMIT,
@@ -156,3 +157,4 @@ v2.get(
 );
 
 mountMarket(v2);
+mountV3(v2);

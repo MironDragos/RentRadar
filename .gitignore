@@ -42,3 +42,4 @@ listings.json
 !.vscode/extensions.json
 # Cleanup script report
 link-report.csv
+.superpowers/
