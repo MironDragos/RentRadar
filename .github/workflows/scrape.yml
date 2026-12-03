@@ -4,10 +4,17 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
+# Never run two scrapes at once (a manual run overlapping the nightly one
+# halves both and hammers 999.md). A second run waits for the first.
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # ~3 h for apartments + ~25% for houses; fail clearly well before GitHub's 6 h cap.
+    # Incremental runs take ~1-1.5 h. The script stops reading at 300 min on its
+    # own (SCRAPE_DEADLINE_MIN) so it always finishes; this is the hard stop.
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
