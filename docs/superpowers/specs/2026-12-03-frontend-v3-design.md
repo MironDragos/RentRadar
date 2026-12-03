@@ -35,7 +35,7 @@ The owner finds the live site soulless ("looks like AI made it") and hard to nav
 Reference prototype: `.superpowers/proto-src/` (`c.html` for search/detail, `home.html` variant 8 for home, `stats.html`). Not shipped code; the look and behaviour are the spec.
 - Colours: page `#f3f5f2`, white `#fff`, text `#1d221f`, muted `#5d655f`, tei green `#285a40`, tei-soft `#e2ece4`, blossom `#e6d57c`, line `#dde2dc`, over/pricier `#a6412c`.
 - Type: PT Serif (prices, headings), PT Sans (body). Both have Cyrillic.
-- Header: tei green bar, logo "RentRadar" with blossom dot; menu **Chirie · De vânzare · Statistici · Salvate**; **RO · RU** toggle (dark fill, white border for contrast).
+- Header: tei green bar, logo "RentRadar" with blossom dot; menu **Chirie · De vânzare · Oferte · Statistici · Salvate**; **RO · RU** toggle (dark fill, white border for contrast).
 - Hierarchy rule for cards: at most three levels: the number (big, bold) → key facts (`2 camere · 65 m²`) → muted detail (sector, street). Keep copy short.
 - Price verdict visual: a badge on the price row (`−29% (−225 €)` green; `+18% (+150 €)` red), and the **beads** strip: each dot is one similar ad, this ad is the large blossom dot.
 
@@ -50,13 +50,36 @@ As prototype `home-8`:
 - **Sub prețul pieței azi**: tabs in service order, 4 listing cards.
 
 ### Search (`/cauta`)
-As prototype C: list on the left, sticky map on the right; filter pills (offer in service order, rooms, sector, price); price pins on the map (green fill = under, red outline = over); clicking a pin highlights the card. "Search this area" when the map is moved *(call)*. Existing `/oferte` and `/scaderi` become `/cauta` presets (sort by discount / recent drops) with redirects *(call)*.
+As prototype C: list on the left, sticky map on the right; filter pills (offer in service order, rooms, sector, price); price pins on the map (green fill = under, red outline = over); clicking a pin highlights the card. "Search this area" when the map is moved *(call)*. `/scaderi` becomes a tab of Oferte, with a redirect *(call)*.
+
+### Oferte (`/oferte`): a page of its own
+Owner: "a main plot point for the scope of the website". Its own menu item and its own page, not a search preset.
+- Tabs in service order: Chirie pe lună · Apartamente de vânzare · Case · Pe zi; a second switch **Sub prețul pieței / S-au ieftinit** (the old `/scaderi`).
+- Filters: sector, rooms, max price, minimum discount (10 / 20 / 30%).
+- Sort: biggest discount %, biggest saving in €, newest, most recent price drop.
+- Two views *(call)*: **table** (default; one row per ad: photo thumb, price, verdict badge `−29% (−225 €)`, `2 camere · 65 m²`, sector, compared with N, days on market, last price change) and **cards** (same tile as home). The table is sortable by clicking a column header.
+- Only listings with a verdict (≥ 5 similar ads) appear; a short line under the title says how the comparison works, in one sentence.
+- Shareable URLs for every tab/filter/sort combination; paginated.
 
 ### Listing (`/anunt/[id]`)
 As prototype C: gallery, price + verdict badge, the sentence ("Mai ieftin decât 7 din 10 anunțuri similare în Botanica") with beads and "comparat cu N anunțuri asemănătoare" linking to them; **Istoria anunțului** timeline (first seen, price changes, reposts); facts; mini map; button **Contactează proprietarul** (opens the 999.md ad).
 
-### Statistici (`/statistici`)
-As prototype `stats.html`: tabs in service order; 4 key figures; monthly price chart with sector focus; price table per sector; "how fast ads disappear". **Gate:** each figure ships only after a check against the data. Known suspects: rental days-on-market of 2–4 days (likely inflated by cancelled runs marking ads inactive) and the monthly rent trend by first-seen month (the August backlog skews it). A figure that fails the check is left out rather than shown wrong.
+### Statistici (`/statistici`): extended
+Owner wants it "very extended". Tabs in service order (Chirie pe lună · Vânzare apartamente · Case · Pe zi), a sector filter that applies to the whole page, and for each tab:
+1. **Key figures:** active ads, typical price, change vs last month, share under market, share that cut the price and the typical cut, typical days on market.
+2. **Prices by sector:** table and map (typical price, €/m² for sales, per room count 1/2/3/4+, number of ads).
+3. **Price over time:** monthly chart, city line plus any sector highlighted; weekly once enough history exists.
+4. **Price spread:** distribution of prices (or €/m²) per sector: cheapest 20%, typical, most expensive 20%.
+5. **New build vs old:** price gap per sector (sales and monthly rent).
+6. **Price per room / per m²** for rentals, to compare sizes fairly.
+7. **Supply:** new ads per week and active stock per sector, over time.
+8. **Speed:** how fast ads disappear, per sector and per room count.
+9. **Price cuts:** how many ads cut the price, by how much, after how many days; reposts and how often a repost comes with a lower price.
+10. **Rent vs buy (investors):** gross rental yield per sector = 12 × typical monthly rent ÷ typical sale price, for 1/2/3 rooms.
+11. **Houses:** price, house m², land area, price per m² by zone (incl. suburbs).
+12. **Daily rentals:** typical price per night per sector and per room count.
+
+Every chart has a table view and a one-line "what this means" caption. **Gate:** each figure ships only after a check against the data; a figure that fails is left out rather than shown wrong. Known suspects: rental days-on-market of 2–4 days (likely inflated by cancelled runs marking ads inactive) and the monthly rent trend by first-seen month (the August backlog skews it). Data starts 2026-08-24, so time-based charts start in September and say so. Stats are computed nightly into summary tables, not on page load *(call)*.
 
 ### Salvate, zone pages
 Restyled to Tei; no behaviour change.
@@ -80,9 +103,10 @@ Computed nightly in the database as part of `refresh_listing_card()`, stored on 
 ## Build order (one PR each, owner checks it live before the next)
 1. **Price check** – migration, refresh, API fields + `/listings/:id/similar`, tests against the local test DB.
 2. **Shell + listing page** – Tei tokens, fonts, header/footer, RO/RU scaffolding, `/anunt/[id]`.
-3. **Search page** – `/cauta` with list + map, presets and redirects.
-4. **Home page.**
-5. **Statistici** – after the data checks above.
+3. **Search page** – `/cauta` with list + map.
+4. **Oferte** – table and cards views; `/scaderi` redirect.
+5. **Home page.**
+6. **Statistici** – nightly summary tables, then the page, section by section after the data checks.
 
 ## Left to the builder
 Component structure, SQL vs Node for the similar-ads computation (as long as it fits the nightly budget), test layout, exact responsive breakpoints (must work from 375 px), and the "search this area" interaction details.
