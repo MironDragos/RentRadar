@@ -187,6 +187,9 @@ export const ro = {
     leftWhat: { supply: "câte anunțuri noi apar pe săptămână", speed: "cât de repede dispar anunțurile", rentTrend: "evoluția chiriilor pe luni" },
     dataFrom: "Datele încep pe 24 august 2026, așa că graficele pornesc din septembrie.",
     noData: "Prea puține date.",
+    showTable: "Vezi tabelul", mapTitle: "Harta prețurilor", mapCap: "Prețul obișnuit în fiecare sector. Apasă pe un sector ca să-l alegi.",
+    typicalMark: "de obicei", band: "60% din anunțuri sunt în intervalul ăsta",
+    moreSectors: "Încă {n} zone în tabel.", yieldLow: "mai mic", yieldHigh: "mai mare",
     days: "{n} {days}",
   },
   saved: {

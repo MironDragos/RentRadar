@@ -5,6 +5,9 @@ import { eur, num } from "../lib/format";
 import { fmt, localize, plural, type Dict, type Lang } from "../lib/i18n";
 import { getT } from "../lib/i18n/server";
 import { thousands, zoneName } from "../lib/text";
+import { Suspense } from "react";
+import { Bars, Dumbbell, Heat, RangeChart } from "./charts";
+import StatsMap from "./StatsMap";
 
 type SP = Record<string, string | string[] | undefined>;
 const TABS: MarketTab[] = ["chirie", "vanzare", "case", "zi"];
@@ -21,18 +24,25 @@ const money = (t: Dict, tab: MarketTab, n: number | null | undefined) =>
 const ppm = (n: number | null | undefined) => (n ? `${num(Math.round(n))} €` : "—");
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${String(n).replace(".", ",")}%`);
 
-function Section({ title, cap, children }: { title: string; cap: string; children: React.ReactNode }) {
+function Section({ title, cap, children, table, tableLabel, className = "" }: {
+  title: string; cap: string; children: React.ReactNode; table?: React.ReactNode; tableLabel?: string; className?: string;
+}) {
   return (
-    <section className="panel p-5 sm:p-6">
+    <section className={`panel p-5 sm:p-6 ${className}`}>
       <h2 className="text-[22px]">{title}</h2>
       <p className="mt-1 max-w-[70ch] text-[15px] text-ink-2">{cap}</p>
       <div className="mt-4">{children}</div>
+      {table && (
+        <details className="mt-4 border-t border-rule pt-3">
+          <summary className="link cursor-pointer text-[15px]">{tableLabel}</summary>
+          <div className="mt-3">{table}</div>
+        </details>
+      )}
     </section>
   );
 }
 
-function Table({ head, rows, first = "left" }: { head: string[]; rows: (string | React.ReactNode)[][]; first?: "left" }) {
-  void first;
+function Table({ head, rows }: { head: string[]; rows: (string | React.ReactNode)[][] }) {
   return (
     <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
       <table className="w-full min-w-[520px] border-collapse text-[15px]">
@@ -59,7 +69,7 @@ function Table({ head, rows, first = "left" }: { head: string[]; rows: (string |
 function Trend({ lang, t, data, zone, unit }: { lang: Lang; t: Dict; data: MarketResponse["trend"]; zone: string | null; unit: string }) {
   const pts = data.filter((d) => d.city !== null);
   if (pts.length < 2) return <p className="text-ink-2">{t.stats.noData}</p>;
-  const W = 640, H = 220, L = 8, R = 92, T = 16, B = 28;
+  const W = 460, H = 220, L = 8, R = 86, T = 16, B = 28;
   const vals = pts.flatMap((d) => [d.city, d.zone]).filter((v): v is number => v !== null);
   const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.03;
   const x = (i: number) => L + (i / (pts.length - 1)) * (W - L - R);
@@ -91,17 +101,6 @@ function Trend({ lang, t, data, zone, unit }: { lang: Lang; t: Dict; data: Marke
   );
 }
 
-/** p20–p80 band with the median marked: how far apart prices are in each sector. */
-function Spread({ lo, mid, hi, min, max }: { lo: number; mid: number; hi: number; min: number; max: number }) {
-  const x = (v: number) => `${((v - min) / (max - min || 1)) * 100}%`;
-  return (
-    <div className="relative h-3 min-w-28" aria-hidden="true">
-      <div className="absolute inset-y-1 rounded-full bg-tei-soft" style={{ left: x(lo), right: `calc(100% - ${x(hi)})` }} />
-      <div className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded bg-tei" style={{ left: x(mid) }} />
-    </div>
-  );
-}
-
 export default async function StatsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { lang, t } = await getT();
@@ -122,8 +121,15 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const sale = tab === "vanzare" || tab === "case";
   const unit = tab === "zi" ? `€${t.common.perNight}` : tab === "chirie" ? `€${t.common.perMonth}` : `€${t.common.perM2}`;
   const sectors = m.sectors.filter((s) => s.n >= 5);
-  const spreadMin = Math.min(...sectors.map((s) => s.p20 ?? Infinity));
-  const spreadMax = Math.max(...sectors.map((s) => s.p80 ?? 0));
+  const ranged = sectors.filter((s) => s.n >= 20 && s.p20 && s.p80 && (sale ? s.medianPpm : s.median)).slice(0, 14);
+  const newOld = sectors.filter((s) => s.n >= 20 && s.newBuild && s.oldBuild);
+  const yields = m.yield.filter((y) => Object.values(y.rooms).filter((v) => v !== null).length >= 2);
+  const unitFmt = (v: number) => (sale ? ppm(v) : eur(v));
+  const roomName = (r: string) => (r === "4+" ? c.r4 : c[`r${r}` as "r1"]);
+  const mapZones = m.sectors.filter((s) => s.lat !== null && s.lon !== null && s.n >= 10).map((s) => ({
+    slug: s.slug, name: zoneName(lang, s.zone), lat: s.lat!, lon: s.lon!, n: s.n,
+    value: sale ? (s.medianPpm ? `${num(Math.round(s.medianPpm))} €/m²` : null) : s.median ? eur(s.median) : null,
+  })).filter((z) => z.value);
   const chosen = zone ? m.sectors.find((s) => s.slug === zone) : null;
   const left = [t.stats.leftWhat.supply, t.stats.leftWhat.speed, ...(tab === "chirie" ? [t.stats.leftWhat.rentTrend] : [])].join("; ");
 
@@ -155,63 +161,82 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         ))}
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {figures.map(([label, v]) => (
-          <div key={label} className="panel px-4 py-3">
-            <dt className="text-sm text-ink-2">{label}</dt>
-            <dd className="price money mt-0.5 text-[26px]">{v}</dd>
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
+        <dl className="grid grid-cols-2 content-start gap-3">
+          {figures.map(([label, v], i) => (
+            <div key={label} className={`panel px-4 py-3 ${figures.length % 2 && i === figures.length - 1 ? "col-span-2" : ""}`}>
+              <dt className="text-sm text-ink-2">{label}</dt>
+              <dd className="price money mt-0.5 text-[26px]">{v}</dd>
+            </div>
+          ))}
+          {chosen && <p className="col-span-2 text-sm text-ink-2">{zoneName(lang, chosen.zone)}</p>}
+        </dl>
+        <figure className="panel flex min-h-[360px] flex-col overflow-hidden">
+          <figcaption className="flex flex-wrap items-baseline justify-between gap-2 border-b border-rule px-4 py-2.5">
+            <span className="font-bold">{t.stats.mapTitle}</span>
+            <span className="text-sm text-ink-2">{t.stats.mapCap}</span>
+          </figcaption>
+          <div className="relative flex-1">
+            <div className="absolute inset-0">
+              <Suspense><StatsMap zones={mapZones} chosen={zone ?? ""} /></Suspense>
+            </div>
           </div>
-        ))}
-      </dl>
+        </figure>
+      </div>
 
-      {tab !== "chirie" && (
-        <Section title={t.stats.trend} cap={tab === "case" ? t.stats.trendCapHouses : tab === "zi" ? t.stats.trendCapDaily : t.stats.trendCap}>
-          <Trend lang={lang} t={t} data={m.trend} zone={chosen?.zone ?? null} unit={tab === "zi" ? "€" : "€/m²"} />
-          <p className="mt-2 text-sm text-ink-3">{t.stats.dataFrom}</p>
-        </Section>
-      )}
+      <div className={`grid gap-4 ${tab !== "chirie" && tab !== "case" ? "lg:grid-cols-[1.4fr_1fr]" : ""}`}>
+        {tab !== "chirie" && (
+          <Section title={t.stats.trend} cap={tab === "case" ? t.stats.trendCapHouses : tab === "zi" ? t.stats.trendCapDaily : t.stats.trendCap}>
+            <Trend lang={lang} t={t} data={m.trend} zone={chosen?.zone ?? null} unit={tab === "zi" ? "€" : "€/m²"} />
+            <p className="mt-2 text-sm text-ink-3">{t.stats.dataFrom}</p>
+          </Section>
+        )}
+        {tab !== "case" && m.rooms.length > 0 && (
+          <Section title={t.stats.rooms} cap={t.stats.roomsCap}
+            tableLabel={t.stats.showTable}
+            table={<Table head={[c.rooms, c.ads, c.typical, ...(sale ? [c.ppm] : [])]}
+              rows={m.rooms.map((r) => [roomName(r.rooms), num(r.n), money(t, tab, r.median), ...(sale ? [ppm(r.medianPpm)] : [])])} />}>
+            <Bars fmt={(v) => money(t, tab, v)}
+              rows={m.rooms.filter((r) => r.median).map((r) => ({ label: roomName(r.rooms), value: r.median!, sub: sale && r.medianPpm ? `${ppm(r.medianPpm)}/m²` : `${num(r.n)} ${plural(lang, r.n, t.common.ads)}` }))} />
+          </Section>
+        )}
+      </div>
 
-      {tab === "case" ? (
-        <Section title={t.stats.housesTable} cap={t.stats.housesCap}>
-          <Table head={[c.sector, c.ads, c.typical, c.ppm, c.m2, c.land]}
-            rows={sectors.map((s) => [zoneName(lang, s.zone), num(s.n), money(t, tab, s.median), ppm(s.medianPpm), s.medianM2 ? `${num(s.medianM2)} m²` : "—", s.medianLand ? `${String(s.medianLand).replace(".", ",")} ari` : "—"])} />
-        </Section>
-      ) : (
-        <Section title={t.stats.bySector} cap={`${t.stats.bySectorCap} ${t.stats.spreadCap}`}>
-          <Table head={[c.sector, c.ads, c.typical, ...(sale ? [c.ppm] : []), c.cheap20, "", c.pricey20]}
-            rows={sectors.map((s) => [
-              zoneName(lang, s.zone), num(s.n), money(t, tab, s.median), ...(sale ? [ppm(s.medianPpm)] : []),
-              sale ? ppm(s.p20) : money(t, tab, s.p20),
-              s.p20 && s.p80 ? <Spread lo={s.p20} hi={s.p80} mid={sale ? s.medianPpm ?? s.p20 : s.median ?? s.p20} min={spreadMin} max={spreadMax} /> : "",
-              sale ? ppm(s.p80) : money(t, tab, s.p80),
-            ])} />
-        </Section>
-      )}
+      <Section title={tab === "case" ? t.stats.housesTable : t.stats.bySector} cap={`${tab === "case" ? t.stats.housesCap : t.stats.bySectorCap} ${t.stats.spreadCap}`}
+        tableLabel={t.stats.showTable}
+        table={tab === "case"
+          ? <Table head={[c.sector, c.ads, c.typical, c.ppm, c.m2, c.land]}
+              rows={sectors.map((s) => [zoneName(lang, s.zone), num(s.n), money(t, tab, s.median), ppm(s.medianPpm), s.medianM2 ? `${num(s.medianM2)} m²` : "—", s.medianLand ? `${String(s.medianLand).replace(".", ",")} ari` : "—"])} />
+          : <Table head={[c.sector, c.ads, c.typical, ...(sale ? [c.ppm] : []), c.cheap20, c.pricey20]}
+              rows={sectors.map((s) => [zoneName(lang, s.zone), num(s.n), money(t, tab, s.median), ...(sale ? [ppm(s.medianPpm)] : []),
+                sale ? ppm(s.p20) : money(t, tab, s.p20), sale ? ppm(s.p80) : money(t, tab, s.p80)])} />}>
+        <RangeChart fmt={sale ? ppm : (v) => money(t, tab, v)} typicalWord={t.stats.typicalMark} band={t.stats.band}
+          rows={ranged.map((s) => ({ label: zoneName(lang, s.zone), lo: s.p20!, hi: s.p80!, mid: (sale ? s.medianPpm : s.median)!, n: s.n }))} />
+        {sectors.length > ranged.length && <p className="mt-2 text-sm text-ink-3">{fmt(t.stats.moreSectors, { n: sectors.length - ranged.length })}</p>}
+      </Section>
 
-      {tab !== "case" && (
-        <Section title={t.stats.rooms} cap={t.stats.roomsCap}>
-          <Table head={[c.rooms, c.ads, c.typical, ...(sale ? [c.ppm] : [])]}
-            rows={m.rooms.map((r) => [r.rooms === "4+" ? c.r4 : c[`r${r.rooms}` as "r1"], num(r.n), money(t, tab, r.median), ...(sale ? [ppm(r.medianPpm)] : [])])} />
-        </Section>
-      )}
-
-      {(tab === "vanzare" || tab === "chirie") && (
-        <Section title={t.stats.newOld} cap={t.stats.newOldCap}>
-          <Table head={[c.sector, c.newBuild, c.oldBuild, c.gap]}
-            rows={sectors.filter((s) => s.newBuild && s.oldBuild).map((s) => {
-              const fmtV = (v: number) => (sale ? ppm(v) : eur(v));
-              const gap = Math.round(((s.newBuild! - s.oldBuild!) / s.oldBuild!) * 100);
-              return [zoneName(lang, s.zone), fmtV(s.newBuild!), fmtV(s.oldBuild!), `${gap > 0 ? "+" : gap < 0 ? "−" : ""}${Math.abs(gap)}%`];
-            })} />
-        </Section>
-      )}
-
-      {tab === "vanzare" && m.yield.length > 0 && (
-        <Section title={t.stats.yield} cap={t.stats.yieldCap}>
-          <Table head={[c.sector, c.r1, c.r2, c.r3]}
-            rows={m.yield.filter((y) => Object.values(y.rooms).some((v) => v !== null)).map((y) => [zoneName(lang, y.zone), pct(y.rooms["1"]), pct(y.rooms["2"]), pct(y.rooms["3"])])} />
-        </Section>
-      )}
+      <div className={`grid gap-4 ${tab === "vanzare" ? "lg:grid-cols-2" : ""}`}>
+        {tab === "vanzare" && newOld.length > 0 && (
+          <Section title={t.stats.newOld} cap={t.stats.newOldCap}
+            tableLabel={t.stats.showTable}
+            table={<Table head={[c.sector, c.newBuild, c.oldBuild, c.gap]}
+              rows={newOld.map((s) => {
+                const gap = Math.round(((s.newBuild! - s.oldBuild!) / s.oldBuild!) * 100);
+                return [zoneName(lang, s.zone), unitFmt(s.newBuild!), unitFmt(s.oldBuild!), `${gap > 0 ? "+" : gap < 0 ? "−" : ""}${Math.abs(gap)}%`];
+              })} />}>
+            <Dumbbell fmt={unitFmt} a={c.newBuild} b={c.oldBuild}
+              rows={newOld.slice(0, 12).map((s) => ({ label: zoneName(lang, s.zone), a: s.newBuild!, b: s.oldBuild! }))} />
+          </Section>
+        )}
+        {tab === "vanzare" && yields.length > 0 && (
+          <Section title={t.stats.yield} cap={t.stats.yieldCap}
+            tableLabel={t.stats.showTable}
+            table={<Table head={[c.sector, c.r1, c.r2, c.r3]} rows={yields.map((y) => [zoneName(lang, y.zone), pct(y.rooms["1"]), pct(y.rooms["2"]), pct(y.rooms["3"])])} />}>
+            <Heat cols={[c.r1, c.r2, c.r3]} fmt={pct} low={t.stats.yieldLow} high={t.stats.yieldHigh}
+              rows={yields.slice(0, 12).map((y) => ({ label: zoneName(lang, y.zone), values: [y.rooms["1"] ?? null, y.rooms["2"] ?? null, y.rooms["3"] ?? null] }))} />
+          </Section>
+        )}
+      </div>
 
       <Section title={t.stats.cuts} cap={t.stats.cutsCap}>
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
