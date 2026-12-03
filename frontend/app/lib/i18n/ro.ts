@@ -2,7 +2,7 @@
 export const ro = {
   meta: {
     title: "RentRadar · chirii și locuințe de vânzare în Chișinău, la prețul corect",
-    description: "Toate anunțurile de chirie și vânzare de pe 999.md, fără dubluri. La fiecare vezi dacă prețul e sub, la sau peste cel al locuințelor asemănătoare.",
+    description: "Toate anunțurile de chirie și vânzare din Chișinău, fără dubluri. La fiecare vezi dacă prețul e sub, la sau peste cel al locuințelor asemănătoare.",
   },
   common: {
     perMonth: "/lună", perNight: "/noapte", perM2: "/m²",
@@ -32,9 +32,9 @@ export const ro = {
     home: "RentRadar, pagina principală", sections: "Secțiuni", lang: "Limba",
   },
   footer: {
-    about: "RentRadar citește în fiecare noapte toate anunțurile de chirie și vânzare de pe 999.md, unește anunțurile republicate și păstrează fiecare schimbare de preț.",
+    about: "RentRadar strânge în fiecare noapte anunțurile de chirie și vânzare din Chișinău, unește anunțurile republicate și păstrează fiecare schimbare de preț.",
     method: "Prețul „de obicei” e mediana anunțurilor active asemănătoare.",
-    source: "Sursa: 999.md", updated: "Actualizat în fiecare noapte.",
+    source: "", updated: "Actualizat în fiecare noapte.",
   },
   services: {
     rent: "Chirie pe lună", sale: "Apartamente de vânzare", houses: "Case de vânzare", daily: "Pe zi",
@@ -59,21 +59,21 @@ export const ro = {
   listing: {
     back: "← Înapoi la căutare", backZone: "← Toate anunțurile din {zone}",
     history: "Istoria anunțului",
-    firstSeen: "Apare prima dată pe 999.md", cheaper: "Ieftinit: {from} → {to}", pricier: "Scumpit: {from} → {to}",
+    firstSeen: "Apare prima dată", cheaper: "Ieftinit: {from} → {to}", pricier: "Scumpit: {from} → {to}",
     reposted1: "Republicat o dată ca anunț nou", repostedN: "Republicat de {n} ori ca anunț nou",
-    stillThere: "Încă disponibil, de {n} {days}", retired: "Retras de pe 999.md",
+    stillThere: "Încă disponibil, de {n} {days}", retired: "Anunț retras",
     details: "Detalii",
     f: {
       type: "Tip", offer: "Ofertă", rooms: "Camere", area: "Suprafață", floor: "Etaj", building: "Bloc",
       land: "Teren", levels: "Niveluri", zone: "Zona", city: "Oraș", address: "Adresă",
-      posted: "Publicat pe 999.md", firstSeen: "Văzut prima dată", status: "Stare",
+      posted: "Publicat", firstSeen: "Văzut prima dată", status: "Stare",
     },
     floorVal: "{f} din {t}", landVal: "{n} ari",
     active: "Activ, verificat {d}", retiredOn: "Retras (ultima dată {d})",
     offer: { sale: "Vânzare", rent: "Chirie lunară", daily: "Chirie pe zi" },
-    contact: "Contactează proprietarul", view999: "Vezi anunțul pe 999.md",
+    contact: "Contactează proprietarul", view999: "Vezi anunțul original",
     perM2: "{v} pe m²",
-    retiredNote: "Anunțul a fost retras de pe 999.md{d}.", lastSeen: " (ultima dată văzut pe {d})",
+    retiredNote: "Anunțul a fost retras{d}.", lastSeen: " (ultima dată văzut pe {d})",
     map: "Pe hartă", share: "Distribuie", copied: "Link copiat",
     metaDesc: "{what}, {zone}. Prețul comparat cu anunțuri asemănătoare și istoria prețului.",
     notFound: "Anunțul nu există", notFoundBody: "Poate a fost șters sau linkul e greșit.",
@@ -162,7 +162,7 @@ export const ro = {
   },
   stats: {
     title: "Statistici",
-    lead: "Prețurile din anunțurile active de pe 999.md, recalculate în fiecare noapte.",
+    lead: "Prețurile din anunțurile active, recalculate în fiecare noapte.",
     sector: "Sector",
     key: {
       active: "Anunțuri active", typical: "Preț obișnuit", typicalPpm: "Pe m², de obicei", under: "Sub prețul pieței",
