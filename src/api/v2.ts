@@ -139,7 +139,7 @@ v2.get(
     const scope = Math.max(0, SCOPES.indexOf(row.sim_scope ?? "city"));
     const pairs = await DB.query(
       `SELECT mv, lv, ${CARD_COLUMNS}
-       FROM (SELECT p.mv, p.v AS lv, c.* FROM similar_pairs($1) p
+       FROM (SELECT p.mv, p.v AS lv, c.* FROM similar_pairs(ARRAY[$1::int]) p
              JOIN listing_card c ON c.id = p.match_id WHERE p.scope <= $2) m
        ORDER BY abs(mv - lv), id`,
       [id, scope],

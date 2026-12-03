@@ -23,63 +23,94 @@ ALTER TABLE public.listing_card
 CREATE INDEX IF NOT EXISTS listing_card_similar
   ON public.listing_card (offer_type, property_kind, rooms) WHERE canonical_id IS NULL AND active;
 
--- Every (listing, similar listing) pair. scope: 0 = same zone, 1 = within 2 km,
--- 2 = elsewhere in the same city. only_id limits it to one listing.
-CREATE OR REPLACE FUNCTION public.similar_pairs(only_id INTEGER DEFAULT NULL)
+DROP FUNCTION IF EXISTS public.similar_pairs(INTEGER);
+
+-- The listings that can be compared: active, canonical, no junk price.
+-- rk/hk are equality keys (rooms, building type), so joins can hash on them.
+CREATE OR REPLACE FUNCTION public.similar_base()
+RETURNS TABLE (id INTEGER, offer_type TEXT, property_kind TEXT, m2 NUMERIC, zone TEXT, city TEXT,
+               lat FLOAT8, lon FLOAT8, v NUMERIC, rk INTEGER, hk TEXT)
+LANGUAGE sql STABLE AS $$
+  SELECT l.id, l.offer_type, l.property_kind, l.m2, l.zone, coalesce(l.city, ''),
+    l.lat::float8, l.lon::float8,
+    CASE WHEN l.offer_type = 'Vând' THEN l.price / l.m2 ELSE l.price END,
+    CASE WHEN l.property_kind IN ('house','duplex','townhouse') THEN -1 ELSE coalesce(l.rooms, -2) END,
+    CASE WHEN l.offer_type IN ('Vând','De închiriat lunar') THEN coalesce(l.housing_type, '') ELSE '' END
+  FROM public.listing_card l
+  WHERE l.canonical_id IS NULL AND l.active AND l.price > 0 AND l.m2 > 0
+    AND NOT (l.offer_type = 'Vând' AND l.property_kind NOT IN ('house','duplex','townhouse') AND l.price / l.m2 < 500)
+    AND NOT (l.offer_type = 'Vând' AND l.property_kind IN ('house','duplex','townhouse') AND l.price / l.m2 < 300)
+    AND NOT (l.offer_type = 'De închiriat lunar' AND l.price / l.m2 < 4)
+$$;
+
+-- Great-circle distance in metres (NULL when a point is missing).
+CREATE OR REPLACE FUNCTION public.distance_m(lat1 FLOAT8, lon1 FLOAT8, lat2 FLOAT8, lon2 FLOAT8)
+RETURNS FLOAT8 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT 2 * 6371000 * asin(sqrt(
+    power(sin(radians(lat2 - lat1) / 2), 2)
+    + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lon2 - lon1) / 2), 2)))
+$$;
+
+-- Every (listing, similar listing) pair for a set of listings (NULL = all).
+-- scope: 0 = same zone, 1 = within 2 km, 2 = elsewhere in the same city.
+CREATE OR REPLACE FUNCTION public.similar_pairs(only_ids INTEGER[] DEFAULT NULL)
 RETURNS TABLE (id INTEGER, match_id INTEGER, v NUMERIC, mv NUMERIC, scope INTEGER)
 LANGUAGE sql STABLE AS $$
-  WITH c AS MATERIALIZED (
-    SELECT l.id, l.offer_type, l.property_kind, l.m2, l.zone, coalesce(l.city, '') AS city,
-      l.lat::float8 AS lat, l.lon::float8 AS lon,
-      CASE WHEN l.offer_type = 'Vând' THEN l.price / l.m2 ELSE l.price END AS v,
-      -- Equality keys, so the join can hash on them.
-      CASE WHEN l.property_kind IN ('house','duplex','townhouse') THEN -1 ELSE coalesce(l.rooms, -2) END AS rk,
-      CASE WHEN l.offer_type IN ('Vând','De închiriat lunar') THEN coalesce(l.housing_type, '') ELSE '' END AS hk
-    FROM public.listing_card l
-    WHERE l.canonical_id IS NULL AND l.active AND l.price > 0 AND l.m2 > 0
-      AND NOT (l.offer_type = 'Vând' AND l.property_kind NOT IN ('house','duplex','townhouse') AND l.price / l.m2 < 500)
-      AND NOT (l.offer_type = 'Vând' AND l.property_kind IN ('house','duplex','townhouse') AND l.price / l.m2 < 300)
-      AND NOT (l.offer_type = 'De închiriat lunar' AND l.price / l.m2 < 4)
-  )
+  WITH c AS MATERIALIZED (SELECT * FROM public.similar_base())
   SELECT a.id, b.id, a.v, b.v,
-    CASE
-      WHEN b.zone IS NOT DISTINCT FROM a.zone THEN 0
-      WHEN 2 * 6371000 * asin(sqrt(
-             power(sin(radians(b.lat - a.lat) / 2), 2)
-             + cos(radians(a.lat)) * cos(radians(b.lat)) * power(sin(radians(b.lon - a.lon) / 2), 2)
-           )) <= 2000 THEN 1
-      ELSE 2
-    END
+    CASE WHEN b.zone IS NOT DISTINCT FROM a.zone THEN 0
+         WHEN public.distance_m(a.lat, a.lon, b.lat, b.lon) <= 2000 THEN 1
+         ELSE 2 END
   FROM c a
   JOIN c b ON b.offer_type = a.offer_type AND b.property_kind = a.property_kind
     AND b.rk = a.rk AND b.hk = a.hk AND b.city = a.city
     AND b.id <> a.id AND b.m2 BETWEEN a.m2 * 0.75 AND a.m2 * 1.25
-  WHERE only_id IS NULL OR a.id = only_id
+  WHERE only_ids IS NULL OR a.id = ANY (only_ids)
 $$;
 
--- Fills the sim_* columns of listing_card from similar_pairs().
+-- Fills the sim_* columns of listing_card. The city has tens of millions of
+-- pairs, so: compare everyone within their own zone first, and search 2 km /
+-- the city only for listings with fewer than 8 matches in their zone.
 CREATE OR REPLACE FUNCTION public.refresh_listing_similar() RETURNS void
 LANGUAGE sql AS $$
   UPDATE public.listing_card SET sim_n = NULL, sim_scope = NULL, sim_median = NULL,
     sim_diff_pct = NULL, sim_cheaper_share = NULL, verdict = NULL, sim_points = NULL
   WHERE sim_n IS NOT NULL;
 
-  WITH p AS MATERIALIZED (SELECT * FROM public.similar_pairs()),
+  WITH c AS MATERIALIZED (SELECT * FROM public.similar_base()),
+  zone_stats AS MATERIALIZED (
+    SELECT a.id, 0 AS s, min(a.v) AS v, count(*)::int AS n,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY b.v)::numeric AS med,
+      percentile_cont(ARRAY[0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.95,1])
+        WITHIN GROUP (ORDER BY b.v) AS pts,
+      count(*) FILTER (WHERE b.v > a.v) AS pricier
+    FROM c a
+    JOIN c b ON b.offer_type = a.offer_type AND b.property_kind = a.property_kind
+      AND b.rk = a.rk AND b.hk = a.hk AND b.city = a.city AND b.zone IS NOT DISTINCT FROM a.zone
+      AND b.id <> a.id AND b.m2 BETWEEN a.m2 * 0.75 AND a.m2 * 1.25
+    GROUP BY a.id
+  ),
+  need AS MATERIALIZED (
+    SELECT array_agg(c.id) AS ids FROM c
+    WHERE NOT EXISTS (SELECT 1 FROM zone_stats z WHERE z.id = c.id AND z.n >= 8)
+  ),
+  wide AS MATERIALIZED (SELECT p.* FROM need, public.similar_pairs(coalesce(need.ids, '{}')) p),
   pick AS (
-    SELECT id, max(v) AS v,
-      CASE WHEN count(*) FILTER (WHERE scope = 0) >= 8 THEN 0
-           WHEN count(*) FILTER (WHERE scope <= 1) >= 8 THEN 1
-           ELSE 2 END AS s
-    FROM p GROUP BY id
+    SELECT id, CASE WHEN count(*) FILTER (WHERE scope <= 1) >= 8 THEN 1 ELSE 2 END AS s
+    FROM wide GROUP BY id
+  ),
+  wide_stats AS (
+    SELECT w.id, k.s, min(w.v) AS v, count(*)::int AS n,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY w.mv)::numeric AS med,
+      percentile_cont(ARRAY[0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.95,1])
+        WITHIN GROUP (ORDER BY w.mv) AS pts,
+      count(*) FILTER (WHERE w.mv > w.v) AS pricier
+    FROM wide w JOIN pick k ON k.id = w.id AND w.scope <= k.s
+    GROUP BY w.id, k.s
   ),
   st AS (
-    SELECT p.id, k.s, k.v, count(*)::int AS n,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY p.mv)::numeric AS med,
-      percentile_cont(ARRAY[0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.95,1])
-        WITHIN GROUP (ORDER BY p.mv) AS pts,
-      count(*) FILTER (WHERE p.mv > k.v) AS pricier
-    FROM p JOIN pick k ON k.id = p.id AND p.scope <= k.s
-    GROUP BY p.id, k.s, k.v
+    SELECT * FROM zone_stats WHERE n >= 8
+    UNION ALL SELECT * FROM wide_stats
   )
   UPDATE public.listing_card c SET
     sim_n = st.n,
@@ -103,3 +134,7 @@ LANGUAGE sql AS $$
   INSERT INTO public.listing_card SELECT * FROM public.listing_enriched;
   SELECT public.refresh_listing_similar();
 $$;
+
+-- The zone pass sorts millions of pairs; with the default work_mem it spills to
+-- temp disk, which ran out on Supabase in a trial. 64MB fitted (about 4 minutes).
+ALTER FUNCTION public.refresh_listing_similar() SET work_mem = '64MB';
