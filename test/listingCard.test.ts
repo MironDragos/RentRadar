@@ -23,11 +23,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("listing_card snapshot", () => {
     expect((await ids()).sort()).toEqual([a, b].sort());
   });
 
-  it("has the same columns as listing_enriched", async () => {
+  it("has the listing_enriched columns first, then the price-check columns", async () => {
     const cols = async (t: string) =>
       (await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = $1 ORDER BY ordinal_position`, [t]))
         .rows.map((r) => r.column_name);
-    expect(await cols("listing_card")).toEqual(await cols("listing_enriched"));
+    const enriched = await cols("listing_enriched");
+    expect(await cols("listing_card")).toEqual([
+      ...enriched, "sim_n", "sim_scope", "sim_median", "sim_diff_pct", "sim_cheaper_share", "verdict", "sim_points",
+    ]);
   });
 
   it("keeps row-level security on", async () => {
