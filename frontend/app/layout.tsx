@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import JsonLd from "./components/JsonLd";
+import { SITE_NAME, SITE_URL } from "./lib/seo";
 import { PT_Sans, PT_Serif } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
@@ -13,17 +15,28 @@ const sans = PT_Sans({ subsets: ["latin", "latin-ext", "cyrillic"], weight: ["40
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return {
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://rent-radar-front.vercel.app"),
-    title: { default: t.meta.title, template: "%s · RentRadar" },
+    metadataBase: new URL(SITE_URL),
+    applicationName: SITE_NAME,
+    title: { default: t.meta.title, template: `%s · ${SITE_NAME}` },
     description: t.meta.description,
+    formatDetection: { telephone: false },
   };
 }
+
+export const viewport: Viewport = { themeColor: "#285a40" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { lang } = await getT();
   return (
     <html lang={lang} className={`${serif.variable} ${sans.variable}`}>
       <body className="flex min-h-dvh flex-col bg-paper text-ink">
+        <JsonLd data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-512.png` },
+            { "@type": "WebSite", "@id": `${SITE_URL}/#site`, name: SITE_NAME, url: SITE_URL, inLanguage: ["ro", "ru"], publisher: { "@id": `${SITE_URL}/#org` } },
+          ],
+        }} />
         <LangProvider lang={lang}>
           <Suspense fallback={<div className="h-[6.5rem] bg-tei md:h-[58px]" />}>
             <Navbar />

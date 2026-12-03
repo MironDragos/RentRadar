@@ -13,12 +13,14 @@ import { getT } from "../lib/i18n/server";
 import { daysSince, facts, per, shortDate, zoneName } from "../lib/text";
 import { verdictOf } from "../lib/verdict";
 import OffersFilters from "./OffersFilters";
+import { pageMeta } from "../lib/seo";
 
 type SP = Record<string, string | string[] | undefined>;
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getT();
-  return { title: t.offers.title, description: t.offers.lead };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const { lang, t } = await getT();
+  const sp = await searchParams;
+  return pageMeta(lang, { title: t.offers.title, description: t.offers.lead, path: "/oferte", noindex: Object.keys(sp).length > 0 });
 }
 
 const TABS = {

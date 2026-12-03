@@ -158,6 +158,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings", () => {
   it("lets caches keep responses for an hour", async () => {
     expect((await get()).headers["cache-control"]).toBe("public, s-maxage=3600, stale-while-revalidate=86400");
   });
+  it("/v2/sitemap lists active, non-duplicate ids with their first day", async () => {
+    const res = await request(app).get("/v2/sitemap");
+    expect(res.status).toBe(200);
+    const got = res.body.items.map((x: [number, string]) => x[0]);
+    expect(got).toContain(id.bot0);
+    expect(got).not.toContain(id.inactive);
+    expect(got).not.toContain(id.repost);
+    expect(res.body.items.find((x: [number, string]) => x[0] === id.old)[1]).toBe("2026-01-01");
+  });
 });
 
 describe("slugify", () => {

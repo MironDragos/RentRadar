@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { localize } from "../lib/i18n";
 import { getT } from "../lib/i18n/server";
+import Logo from "./Logo";
 
 export default async function Footer() {
   const { lang, t } = await getT();
@@ -9,7 +10,7 @@ export default async function Footer() {
     <footer className="mt-16 border-t border-rule bg-sheet">
       <div className="mx-auto grid max-w-[1240px] gap-6 px-4 py-8 text-[15px] text-ink-2 sm:px-6 md:grid-cols-[2fr_1fr_1fr]">
         <div className="max-w-md">
-          <p className="font-serif text-lg font-bold text-ink">RentRadar</p>
+          <p className="flex items-center gap-2 font-serif text-lg font-bold text-tei"><Logo size={30} />RentRadar</p>
           <p className="mt-1">{t.footer.about}</p>
         </div>
         <ul className="space-y-1">

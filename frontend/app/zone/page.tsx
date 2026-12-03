@@ -4,11 +4,14 @@ import ChangeFigure from "../components/ChangeFigure";
 import { apiGet, type ZonesResponse } from "../lib/api";
 import { eur, eurM2, num } from "../lib/format";
 import { one, type SP } from "../lib/pageParams";
+import { pageMeta } from "../lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta("ro", {
   title: "Zone din Chișinău",
   description: "Prețul mediu pe m², chiria medie și evoluția pe 30 de zile pentru fiecare zonă din Chișinău.",
-};
+  path: "/zone",
+  russian: false,
+});
 
 const COLS: [string, string, (z: ZonesResponse["zones"][number]) => number | null][] = [
   ["anunturi", "Anunțuri active", (z) => z.active],

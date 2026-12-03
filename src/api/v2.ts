@@ -63,6 +63,20 @@ v2.get(
   }),
 );
 
+/** Every active listing id with the day it appeared, for the site map (Google allows 50 000 URLs per file). */
+const SITEMAP_LIMIT = 45000;
+
+v2.get(
+  "/sitemap",
+  handle(async (_req, res) => {
+    const r = await DB.query(
+      `SELECT id, first_seen::text AS d FROM listing_card WHERE canonical_id IS NULL AND active ORDER BY id DESC LIMIT $1`,
+      [SITEMAP_LIMIT],
+    );
+    res.json({ items: r.rows.map((x) => [x.id, x.d]) });
+  }),
+);
+
 /** Price band for "similar listings" (±15%). */
 const SIMILAR_PRICE_BAND = 0.15;
 const SIMILAR_LIMIT = 6;

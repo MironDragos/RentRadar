@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import SavedList from "./SavedList";
 
-export const metadata: Metadata = { title: "Salvate", robots: { index: false } };
+export const metadata: Metadata = { title: "Salvate", robots: { index: false, follow: true } };
 
 export default function SavedPage() {
   return (

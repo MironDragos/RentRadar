@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMeta } from "./lib/seo";
 import ListingCard from "./components/ListingCard";
 import PhotoOrPlaceholder from "./components/PhotoOrPlaceholder";
 import { apiGet, type CardPage, type HomeResponse, type ServiceKey } from "./lib/api";
@@ -14,6 +16,11 @@ const SEARCH: Record<ServiceKey, string> = {
   houses: "/cauta?tip=vanzare&proprietate=case",
   daily: "/cauta?tip=zi",
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { lang, t } = await getT();
+  return pageMeta(lang, { title: t.meta.title, absolute: true, description: t.meta.description, path: "/" });
+}
 
 export default async function Home() {
   const { lang, t } = await getT();
