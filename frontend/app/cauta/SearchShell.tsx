@@ -82,7 +82,7 @@ export default function SearchShell({ facets, total, children }: {
         <p className="text-ink-2" aria-live="polite">
           {pending ? t.common.loading : <><b className="price money text-[19px] text-ink">{num(total)}</b> {plural(lang, total, t.common.ads)}</>}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <SortSelect />
           <ViewToggle />
         </div>
@@ -416,7 +416,7 @@ function SortSelect() {
   const houses = HOUSE_URL_KINDS.includes(params.proprietate ?? "");
   const sale = params.tip === "vanzare";
   return (
-    <select className="field max-w-[15rem]" aria-label={t.search.sort} value={params.sort ?? "noi"}
+    <select className="field min-w-0 max-w-[11rem] sm:max-w-[15rem]" aria-label={t.search.sort} value={params.sort ?? "noi"}
       onChange={(e) => set({ sort: e.target.value === "noi" ? null : e.target.value })}>
       {Object.entries(t.search.sorts).filter(([k]) => (k !== "teren" || houses) && (k !== "pret_mp" || sale)).map(([k, v]) => (
         <option key={k} value={k}>{v}</option>

@@ -75,9 +75,9 @@ export default async function OffersPage({ searchParams }: { searchParams: Promi
   return (
     <main className="mx-auto max-w-[1240px] px-4 pt-6 sm:px-6">
       <h1 className="text-[34px] sm:text-[40px]">{t.offers.title}</h1>
-      <p className="mt-1 max-w-[60ch] text-[18px] text-ink-2">{t.offers.lead} {t.offers.how}</p>
+      <p className="mt-1 max-w-[60ch] text-[17px] text-ink-2 sm:text-[18px]">{t.offers.lead}<span className="hidden sm:inline"> {t.offers.how}</span></p>
 
-      <nav aria-label={t.offers.title} className="mt-6 flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
+      <nav aria-label={t.offers.title} className="-mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
         {(Object.keys(TABS) as Tab[]).map((k) => (
           <Link key={k} href={link({ tab: k === "chirie" ? null : k, zona: null, camere: null })} aria-current={k === tab ? "page" : undefined} className="chip no-underline">{tabLabel[k]}</Link>
         ))}
@@ -99,7 +99,7 @@ export default async function OffersPage({ searchParams }: { searchParams: Promi
         <p className="text-ink-2">
           <b className="price money text-[19px] text-ink">{num(res.total)}</b> {plural(lang, res.total, t.offers.offersWord)}
         </p>
-        <div role="group" className="inline-flex rounded-full border border-rule bg-sheet p-1">
+        <div role="group" className="hidden rounded-full border border-rule bg-sheet p-1 md:inline-flex">
           {[[null, t.offers.table], ["carduri", t.offers.cards]].map(([vv, label]) => (
             <Link key={label} href={link({ vedere: vv })} aria-current={(vv === "carduri") === cards ? "page" : undefined}
               className={`rounded-full px-4 py-1.5 text-[15px] no-underline ${(vv === "carduri") === cards ? "bg-tei-soft font-bold text-tei" : "text-ink-2 hover:text-ink"}`}>{label}</Link>
@@ -111,7 +111,10 @@ export default async function OffersPage({ searchParams }: { searchParams: Promi
         <div className="mt-4"><EmptyState title={t.offers.empty} action={{ href: localize(lang, "/oferte"), label: t.search.clearAll }}>{t.offers.emptyBody}</EmptyState></div>
       ) : (
         <>
-          <div className={`mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 ${cards ? "" : "md:hidden"}`}>
+          <div className="mt-4 space-y-3 sm:hidden">
+            {res.items.map((x, i) => <ListingCard key={x.id} item={x} variant="row" priority={i < 4} />)}
+          </div>
+          <div className={`mt-4 hidden gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-4 ${cards ? "" : "md:hidden"}`}>
             {res.items.map((x, i) => <ListingCard key={x.id} item={x} priority={i < 4} />)}
           </div>
           {!cards && (

@@ -33,16 +33,16 @@ export default async function Home() {
   ];
 
   return (
-    <main className="mx-auto max-w-[1240px] space-y-14 px-4 pb-6 pt-8 sm:px-6">
+    <main className="mx-auto max-w-[1240px] space-y-10 px-4 pb-6 pt-6 sm:space-y-14 sm:px-6 sm:pt-8">
       <HomeSearch data={data} />
 
       <section>
         <h2 className="text-[26px]">{t.home.segs}</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {data.services.map((s) => (
-            <article key={s.key} className="relative flex flex-col overflow-hidden rounded-[14px] border border-rule bg-sheet hover:border-tei">
-              <PhotoOrPlaceholder file={s.photo?.thumb ?? null} alt="" className="aspect-[16/10] w-full" />
-              <div className="flex flex-1 flex-col p-4">
+            <article key={s.key} className="relative grid grid-cols-[110px_1fr] overflow-hidden rounded-[14px] border border-rule bg-sheet hover:border-tei sm:flex sm:flex-col">
+              <PhotoOrPlaceholder file={s.photo?.thumb ?? null} alt="" className="h-full w-full sm:aspect-[16/10] sm:h-auto" />
+              <div className="flex flex-1 flex-col p-3.5 sm:p-4">
                 <h3 className="text-[19px]">
                   <Link href={l(SEARCH[s.key])} className="no-underline after:absolute after:inset-0 hover:underline">{t.services[s.key]}</Link>
                 </h3>
@@ -53,7 +53,7 @@ export default async function Home() {
                   </p>
                 )}
                 <p className="mt-2"><span className="tag tag-under">{fmt(t.home.underBadge, { n: num(s.under) })}</span></p>
-                <p className="mt-auto pt-3 text-[15px] font-bold text-tei">{fmt(t.home.explore, { n: num(s.n), ads: plural(lang, s.n, t.common.ads) })}</p>
+                <p className="mt-auto pt-2 text-[15px] font-bold text-tei sm:pt-3">{fmt(t.home.explore, { n: num(s.n), ads: plural(lang, s.n, t.common.ads) })}</p>
               </div>
             </article>
           ))}
@@ -66,8 +66,10 @@ export default async function Home() {
             <h2 className="text-[26px]">{t.home.shelf}</h2>
             <Link href={l("/oferte")} className="link">{t.common.seeAll}</Link>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {shelf.items.map((x, i) => <ListingCard key={x.id} item={x} priority={i < 4} />)}
+          <div className="-mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+            {shelf.items.map((x, i) => (
+              <div key={x.id} className="w-[78%] shrink-0 snap-start sm:w-auto"><ListingCard item={x} priority={i < 4} /></div>
+            ))}
           </div>
         </section>
       )}

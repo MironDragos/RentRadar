@@ -22,15 +22,15 @@ export default function OffersFilters({ zones, drops }: { zones: Zone[]; drops: 
   const sorts = Object.entries(t.offers.sorts).filter(([k]) => !drops || k === "scadere" || k === "noi");
   const label = "flex flex-col gap-1 text-sm text-ink-2";
   return (
-    <div className={`flex flex-wrap items-end gap-3 ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
+    <div className={`grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
       <label className={label}>{t.offers.sector}
-        <select className="field min-w-40 text-ink" value={sp.get("zona") ?? ""} onChange={(e) => set("zona", e.target.value || null)}>
+        <select className="field w-full text-ink sm:w-auto sm:min-w-40" value={sp.get("zona") ?? ""} onChange={(e) => set("zona", e.target.value || null)}>
           <option value="">{t.common.wholeCity}</option>
           {zones.map((z) => <option key={z.slug} value={z.slug}>{z.name}</option>)}
         </select>
       </label>
       <label className={label}>{t.offers.rooms}
-        <select className="field text-ink" value={sp.get("camere") ?? ""} onChange={(e) => set("camere", e.target.value || null)}>
+        <select className="field w-full text-ink sm:w-auto" value={sp.get("camere") ?? ""} onChange={(e) => set("camere", e.target.value || null)}>
           <option value="">{t.common.any}</option>
           {["1", "2", "3", "4"].map((r) => <option key={r} value={r}>{r === "4" ? "4+" : r}</option>)}
         </select>
@@ -38,20 +38,20 @@ export default function OffersFilters({ zones, drops }: { zones: Zone[]; drops: 
       <form className={label} onSubmit={(e) => { e.preventDefault(); set("pret_max", price.replace(/\D/g, "") || null); }}>
         <span>{t.offers.maxPrice}</span>
         <span className="flex gap-1.5">
-          <input className="field w-28 text-ink" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)}
+          <input className="field w-full text-ink sm:w-28" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)}
             onBlur={() => price !== (sp.get("pret_max") ?? "") && set("pret_max", price.replace(/\D/g, "") || null)} aria-label={t.offers.maxPrice} placeholder="€" />
         </span>
       </form>
       {!drops && (
         <label className={label}>{t.offers.minDiscount}
-          <select className="field text-ink" value={sp.get("reducere_min") ?? ""} onChange={(e) => set("reducere_min", e.target.value || null)}>
+          <select className="field w-full text-ink sm:w-auto" value={sp.get("reducere_min") ?? ""} onChange={(e) => set("reducere_min", e.target.value || null)}>
             <option value="">{t.offers.anyDiscount}</option>
             {["10", "20", "30"].map((d) => <option key={d} value={d}>−{d}%</option>)}
           </select>
         </label>
       )}
-      <label className={`${label} ml-auto`}>{t.offers.sort}
-        <select className="field text-ink" value={sp.get("sort") ?? (drops ? "scadere" : "noi")} onChange={(e) => set("sort", e.target.value)}>
+      <label className={`${label} col-span-2 sm:ml-auto`}>{t.offers.sort}
+        <select className="field w-full text-ink sm:w-auto" value={sp.get("sort") ?? (drops ? "scadere" : "noi")} onChange={(e) => set("sort", e.target.value)}>
           {sorts.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </label>
