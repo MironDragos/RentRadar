@@ -144,7 +144,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings", () => {
   it("returns light map points and counts listings without a location", async () => {
     const res = await get("?view=map&zones=botanica");
     expect(res.body.points).toHaveLength(2);
-    expect(res.body.points[0]).toEqual({ id: expect.any(Number), lat: 47, lon: 28.8, price: expect.any(Number), kind: "apartment" });
+    expect(res.body.points[0]).toEqual({ id: expect.any(Number), lat: 47, lon: 28.8, price: expect.any(Number), kind: "apartment", verdict: null });
     expect(res.body.withoutCoords).toBe(9);
     expect(res.body).toMatchObject({ total: 2, truncated: false });
   });
