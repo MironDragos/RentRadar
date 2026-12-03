@@ -10,6 +10,10 @@ export const DB = new Pool({
   max: 5,
   idleTimeoutMillis: 10000,
   connectionTimeoutMillis: 5000,
+  // The nightly refresh runs one ~4-minute statement; without keep-alive the
+  // idle connection can be dropped on the way and the reply never arrives.
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
 });
 
 DB.on("error", (err) => {
