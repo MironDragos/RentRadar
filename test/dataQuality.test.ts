@@ -54,6 +54,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("data quality", () => {
     expect(n.rows[0].n).toBe(2);
   });
 
+  it("does not group ads in different buildings, whatever their numbers", async () => {
+    const flat = { price: 60000, m2: 55, floor: 4 };
+    const a = await seed(pool, { ...flat, total_floors: 9 });
+    const b = await seed(pool, { ...flat, total_floors: 16 }); // another block
+    const c = await seed(pool, { ...flat, total_floors: 9, housing_type: "Construcţii noi" });
+    const d = await seed(pool, { ...flat, total_floors: 9 });
+    await pool.query("UPDATE listing SET house_number = '19/6' WHERE id = $1", [a]);
+    await pool.query("UPDATE listing SET house_number = '19 / 6' WHERE id = $1", [d]); // same house, other spelling
+    await refresh();
+    expect(await card(a)).toMatchObject({ canonical_id: null, repost_count: 1 });
+    expect(await card(b)).toMatchObject({ canonical_id: null, repost_count: 0 });
+    expect(await card(c)).toMatchObject({ canonical_id: null, repost_count: 0 });
+    expect(await card(d)).toMatchObject({ canonical_id: a });
+  });
+
   it("does not group an inactive ad with an active one", async () => {
     const copy = { price: 60000, m2: 55, floor: 4 };
     const old = await seed(pool, { ...copy, active: false });

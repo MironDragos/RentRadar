@@ -32,10 +32,13 @@ export const ALERT_MIN_DISCOUNT = Number(process.env.TG_ALERT_MIN_DISCOUNT ?? 20
 
 /**
  * One apartment, whatever ad it came from: agencies post the same flat many
- * times with identical zone, rooms, m², price and floor. Alias l = listing_card.
+ * times with identical zone, rooms, m², price, floor and building (the copy
+ * test of 015_copies_strict.sql). Alias l = listing_card.
  */
 const OFFER_KEY = `concat_ws('|', l.offer_type, coalesce(l.zone, '-'), coalesce(l.rooms::text, '-'),
-  l.m2::text, l.price::text, coalesce(l.floor::text, '-'))`;
+  l.m2::text, l.price::text, coalesce(l.floor::text, '-'),
+  coalesce(l.total_floors::text, '-'), coalesce(l.housing_type, '-'),
+  coalesce(regexp_replace(lower(nullif(l.house_number, '')), '[^0-9a-z/]', '', 'g'), '-'))`;
 
 /**
  * When a listing matches an alert (aliases: a = tg_alert, l = listing_card).
