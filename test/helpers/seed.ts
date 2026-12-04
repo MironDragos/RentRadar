@@ -10,7 +10,15 @@ export type SeedRow = {
 };
 
 let n = 0;
+let unique = 0;
 const HOUSES = ["house", "duplex", "townhouse"];
+/**
+ * Default floor (apartments) and land (houses) differ per row, so rows seeded
+ * with the same price and m² are different flats, not copies of one ad (see
+ * 014_data_quality.sql). Pass floor / land explicitly to seed copies.
+ */
+const nextFloor = () => 1 + (unique++ % 500);
+const nextLand = () => 6 + (unique++ % 500) / 100;
 
 /** Inserts one listing and returns its id. */
 export async function seed(pool: pg.Pool, r: SeedRow): Promise<number> {
@@ -25,8 +33,8 @@ export async function seed(pool: pg.Pool, r: SeedRow): Promise<number> {
      RETURNING id`,
     [
       r.id_extern ?? `s${process.pid}-${n++}`, r.price, r.m2, r.zone ?? "Botanica", r.city ?? "Chișinău",
-      house ? null : r.rooms === undefined ? 2 : r.rooms, house ? null : r.floor === undefined ? 3 : r.floor,
-      r.offer ?? "Vând", r.active ?? true, kind, house ? (r.land ?? 6) : null, house ? (r.levels ?? 2) : null,
+      house ? null : r.rooms === undefined ? 2 : r.rooms, house ? null : r.floor === undefined ? nextFloor() : r.floor,
+      r.offer ?? "Vând", r.active ?? true, kind, house ? (r.land ?? nextLand()) : null, house ? (r.levels ?? 2) : null,
       r.canonical_id ?? null, r.first_date ?? null, r.last_check ?? null,
       r.total_floors ?? null, r.images ?? null, r.lat ?? null, r.lon ?? null,
       r.housing_type === undefined ? (house ? null : "Secundar") : r.housing_type,

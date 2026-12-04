@@ -109,7 +109,7 @@ v2.get(
       DB.query(
         `SELECT id, to_char(first_date, 'YYYY-MM-DD') AS first_date,
                 to_char(last_check, 'YYYY-MM-DD') AS last_check, price, link
-         FROM listing WHERE canonical_id = $1 ORDER BY first_date, id`,
+         FROM listing_card WHERE canonical_id = $1 ORDER BY first_date, id`, // reposts and copies (014)
         [id],
       ),
       DB.query(
