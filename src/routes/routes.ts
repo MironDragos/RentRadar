@@ -3,6 +3,7 @@ import { DB } from "../db/db.js";
 import cors from "cors";
 import { APARTMENT_KINDS, HOUSE_KINDS } from "../types/listing.js";
 import { v2 } from "../api/v2.js";
+import { mountTelegram } from "../telegram/webhook.js";
 
 export const app = express();
 
@@ -14,6 +15,7 @@ const allowedOrigins = [
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 app.use("/v2", v2);
+mountTelegram(app);
 
 const LISTING_SORTS = {
   newest: "first_date DESC NULLS LAST, id DESC",

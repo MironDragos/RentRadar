@@ -101,6 +101,31 @@ cd frontend && npm run dev   # frontend on http://localhost:3000
 
 The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), not continuously — `npm run scrape` does a single full pass and exits.
 
+## Telegram bot
+
+People save an alert (offer, zone, rooms, max price) and get the new deals that match it: listings at least 10% under similar ones (`verdict = 'under'` in `listing_card`).
+
+- `src/telegram/bot.ts`: commands and buttons (`/start`, `/alerta`, `/alertele_mele`, `/stop`, `/ajutor`). The "new alert" menu keeps its state in the buttons, so it works on a serverless webhook.
+- `src/telegram/alerts.ts`: runs at the end of every scrape (`src/index.ts`) and sends what is new since the last run. Nobody gets the same listing twice (`tg_sent`).
+- Free users: 1 saved alert, 10 listings in total (`TG_FREE_SAVED_ALERTS`, `TG_FREE_LISTINGS`). Paid users have no quota: `UPDATE tg_user SET paid = true WHERE chat_id = ...`.
+- Tables: `src/db/migration/012_telegram.sql`.
+
+Setup:
+
+```bash
+# root .env
+TELEGRAM_BOT_TOKEN=...          # from @BotFather
+TELEGRAM_WEBHOOK_SECRET=...     # any long random string
+API_URL=https://rentradar-api.vercel.app
+SITE_URL=https://rent-radar-front.vercel.app
+TG_CONTACT=@your_username       # optional, shown when the free alerts run out
+
+npm run bot           # local: long polling (use a separate test bot token)
+npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu
+```
+
+On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `SITE_URL`. In GitHub (Settings → Secrets) add `TELEGRAM_BOT_TOKEN` so the nightly scrape can send alerts.
+
 ## Notes on scope
 
 This is a portfolio project, not a production service — a few things are intentionally left as-is or deferred:

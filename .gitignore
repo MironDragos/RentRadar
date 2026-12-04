@@ -43,3 +43,4 @@ listings.json
 # Cleanup script report
 link-report.csv
 .superpowers/
+.vercel
