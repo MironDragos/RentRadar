@@ -234,7 +234,7 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
 
   // The site reads a nightly snapshot of listing_enriched; rebuild it.
   try {
-    await db.query("SELECT refresh_listing_card()");
+    await refreshSnapshot(db);
     row("Site", "snapshot rebuilt");
   } catch (err: any) {
     row("Site", `snapshot FAILED: ${err?.message ?? err}`);
@@ -289,6 +289,26 @@ function printSummary(s: RunSummary, failureReasons: Record<string, number>, ms:
  * Ads we know, by external id: stored ads, plus ads rejected in the last
  * week (bad data, never stored) so they aren't opened again every night.
  */
+/**
+ * Rebuilds listing_card. It takes about 4 minutes on Supabase, over the
+ * role's 2-minute statement_timeout, so the limit is lifted for this one
+ * transaction (SET LOCAL needs the same connection, hence the client).
+ */
+export async function refreshSnapshot(db: Pool): Promise<void> {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL statement_timeout = 0");
+    await client.query("SELECT refresh_listing_card()");
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 async function knownAds(db: Pool, ids: string[]): Promise<Map<string, KnownAd>> {
   const stored = await db.query(
     `SELECT l.id_extern, l.price_original, l.currency, l.scraped_at,
