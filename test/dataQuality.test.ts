@@ -3,6 +3,7 @@ import type pg from "pg";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { addDrop, seed } from "./helpers/seed.js";
 import { markInactiveSince } from "../src/repositories/repositoryListings.js";
+import { refreshSnapshot } from "../src/scraper/runScrape.js";
 
 // The fixes from the data audit of 2026-12-04 (014_data_quality.sql and markInactiveSince).
 describe.skipIf(!process.env.TEST_DATABASE_URL)("data quality", () => {
@@ -77,5 +78,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("data quality", () => {
     await refresh();
     expect((await card(typo)).drop).toBeNull();
     expect((await card(real)).drop).toBe(5000);
+  });
+
+  it("rebuilds the snapshot even when the role has a short statement timeout", async () => {
+    const id = await seed(pool, { price: 60000, m2: 55 });
+    await pool.query("ALTER ROLE CURRENT_USER SET statement_timeout = '1ms'");
+    try {
+      const fresh = getTestPool(); // new connections pick up the role setting
+      try {
+        await refreshSnapshot(fresh);
+      } finally {
+        await fresh.end();
+      }
+    } finally {
+      await pool.query("ALTER ROLE CURRENT_USER RESET statement_timeout");
+    }
+    expect(await card(id)).toBeDefined();
   });
 });
