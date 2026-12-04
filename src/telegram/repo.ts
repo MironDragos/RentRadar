@@ -38,7 +38,8 @@ const MATCH = `
 
 const LISTING_FIELDS = `
   l.id, l.offer_type, l.property_kind, l.zone, l.rooms, l.floor, l.total_floors,
-  l.m2, l.price, l.sim_median, l.sim_diff_pct, l.link, l.images`;
+  l.m2, l.price, l.sim_median, l.sim_diff_pct, l.link, l.images,
+  CASE WHEN l.last_drop_date >= CURRENT_DATE - 2 AND l.last_drop_amount > 0 THEN l.last_drop_amount END AS recent_drop`;
 
 /** Creates the user, or wakes them up again (unblocked, unpaused). */
 export async function upsertUser(

@@ -5,7 +5,7 @@
 // (e.g. https://rentradar-api.vercel.app) in .env.
 import "dotenv/config";
 import { Api } from "grammy";
-import { COMMANDS } from "./bot.js";
+import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from "./bot.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -21,5 +21,7 @@ await api.setWebhook(`${apiUrl}/telegram`, {
   allowed_updates: ["message", "callback_query"],
 });
 await api.setMyCommands(COMMANDS);
+await api.setMyDescription(DESCRIPTION);
+await api.setMyShortDescription(SHORT_DESCRIPTION);
 console.log("Webhook:", await api.getWebhookInfo());
 process.exit(0);

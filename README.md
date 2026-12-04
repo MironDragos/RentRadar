@@ -103,7 +103,7 @@ The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), 
 
 ## Telegram bot
 
-People save an alert (offer, zone, rooms, max price) and get the new deals that match it: listings at least 10% under similar ones (`verdict = 'under'` in `listing_card`).
+Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot). People save an alert (offer, zone, rooms, max price) and get the new deals that match it: listings at least 10% under similar ones (`verdict = 'under'` in `listing_card`).
 
 - `src/telegram/bot.ts`: commands and buttons (`/start`, `/alerta`, `/alertele_mele`, `/stop`, `/ajutor`). The "new alert" menu keeps its state in the buttons, so it works on a serverless webhook.
 - `src/telegram/alerts.ts`: runs at the end of every scrape (`src/index.ts`) and sends what is new since the last run. Nobody gets the same listing twice (`tg_sent`).
@@ -121,7 +121,7 @@ SITE_URL=https://rent-radar-front.vercel.app
 TG_CONTACT=@your_username       # optional, shown when the free alerts run out
 
 npm run bot           # local: long polling (use a separate test bot token)
-npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu
+npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu and descriptions
 ```
 
 On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `SITE_URL`. In GitHub (Settings → Secrets) add `TELEGRAM_BOT_TOKEN` so the nightly scrape can send alerts.

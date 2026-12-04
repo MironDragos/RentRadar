@@ -38,6 +38,16 @@ export const COMMANDS = [
   { command: "ajutor", description: "Cum funcționează" },
 ];
 
+/** Shown in an empty chat, before the person presses Start (max 512 chars). */
+export const DESCRIPTION =
+  "Îți trimit apartamentele din Chișinău care sunt cu cel puțin 10% mai ieftine decât anunțurile asemănătoare de pe 999.md.\n\n" +
+  "Alegi tipul (cumpărare sau chirie), zona, numărul de camere și prețul maxim. " +
+  "În fiecare dimineață îți scriu ce a apărut nou sau s-a ieftinit.\n\n" +
+  "Apasă Start ca să creezi prima alertă.";
+
+/** On the bot's profile and in shared links (max 120 chars). */
+export const SHORT_DESCRIPTION = "Apartamente sub prețul pieței în Chișinău. Alerte în fiecare dimineață, de pe 999.md.";
+
 const HELP =
   "Îți trimit apartamentele din Chișinău care sunt cel puțin cu 10% mai ieftine decât anunțurile asemănătoare " +
   "(aceeași zonă, același număr de camere, suprafață apropiată).\n\n" +

@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import type pg from "pg";
 import { GrammyError, type Api } from "grammy";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
-import { seed } from "./helpers/seed.js";
+import { addDrop, seed } from "./helpers/seed.js";
+import { isBlocked } from "../src/telegram/send.js";
 import { parseMenu, toAlertRow } from "../src/telegram/menu.js";
 import { describeAlert, listingText, num, type AlertListing } from "../src/telegram/format.js";
 import { planAlerts, sendAlerts } from "../src/telegram/alerts.js";
@@ -57,6 +58,29 @@ describe("telegram text", () => {
         "Cu 20% sub anunțurile asemănătoare (median 1 500 €/m²)",
     );
     expect(num(1234567)).toBe("1 234 567");
+  });
+
+  it("says when a listing just got cheaper", () => {
+    const base: AlertListing = {
+      id: 1, offer_type: "De închiriat lunar", property_kind: "apartment", zone: "Centru", rooms: 2, floor: null,
+      total_floors: null, m2: "60", price: "450.00", sim_median: "600.00", sim_diff_pct: "-25.0",
+      link: "https://999.md/ro/1", images: null,
+    };
+    expect(listingText({ ...base, recent_drop: "50.00" })).toContain("Ieftinit cu 50 €/lună (era 500 €/lună)");
+    expect(listingText({ ...base, recent_drop: null })).not.toContain("Ieftinit");
+    expect(listingText(base)).not.toContain("Ieftinit");
+  });
+});
+
+describe("unreachable chats", () => {
+  const err = (code: number, description: string) =>
+    new GrammyError("x", { ok: false, error_code: code, description }, "sendMessage", {});
+  it("treats blocked bots and deleted chats as unreachable, nothing else", () => {
+    expect(isBlocked(err(403, "Forbidden: bot was blocked by the user"))).toBe(true);
+    expect(isBlocked(err(400, "Bad Request: chat not found"))).toBe(true);
+    expect(isBlocked(err(400, "Bad Request: wrong file identifier"))).toBe(false);
+    expect(isBlocked(err(429, "Too Many Requests"))).toBe(false);
+    expect(isBlocked(new Error("network"))).toBe(false);
   });
 });
 
@@ -175,6 +199,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(sent.rows).toEqual([{ listing_id: fresh }]);
     const u3 = await pool.query("SELECT active FROM tg_user WHERE chat_id = 3");
     expect(u3.rows[0].active).toBe(false);
+  });
+
+  it("sends an old listing that got cheaper today, and says by how much", async () => {
+    await market();
+    const id = await seed(pool, { price: 40000, m2: 50, first_date: "2026-01-10" });
+    await addDrop(pool, id, 45000, 40000);
+    await refresh();
+    await user(1);
+    await alert(1, null, null, null);
+
+    const { api, calls } = fakeApi();
+    expect(await sendAlerts(pool, api)).toMatchObject({ sent: 1 });
+    expect(calls[1]!.text).toContain("Ieftinit cu 5 000 € (era 45 000 €)");
   });
 
   it("does not send listings found before the alert was made", async () => {
