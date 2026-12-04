@@ -26,3 +26,5 @@ jobs:
       - run: npm run scrape
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CONTACT: ${{ vars.TG_CONTACT }}

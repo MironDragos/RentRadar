@@ -8,7 +8,9 @@
     "test": "vitest run",
     "scrape": "tsx src/index.ts",
     "start": "tsx src/server.ts",
-    "test:db": "TEST_DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar_test vitest run"
+    "test:db": "TEST_DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar_test vitest run",
+    "bot": "tsx src/telegram/poll.ts",
+    "bot:webhook": "tsx src/telegram/setWebhook.ts"
   },
   "author": "",
   "license": "ISC",
@@ -17,6 +19,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "grammy": "^1.48.0",
     "node-cron": "^4.6.0",
     "pg": "^8.22.0",
     "playwright": "^1.62.1"
