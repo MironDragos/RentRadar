@@ -115,7 +115,7 @@ export function createBot(db: Pool, token: string): Bot {
     await ctx.reply(
       alerts.length
         ? `Alertele sunt pornite. Ai ${alerts.length === 1 ? "o alertă" : `${alerts.length} alerte`}, vezi /alertele_mele.`
-        : "Salut! Îți trimit apartamentele din Chișinău care sunt sub prețul pieței, imediat ce apar pe 999.md.\n\n" +
+        : "Salut! Îți trimit apartamentele din Chișinău care sunt sub prețul pieței. Verific anunțurile noi de pe 999.md în fiecare noapte și îți scriu dimineața.\n\n" +
             "Spune-mi ce cauți și te anunț.",
       { reply_markup: alerts.length ? undefined : kb },
     );
