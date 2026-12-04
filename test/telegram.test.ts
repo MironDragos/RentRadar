@@ -256,7 +256,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     const first = fakeApi();
     expect(await sendAlerts(pool, first.api)).toMatchObject({ sent: 1 });
     const sent = await pool.query("SELECT listing_id FROM tg_sent WHERE chat_id = 1");
-    expect(sent.rows).toEqual([{ listing_id: Math.max(a, b) }]); // the newest ad stands for the flat
+    expect(sent.rows).toEqual([{ listing_id: Math.min(a, b) }]); // the oldest ad stands for the flat
 
     // A third copy of the ad appears the next night: still the same flat.
     await seed(pool, copy);

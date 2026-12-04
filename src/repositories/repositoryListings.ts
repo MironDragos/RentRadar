@@ -92,7 +92,11 @@ export async function updateLastCheck(db: Queryable, idExtern: string): Promise<
   );
 }
 
-/** Retires listings of the given kinds that the run didn't see. */
+/**
+ * Retires listings of the given kinds that the run didn't see. Rows that were
+ * never checked (last_check NULL, from an old scraper version) count as not
+ * seen: `NULL < date` is never true, so they used to stay active forever.
+ */
 export async function markInactiveSince(
   db: Queryable,
   runStartDate: Date,
@@ -100,7 +104,7 @@ export async function markInactiveSince(
 ): Promise<number> {
   const r = await db.query(
     `UPDATE listing SET active = false
-     WHERE last_check < $1 AND active = true AND property_kind = ANY($2::text[])`,
+     WHERE (last_check < $1 OR last_check IS NULL) AND active = true AND property_kind = ANY($2::text[])`,
     [runStartDate, [...kinds]],
   );
   return r.rowCount ?? 0;
