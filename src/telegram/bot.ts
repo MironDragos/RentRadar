@@ -16,6 +16,7 @@ import {
 import {
   addAlert,
   deleteAlert,
+  ALERT_MIN_DISCOUNT,
   FREE_SAVED_ALERTS,
   getUser,
   listAlerts,
@@ -38,8 +39,18 @@ export const COMMANDS = [
   { command: "ajutor", description: "Cum funcționează" },
 ];
 
+/** Shown in an empty chat, before the person presses Start (max 512 chars). */
+export const DESCRIPTION =
+  `Îți trimit apartamentele din Chișinău care sunt cu cel puțin ${ALERT_MIN_DISCOUNT}% mai ieftine decât anunțurile asemănătoare de pe 999.md.\n\n` +
+  "Alegi tipul (cumpărare sau chirie), zona, numărul de camere și prețul maxim. " +
+  "În fiecare dimineață îți scriu ce a apărut nou sau s-a ieftinit.\n\n" +
+  "Apasă Start ca să creezi prima alertă.";
+
+/** On the bot's profile and in shared links (max 120 chars). */
+export const SHORT_DESCRIPTION = "Apartamente sub prețul pieței în Chișinău. Alerte în fiecare dimineață, de pe 999.md.";
+
 const HELP =
-  "Îți trimit apartamentele din Chișinău care sunt cel puțin cu 10% mai ieftine decât anunțurile asemănătoare " +
+  `Îți trimit apartamentele din Chișinău care sunt cel puțin cu ${ALERT_MIN_DISCOUNT}% mai ieftine decât anunțurile asemănătoare ` +
   "(aceeași zonă, același număr de camere, suprafață apropiată).\n\n" +
   "Prețurile mult prea mici, care sunt de obicei greșeli, le las deoparte.\n\n" +
   "/alerta – creează o alertă\n/alertele_mele – vezi și șterge alertele\n/stop – oprește alertele\n\n" +
@@ -195,7 +206,7 @@ export function createBot(db: Pool, token: string): Bot {
     for (const l of now.listings) {
       await sendListing(ctx.api, chatId, l);
       // Shown, so not sent again; a preview doesn't use up the free alerts.
-      await recordSent(db, chatId, l.id, false);
+      await recordSent(db, chatId, l, false);
     }
     if (now.total > PREVIEW) {
       await ctx.reply(`Restul le vezi pe ${SITE_URL}/oferte`, { link_preview_options: { is_disabled: true } });

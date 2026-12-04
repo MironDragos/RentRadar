@@ -2,10 +2,12 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import type pg from "pg";
 import { GrammyError, type Api } from "grammy";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
-import { seed } from "./helpers/seed.js";
+import { addDrop, seed } from "./helpers/seed.js";
+import { isBlocked } from "../src/telegram/send.js";
 import { parseMenu, toAlertRow } from "../src/telegram/menu.js";
 import { describeAlert, listingText, num, type AlertListing } from "../src/telegram/format.js";
-import { planAlerts, sendAlerts } from "../src/telegram/alerts.js";
+import { planAlerts, runCheck, sendAlerts } from "../src/telegram/alerts.js";
+import type { Check } from "../src/telegram/verify.js";
 import type { PendingRow } from "../src/telegram/repo.js";
 import { createBot } from "../src/telegram/bot.js";
 
@@ -58,6 +60,29 @@ describe("telegram text", () => {
     );
     expect(num(1234567)).toBe("1 234 567");
   });
+
+  it("says when a listing just got cheaper", () => {
+    const base: AlertListing = {
+      id: 1, offer_type: "De închiriat lunar", property_kind: "apartment", zone: "Centru", rooms: 2, floor: null,
+      total_floors: null, m2: "60", price: "450.00", sim_median: "600.00", sim_diff_pct: "-25.0",
+      link: "https://999.md/ro/1", images: null,
+    };
+    expect(listingText({ ...base, recent_drop: "50.00" })).toContain("Ieftinit cu 50 €/lună (era 500 €/lună)");
+    expect(listingText({ ...base, recent_drop: null })).not.toContain("Ieftinit");
+    expect(listingText(base)).not.toContain("Ieftinit");
+  });
+});
+
+describe("unreachable chats", () => {
+  const err = (code: number, description: string) =>
+    new GrammyError("x", { ok: false, error_code: code, description }, "sendMessage", {});
+  it("treats blocked bots and deleted chats as unreachable, nothing else", () => {
+    expect(isBlocked(err(403, "Forbidden: bot was blocked by the user"))).toBe(true);
+    expect(isBlocked(err(400, "Bad Request: chat not found"))).toBe(true);
+    expect(isBlocked(err(400, "Bad Request: wrong file identifier"))).toBe(false);
+    expect(isBlocked(err(429, "Too Many Requests"))).toBe(false);
+    expect(isBlocked(new Error("network"))).toBe(false);
+  });
 });
 
 const row = (chat: string, id: number, diff: number, u: Partial<PendingRow> = {}): PendingRow => ({
@@ -67,21 +92,50 @@ const row = (chat: string, id: number, diff: number, u: Partial<PendingRow> = {}
 });
 
 describe("planAlerts", () => {
-  it("sends the best deals first, at most 10 per run", () => {
+  it("sends the best deals first, at most 10 per run", async () => {
     const rows = Array.from({ length: 12 }, (_, i) => row("1", i + 1, -10 - i, { paid: true }));
-    const [p] = planAlerts(rows);
+    const [p] = await planAlerts(rows);
     expect(p!.send.map((r) => r.id)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
     expect(p!.leftOver).toBe(2);
     expect(p!.notifyLimit).toBe(false);
   });
 
-  it("stops free users at their quota and tells them once", () => {
+  it("stops free users at their quota and tells them once", async () => {
     const rows = [1, 2, 3].map((id) => row("1", id, -15, { alerts_sent: 8 }));
-    expect(planAlerts(rows)[0]).toMatchObject({ leftOver: 1, notifyLimit: true });
-    expect(planAlerts(rows)[0]!.send).toHaveLength(2);
+    expect((await planAlerts(rows))[0]).toMatchObject({ leftOver: 1, notifyLimit: true });
+    expect((await planAlerts(rows))[0]!.send).toHaveLength(2);
 
     const done = [1].map((id) => row("1", id, -15, { alerts_sent: 10, limit_notified: true }));
-    expect(planAlerts(done)[0]).toMatchObject({ send: [], notifyLimit: false });
+    expect((await planAlerts(done))[0]).toMatchObject({ send: [], notifyLimit: false });
+  });
+
+  it("skips deals that fail the live check and takes the next ones", async () => {
+    // Best deals are ids 12, 11, 10...; 12 is gone, 11 changed, 10 unknown (999.md didn't answer).
+    const rows = Array.from({ length: 12 }, (_, i) => row("1", i + 1, -10 - i, { paid: true }));
+    const verdicts: Record<number, Check> = { 12: "gone", 11: "changed", 10: "unknown" };
+    const [p] = await planAlerts(rows, async (l) => verdicts[l.id] ?? "ok");
+    expect(p!.send.map((r) => r.id)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(p!.rejected).toBe(2);
+    expect(p!.leftOver).toBe(0);
+  });
+});
+
+describe("runCheck", () => {
+  const l = (id: number) => row("1", id, -25);
+  it("checks each listing once, and stops checking when 999.md keeps not answering", async () => {
+    let calls = 0;
+    const { check, stats } = runCheck(async (x) => (calls++, x.id === 1 ? "gone" : "unknown"));
+    expect(await check(l(1))).toBe("gone");
+    expect(await check(l(1))).toBe("gone"); // cached
+    for (let id = 2; id <= 8; id++) await check(l(id));
+    expect(calls).toBe(6); // 1, then 2..6 unknown -> stop
+    expect(stats).toMatchObject({ checked: 6, gone: 1, unknown: 5 });
+  });
+
+  it("stops at the per-run limit", async () => {
+    const { check, stats } = runCheck(async () => "ok", 2);
+    for (let id = 1; id <= 4; id++) await check(l(id));
+    expect(stats.checked).toBe(2);
   });
 });
 
@@ -143,7 +197,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
 
     const { api, calls } = fakeApi();
     const s = await sendAlerts(pool, api);
-    expect(s).toEqual({ people: 1, sent: 1, blocked: 0, failed: 0 });
+    expect(s).toMatchObject({ people: 1, sent: 1, blocked: 0, failed: 0 });
     expect(calls.map((c) => c.chat)).toEqual(["1", "1"]); // intro + listing
     expect(calls[1]!.text).toContain("Cu 20% sub");
 
@@ -177,6 +231,70 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(u3.rows[0].active).toBe(false);
   });
 
+  it("sends an old listing that got cheaper today, and says by how much", async () => {
+    await market();
+    const id = await seed(pool, { price: 40000, m2: 50, first_date: "2026-01-10" });
+    await addDrop(pool, id, 45000, 40000);
+    await refresh();
+    await user(1);
+    await alert(1, null, null, null);
+
+    const { api, calls } = fakeApi();
+    expect(await sendAlerts(pool, api)).toMatchObject({ sent: 1 });
+    expect(calls[1]!.text).toContain("Ieftinit cu 5 000 € (era 45 000 €)");
+  });
+
+  it("sends the same flat once, even when it is posted many times, also on a later night", async () => {
+    await market();
+    const copy = { price: 38000, m2: 50, floor: 4 }; // 24% under
+    const a = await seed(pool, copy);
+    const b = await seed(pool, copy);
+    await refresh();
+    await user(1);
+    await alert(1, null, null, null);
+
+    const first = fakeApi();
+    expect(await sendAlerts(pool, first.api)).toMatchObject({ sent: 1 });
+    const sent = await pool.query("SELECT listing_id FROM tg_sent WHERE chat_id = 1");
+    expect(sent.rows).toEqual([{ listing_id: Math.max(a, b) }]); // the newest ad stands for the flat
+
+    // A third copy of the ad appears the next night: still the same flat.
+    await seed(pool, copy);
+    await refresh();
+    const next = fakeApi();
+    expect(await sendAlerts(pool, next.api)).toMatchObject({ people: 0, sent: 0 });
+  });
+
+  it("only sends clear deals of whole apartments", async () => {
+    await market();
+    await seed(pool, { price: 42500, m2: 50 }); // 15% under: a deal on the site, not for alerts
+    await seed(pool, { price: 11000, m2: 15, kind: "room" }); // a room in a dorm, 27% under other rooms
+    for (let i = 0; i < 9; i++) await seed(pool, { price: 15000, m2: 15, kind: "room" });
+    await refresh();
+    const under = await pool.query("SELECT property_kind, sim_diff_pct::float AS d FROM listing_card WHERE verdict = 'under' ORDER BY 1");
+    expect(under.rows).toEqual([{ property_kind: "apartment", d: -15 }, { property_kind: "room", d: expect.any(Number) }]);
+
+    await user(1);
+    await alert(1, null, null, null);
+    expect(await sendAlerts(pool, fakeApi().api)).toMatchObject({ people: 0, sent: 0 });
+  });
+
+  it("drops a deal that is gone from 999.md and counts the check", async () => {
+    await market();
+    const gone = await seed(pool, { price: 36000, m2: 50 }); // 28% under: best, but removed
+    const fine = await seed(pool, { price: 39000, m2: 50, floor: 7 });
+    await refresh();
+    await user(1);
+    await alert(1, null, null, null);
+
+    const { api, calls } = fakeApi();
+    const s = await sendAlerts(pool, api, async (l) => (l.id === gone ? "gone" : "ok"));
+    expect(s).toMatchObject({ sent: 1, checked: 2, gone: 1 });
+    expect(calls).toHaveLength(2); // intro + the listing that is still online
+    const sent = await pool.query("SELECT listing_id FROM tg_sent");
+    expect(sent.rows).toEqual([{ listing_id: fine }]);
+  });
+
   it("does not send listings found before the alert was made", async () => {
     await market();
     await seed(pool, { price: 40000, m2: 50, first_date: new Date(Date.now() - 86400000).toISOString().slice(0, 10) });
@@ -188,7 +306,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
 
   it("counts free alerts and stops at the quota", async () => {
     await market();
-    for (let i = 0; i < 3; i++) await seed(pool, { price: 40000 + i * 100, m2: 50 });
+    for (let i = 0; i < 3; i++) await seed(pool, { price: 39000 + i * 100, m2: 50 }); // 21-22% under
     await refresh();
     await user(1, "alerts_sent = 9");
     await alert(1, null, null, null);

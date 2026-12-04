@@ -103,12 +103,13 @@ The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), 
 
 ## Telegram bot
 
-People save an alert (offer, zone, rooms, max price) and get the new deals that match it: listings at least 10% under similar ones (`verdict = 'under'` in `listing_card`).
+Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot). People save an alert (offer, zone, rooms, max price) and get the new deals that match it: whole apartments at least 20% under similar ones (`TG_ALERT_MIN_DISCOUNT`; the site itself shows everything from 10%, `verdict = 'under'` in `listing_card`).
 
 - `src/telegram/bot.ts`: commands and buttons (`/start`, `/alerta`, `/alertele_mele`, `/stop`, `/ajutor`). The "new alert" menu keeps its state in the buttons, so it works on a serverless webhook.
-- `src/telegram/alerts.ts`: runs at the end of every scrape (`src/index.ts`) and sends what is new since the last run. Nobody gets the same listing twice (`tg_sent`).
+- `src/telegram/alerts.ts`: runs at the end of every scrape (`src/index.ts`) and sends what is new since the last run. Nobody gets the same flat twice, even when an agency posts it many times (`tg_sent.offer_key`).
+- `src/telegram/verify.ts`: each deal is re-read on 999.md right before it is sent; ads that are gone or changed (price, zone, size, rooms) are skipped and the next deal is taken (at most `TG_MAX_CHECKS` = 400 reads a run).
 - Free users: 1 saved alert, 10 listings in total (`TG_FREE_SAVED_ALERTS`, `TG_FREE_LISTINGS`). Paid users have no quota: `UPDATE tg_user SET paid = true WHERE chat_id = ...`.
-- Tables: `src/db/migration/012_telegram.sql`.
+- Tables: `src/db/migration/012_telegram.sql`, `013_telegram_dedup.sql`.
 
 Setup:
 
@@ -121,7 +122,7 @@ SITE_URL=https://rent-radar-front.vercel.app
 TG_CONTACT=@your_username       # optional, shown when the free alerts run out
 
 npm run bot           # local: long polling (use a separate test bot token)
-npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu
+npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu and descriptions
 ```
 
 On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `SITE_URL`. In GitHub (Settings → Secrets) add `TELEGRAM_BOT_TOKEN` so the nightly scrape can send alerts.

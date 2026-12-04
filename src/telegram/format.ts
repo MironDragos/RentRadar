@@ -44,6 +44,10 @@ export type AlertListing = {
   sim_diff_pct: number | string | null;
   link: string;
   images: string[] | null;
+  /** How much the price dropped in the last 2 days, in EUR (null when it didn't). */
+  recent_drop?: number | string | null;
+  /** Same value for every copy of the same flat's ad (see OFFER_KEY in repo.ts). */
+  offer_key?: string | null;
 };
 
 export function listingHeadline(l: AlertListing): string {
@@ -70,6 +74,11 @@ export function listingText(l: AlertListing): string {
       ? `<b>${num(price)} €/lună</b>`
       : `<b>${num(price)} €</b> · ${num(price / m2)} €/m²`,
   );
+  // Sent because it just got cheaper: say so, otherwise it looks like an old ad sent twice.
+  const drop = Number(l.recent_drop ?? 0);
+  if (drop > 0) {
+    lines.push(`Ieftinit cu ${num(drop)} €${rent ? "/lună" : ""} (era ${num(price + drop)} €${rent ? "/lună" : ""})`);
+  }
   if (l.sim_diff_pct !== null && l.sim_median !== null) {
     const diff = Math.abs(Number(l.sim_diff_pct)).toFixed(0);
     const median = rent ? `${num(Number(l.sim_median))} €/lună` : `${num(Number(l.sim_median))} €/m²`;

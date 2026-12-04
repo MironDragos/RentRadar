@@ -4,8 +4,14 @@ import { coverPhoto, listingText, listingUrl, type AlertListing } from "./format
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** True when Telegram says the person blocked the bot or deleted their account. */
-export const isBlocked = (err: unknown) => err instanceof GrammyError && err.error_code === 403;
+/**
+ * True when the chat can't be reached any more: the person blocked the bot or
+ * deleted their account (403), or the chat is gone (400 "chat not found").
+ * Such people are marked inactive instead of failing again every night.
+ */
+export const isBlocked = (err: unknown) =>
+  err instanceof GrammyError &&
+  (err.error_code === 403 || (err.error_code === 400 && /chat not found|user not found/i.test(err.description)));
 
 /** Runs a Telegram call; on "too many requests" (429) waits as asked and tries once more. */
 export async function withRetry<T>(call: () => Promise<T>): Promise<T> {
