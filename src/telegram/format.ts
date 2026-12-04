@@ -46,6 +46,8 @@ export type AlertListing = {
   images: string[] | null;
   /** How much the price dropped in the last 2 days, in EUR (null when it didn't). */
   recent_drop?: number | string | null;
+  /** Same value for every copy of the same flat's ad (see OFFER_KEY in repo.ts). */
+  offer_key?: string | null;
 };
 
 export function listingHeadline(l: AlertListing): string {

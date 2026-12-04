@@ -1,0 +1,36 @@
+// Checks a deal on 999.md right before it is sent. The nightly data can be a
+// few hours (or, for ads not re-read every night, a few days) old: the ad may be
+// gone, or the seller may have changed the price, zone or size, which is how a
+// flat in Telecentru shows up as a "−49%" deal in Centru.
+import { scrape } from "../scraper/scrape.js";
+import type { AlertListing } from "./format.js";
+
+/**
+ * ok: still online and as we have it. gone: removed. changed: online, but
+ * price/zone/size/rooms differ, so our verdict may be wrong. unknown: 999.md
+ * didn't answer (rate limit, network): we can't tell.
+ */
+export type Check = "ok" | "gone" | "changed" | "unknown";
+export type Verify = (l: AlertListing) => Promise<Check>;
+
+/** No check: every listing is sent as it is in the database (tests, previews). */
+export const noCheck: Verify = async () => "ok";
+
+export const liveCheck: Verify = async (l) => {
+  let r: Awaited<ReturnType<typeof scrape>>;
+  try {
+    r = await scrape(l.link);
+  } catch (err: any) {
+    // scrape throws HTTP_<status> for error pages without ad data.
+    return /^HTTP_(404|410)$/.test(err?.message ?? "") ? "gone" : "unknown";
+  }
+  if (!r.ok) return "gone";
+  const now = r.listing;
+  const same =
+    Math.abs(Number(now.price) - Number(l.price)) <= 1 &&
+    Math.abs(Number(now.m2) - Number(l.m2)) <= 1 &&
+    (now.zone ?? null) === l.zone &&
+    (now.rooms ?? null) === l.rooms &&
+    now.offer_type === l.offer_type;
+  return same ? "ok" : "changed";
+};
