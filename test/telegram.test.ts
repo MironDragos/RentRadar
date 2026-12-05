@@ -220,7 +220,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await b.say("/cauta");
     expect(b.last().text).toBe(ru.search.pickService);
     await b.say("/buget");
-    expect(b.last().text).toContain("ещё в работе");
+    expect(b.last().text).toBe(ru.budget.pickService);
     await b.say("ceva oarecare");
     expect(b.last().text).toBe(ru.menu.hint);
   });
@@ -238,7 +238,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await pool.query("INSERT INTO tg_user (chat_id) VALUES (42)");
     const b = await botWith({ id: 42 }); // no language_code from Telegram
     await b.say("Bugetul meu");
-    expect(b.last().text).toContain("încă în lucru");
+    expect(b.last().text).toBe(ro.budget.pickService);
   });
 
   it("shows /stats to the owner only", async () => {

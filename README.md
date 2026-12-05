@@ -108,8 +108,12 @@ Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot): the analysis layer on 
 - `src/telegram/bot.ts`: handlers. Menu under the chat (`keyboards.ts`), commands `/start`, `/verifica`, `/cauta`, `/buget`, `/urmarite`, `/limba`, `/ajutor`; `/stats` for the owner (`ADMIN_CHAT_ID`).
 - `src/telegram/i18n/{ro,ru}.ts`: every text the bot sends. First language from Telegram (`ru`, `uk`, `be` → Russian, else Romanian).
 - `src/telegram/users.ts`: users (`lang`, `source` from `t.me/<bot>?start=<source>`, `last_seen_at`) and usage events (`tg_event`).
+- `src/telegram/card.ts`: the price check card (verdict, typical price, facts, alternatives); `signals.ts` the warning signals; `link.ts` reads ad links.
+- `src/telegram/estimate.ts`: ads not in our data yet, read live and compared with `similar_estimate()` (`018_estimate.sql`).
+- `src/telegram/search.ts`: "Caută acum"; `budget.ts`: "Bugetul meu"; `offer.ts`: "Cât să oferi?".
+- `src/telegram/watch.ts`: "Urmărește" and the nightly check, run from `src/index.ts` after the scrape (price drops, gone ads).
 - `src/telegram/verify.ts`: re-reads an ad on 999.md (gone / changed).
-- Tables: `012_telegram.sql`, `013_telegram_dedup.sql`, `016_telegram_v2.sql`. The v1 alert tables (`tg_alert`, `tg_sent`) are kept with their data but no longer used.
+- Tables: `012_telegram.sql`, `013_telegram_dedup.sql`, `016_telegram_v2.sql`, `017_photo_index.sql`, `019_tg_watch.sql`. The v1 alert tables (`tg_alert`, `tg_sent`) are kept with their data but no longer used.
 
 Setup:
 

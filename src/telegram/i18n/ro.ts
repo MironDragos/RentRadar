@@ -20,7 +20,6 @@ export const ro = {
     budget: "Bugetul meu",
     watched: "Urmărite",
     switchLang: "Limba: RU",
-    soon: "Partea asta a botului e încă în lucru. Până e gata, găsești ofertele avantajoase pe site: {url}",
     hint: "Alege din meniul de jos ce vrei să faci. Fiecare buton te duce pas cu pas.",
   },
   help:
@@ -187,6 +186,21 @@ export const ro = {
         "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {n} {days}, " +
         "iar case asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când aș putea s-o văd?",
     },
+  },
+  budget: {
+    pickService: "Pentru ce e bugetul?",
+    pickBudget: "Care e bugetul?",
+    intro: "Unde găsești oferte cu bugetul ăsta, pe sectoare.",
+    trendNote: "Tendința arată cum s-au schimbat prețurile în ultimele 30 de zile.",
+    size: "{m2} m² în medie",
+    counts: "{n} {offers}, {good} cu preț bun",
+    stable: "prețuri stabile",
+    up: "+{pct}%, se scumpește",
+    down: "−{pct}%, se ieftinește",
+    hint: "Apasă pe un sector ca să vezi ofertele cu preț bun de acolo.",
+    none: "Cu bugetul ăsta nu sunt destule oferte acum.",
+    more: "Mărește bugetul",
+    change: "← Schimbă bugetul",
   },
   stats: {
     title: "Statistici bot",
