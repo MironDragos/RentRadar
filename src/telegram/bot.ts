@@ -12,6 +12,7 @@ import { signalsOf } from "./signals.js";
 import { liveEstimate, type Scrape } from "./estimate.js";
 import type { CardRow } from "./card.js";
 import { findCardById } from "./card.js";
+import { offerAllowed, offerRange, offerText } from "./offer.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
   countDeals, decodeSearch, findDeals, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
@@ -187,6 +188,17 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     await logEvent(db, ctx.chat.id, "open_listing", { id: card.id });
     const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
     await ctx.reply(m.text, m.opts);
+  });
+
+  // ── Cât să oferi? ──
+  pm.callbackQuery(/^n:(\d{1,9})$/, async (ctx) => {
+    const card = await findCardById(db, Number(ctx.match[1]));
+    const text = card && offerAllowed(card) ? offerText(card, ctx.d, ctx.lang) : null;
+    if (!card || !text) return ctx.answerCallbackQuery({ text: ctx.d.card.inactive });
+    await ctx.answerCallbackQuery();
+    const range = offerRange(card)!;
+    await logEvent(db, ctx.chat.id, "offer", { id: card.id, verdict: card.verdict, low: range.low, high: range.high });
+    await ctx.reply(text, { parse_mode: "HTML", ...noPreview });
   });
 
   // ── Urmărește ──
