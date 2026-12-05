@@ -39,6 +39,8 @@ export type CardRow = {
   /** The link was a copy or repost; this is the apartment's own row. */
   was_copy: boolean;
   reused_photos: boolean;
+  /** Alternatives only: how much cheaper than the card's listing, in % (negative). */
+  vs_pct?: number | null;
 };
 
 const SCOPES = ["zone", "2km", "city"] as const;
@@ -88,24 +90,36 @@ export async function findCard(db: Pool, idExtern: string): Promise<CardRow | nu
 }
 
 /**
- * Up to `limit` similar flats that are cheaper, from the same set as the site's
- * "similar" list (similar_pairs within the card's scope), with a verdict and
- * no warning signal, best deal first.
+ * Real alternatives: at most this much cheaper (compared value: €/m² for
+ * sales, price for rents). Far cheaper "similar" flats are a different class
+ * (no renovation, worse building) next to a renovated one, not an alternative.
+ * Owner feedback, 2026-12-05.
+ */
+export const ALT_MAX_CHEAPER = 0.15;
+/** And at least this much cheaper, or it isn't worth showing. */
+export const ALT_MIN_CHEAPER = 0.03;
+
+/**
+ * Up to `limit` similar flats from the same set as the site's "similar" list
+ * (similar_pairs within the card's scope), 3–15% cheaper than this one, with a
+ * verdict and no warning signal; the biggest saving first. `vs_pct` is how much
+ * cheaper than this listing, in %.
  */
 export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promise<CardRow[]> {
   if (!card.sim_scope) return [];
   const scope = SCOPES.indexOf(card.sim_scope);
   const r = await db.query(
-    `SELECT ${CARD_SQL}, false AS was_copy
+    `SELECT ${CARD_SQL}, false AS was_copy, round((p.mv / p.v - 1) * 100)::int AS vs_pct
      FROM similar_pairs(ARRAY[$1::int]) p
      JOIN listing_card c ON c.id = p.match_id
      ${DROPS_JOIN}
-     WHERE p.scope <= $2 AND p.mv < p.v AND c.verdict IS NOT NULL
+     WHERE p.scope <= $2 AND p.mv <= p.v * (1 - $4::numeric) AND p.mv >= p.v * (1 - $5::numeric)
+       AND c.verdict IS NOT NULL
        AND NOT (c.offer_type <> 'Vând' AND c.sim_diff_pct <= -30 AND c.first_seen >= CURRENT_DATE - 3)
        AND NOT ${reusedPhotosSql("c")}
-     ORDER BY c.sim_diff_pct, c.id
+     ORDER BY p.mv / p.v, c.id
      LIMIT $3`,
-    [card.id, scope, limit],
+    [card.id, scope, limit, ALT_MIN_CHEAPER, ALT_MAX_CHEAPER],
   );
   return r.rows.map((x) => ({ ...x, was_copy: false }));
 }
@@ -191,7 +205,8 @@ function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
 
 function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
   const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
-  const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
+  // How much cheaper than the listing on the card (not than the zone).
+  const pct = r.vs_pct == null ? "" : ` (−${Math.abs(r.vs_pct)}%)`;
   // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².
   const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
   return `${i + 1}. <a href="${listingUrl(r.id)}">${esc(label)}</a> – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;

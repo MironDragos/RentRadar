@@ -142,16 +142,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     expect(await text(junk)).toContain("⚠ Preț suspect de mic");
   });
 
-  it("lists cheaper similar flats with a verdict and no warning, best first", async () => {
+  it("offers alternatives only 3–15% cheaper than the listing, biggest saving first", async () => {
     await market();
-    const target = await ad({ price: 48000 });
-    const good = await ad({ price: 42000 });
-    const better = await ad({ price: 40000 });
+    const target = await ad({ price: 50000 });
+    const close = await ad({ price: 47000 }); // −6%
+    const best = await ad({ price: 43000 }); // −14%
+    await ad({ price: 49000 }); // −2%: not worth it
+    await ad({ price: 40000 }); // −20%: another class of flat
     await ad({ price: 20000 }); // junk: never compared
     await refresh();
     const card = (await findCard(pool, await extOf(target)))!;
-    expect((await cheaperSimilar(pool, card)).map((x) => x.id)).toEqual([better, good]);
-    expect(await text(target)).toContain(`Mai ieftine și asemănătoare:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${better}">`);
+    expect((await cheaperSimilar(pool, card)).map((x) => [x.id, x.vs_pct])).toEqual([[best, -14], [close, -6]]);
+    const t = await text(target);
+    expect(t).toContain(`Asemănătoare și puțin mai ieftine decât acesta:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${best}">`);
+    expect(t).toContain("43 000 € · 860 €/m² (−14%)");
   });
 
   it("warns when a rent's photos are in an unrelated ad, not in a copy of the same flat", async () => {

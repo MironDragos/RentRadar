@@ -88,7 +88,7 @@ export const ro = {
     groundFloor: "Etajul 1: de obicei cu 10–15% mai ieftin",
     topFloor: "Ultimul etaj: de obicei cu 10–15% mai ieftin",
     inactive: "Anunțul nu mai e publicat.",
-    cheaper: "Mai ieftine și asemănătoare:",
+    cheaper: "Asemănătoare și puțin mai ieftine decât acesta:",
     share: "Trimite cuiva",
     full: "Analiza completă",
     original: "Anunțul original",
