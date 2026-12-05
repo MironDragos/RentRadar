@@ -11,6 +11,20 @@ Rule for every feature: if it can be done the same way on 999.md, don't build it
 
 Research (Ziarul de Gardă investigation, Aug 2025; police data; market articles) shows the biggest fear when renting in Chișinău is scams: fake listings with photos copied from real agency ads, prices far below market, and a request for an advance before any viewing. Police counted 78 fake-rental cases in 2024; one family lost 450 €. Fake listings spike in student season (Aug–Sep) and over the winter holidays. A RentRadar "deal" and a scam look the same (far below market, nice photos), so the bot must tell them apart from day one, or it becomes a tool for scammers.
 
+What RentRadar gives people, from our data, most valuable first:
+1. The best offers on the market: listings under the median of similar apartments.
+2. What a listing is worth: cheap, fair or expensive compared with the median, and by how much.
+3. What a budget buys: in which sector you get the most m² or rooms for the same money.
+4. What housing really costs, per sector, rooms and building type.
+5. Where prices are going in an area (rising, flat, falling), so you know whether to hurry or wait.
+6. Sellers likely to negotiate: already cheaper, or on the market for a long time.
+7. Cheaper alternatives to a flat you like.
+8. The right asking price for people who sell or rent out.
+9. Whether buying to rent out pays off: rent compared with price, per area.
+10. Prices too low to be real: typos or bait.
+
+1–2 are the base. 3–5 answer "where" and "when", not just "how much", and make people come back; without them the bot is used once, for one listing. 8–9 open a new audience (owners, investors) who are the most likely to pay.
+
 ## Goals (first wave)
 1. Foundation: Romanian + Russian, source tracking from deep links, usage events, /stats for the owner. Old alerts removed.
 2. **Verifică un preț**: send any 999.md link, get the verdict card, with warning signals.
@@ -18,6 +32,7 @@ Research (Ziarul de Gardă investigation, Aug 2025; police data; market articles
 4. **Caută acum**: quick filters, best current deals, no duplicates, no suspicious ones on top.
 5. **Urmărește (heart on one flat)**: the only unsolicited messages, and only for a flat the person chose: when it gets cheaper or disappears.
 6. **Cât să oferi?**: a suggested offer range plus a ready message to the seller.
+7. **Bugetul meu**: where a budget buys the most, and whether prices there are rising or falling.
 
 All offer types, in the site's service order: monthly rent → sale flats → houses → daily rent. Everything free.
 
@@ -47,27 +62,29 @@ All offer types, in the site's service order: monthly rent → sale flats → ho
 ## Copy
 The owner's greeting (section 1) is the model for every text. Say what RentRadar is for and what the person gets, in whole, calm sentences and everyday words: "bună, corectă sau prea scumpă", "cele mai avantajoase oferte", not "sub / la / peste piață" or "verdict". Reassure where it helps ("pas cu pas, fără comenzi de scris"). Introductions never list the functions one by one: the menu shows them, and more will come. No stock phrases ("Te ajut să…", "Gata!"). Owner feedback, 2026-12-05.
 
+No bot text names 999.md (same rule as the site). The bot still accepts 999.md links, and every listing still has a button to the original ad, labelled without the site name ("Anunțul original" / "Оригинал объявления").
+
 ## Menu
 Persistent reply keyboard, always visible:
-  RO: [Verifică un preț] [Caută acum] / [Urmărite] [Limba: RU]
-  RU: [Проверить цену] [Искать сейчас] / [Отслеживаемые] [Язык: RO]
-Shortcut commands, set for `ro` and `ru` with setMyCommands: /start, /verifica, /cauta, /urmarite, /limba, /ajutor.
+  RO: [Verifică un preț] [Caută acum] / [Bugetul meu] [Urmărite] / [Limba: RU]
+  RU: [Проверить цену] [Искать сейчас] / [Мой бюджет] [Отслеживаемые] / [Язык: RO]
+Shortcut commands, set for `ro` and `ru` with setMyCommands: /start, /verifica, /cauta, /buget, /urmarite, /limba, /ajutor.
 
 ## 1. Foundation
-- First start: pre-select Russian if `from.language_code` is ru, uk or be, otherwise Romanian. Message:
+- First start: pre-select Russian if `from.language_code` is ru, uk or be, otherwise Romanian. The message names no source site and no single function, so it stays valid however many functions we add:
   RO: "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\nÎn meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. Fiecare buton te duce pas cu pas, fără comenzi de scris." + [Română ✓] [Русский]
-  RU: "RentRadar сравнивает цену каждого жилья в Кишинёве с похожими квартирами. Так ты видишь, хорошая ли цена, нормальная или завышенная, и находишь самые выгодные предложения на рынке.\n\nВ меню внизу есть всё, что можно сделать: снимаешь ли ты жильё, покупаешь или просто хочешь знать, что происходит на рынке. Каждая кнопка ведёт тебя шаг за шагом, без команд." + [Română] [Русский ✓]
+  RU: "RentRadar сравнивает цену каждого жилья в Кишинёве с похожими квартирами. Так ты видишь, хорошее это предложение, нормальное или слишком дорогое, и находишь самые выгодные предложения на рынке.\n\nВ меню внизу — всё, что можно сделать, снимаешь ли ты жильё, покупаешь или просто хочешь понять, что происходит на рынке. Каждая кнопка ведёт шаг за шагом, ничего не нужно печатать." + [Română] [Русский ✓]
   Pressing a language edits the message into that language, saves it, and shows the menu.
 - Deep link `t.me/<bot>?start=<source>`: save as `tg_user.source`, first one wins; allowed `[a-z0-9_]{1,32}`, anything else → `other`.
-- New columns: `tg_user.lang`, `tg_user.source`, `tg_user.last_seen_at`. New table `tg_event (id, chat_id, kind, payload jsonb, created_at)`; kinds: start, lang, check (in_db, verdict, warnings), warning_shown (signals), share, search (svc, filters, results), open_listing, watch_add, watch_remove, watch_notify, offer.
+- New columns: `tg_user.lang`, `tg_user.source`, `tg_user.last_seen_at`. New table `tg_event (id, chat_id, kind, payload jsonb, created_at)`; kinds: start, lang, check (in_db, verdict, warnings), warning_shown (signals), share, search (svc, filters, results), open_listing, watch_add, watch_remove, watch_notify, offer, budget (svc, rooms, budget, sectors shown), budget_open_zone.
 - `/stats` answers only for `ADMIN_CHAT_ID` (env): users total / new 7 days / active 7 days, users by source, uses per function this week, share of checks found in our database, share of checks with a warning, active watches.
 - Remove v1 alerts: alert sending from `src/index.ts`, the alert menu, /alerta, /alertele_mele, /stop, the free-quota code, `OFFER_KEY`. Keep the tables `tg_user`, `tg_alert`, `tg_sent` and their data (no DROP).
 - One-time script `npm run bot:announce` *(call)*: tells current users, in their language, that the bot changed. Run by hand, once.
 - `bot:webhook` also sets description, short description and commands for `ro` and `ru`.
 
 ## 2. Verifică un preț
-Trigger: the menu button (answers "Trimite-mi link-ul anunțului de pe 999.md"), or any message containing a 999.md ad link, at any time.
-Link parsing: ad id from `999.md/(ro|ru)/<digits>`, also `m.999.md` and links with query strings. No id → "Nu recunosc link-ul. Trimite un link de forma 999.md/ro/12345678."
+Trigger: the menu button (answers "Trimite-mi link-ul anunțului" / "Пришли ссылку на объявление"), or any message containing a 999.md ad link, at any time.
+Link parsing: ad id from `999.md/(ro|ru)/<digits>`, also `m.999.md` and links with query strings. No id → "Nu recunosc link-ul. Trimite link-ul unui anunț de locuință din Chișinău."
 
 A. Ad in our database (match `id_extern`). If it's a copy (`canonical_id` set), use the apartment's row and mention it. Card, in this order (headline → price → verdict → warnings → facts → cheaper similar → buttons):
 
@@ -96,7 +113,7 @@ A. Ad in our database (match `id_extern`). If it's a copy (`canonical_id` set), 
 - Cheaper and similar: up to 3 from the same set as `/v2/listings/:id/similar`, cheaper than this one, active, one per apartment, without any warning signal, by `sim_diff_pct`. None → line omitted.
 - "Analiza completă" opens `/anunt/<id>` on the site.
 
-B. Ad not in our database: reply "Verific anunțul…", live `scrape(link)`. Gone → "Anunțul nu mai e pe 999.md." Not something we cover → "Pot verifica doar locuințe din Chișinău." Otherwise compute an estimate with the same rules as `011_similar.sql` (same offer type and kind, m² ±25%, same zone → within 2 km → city, at least 8 similar ads, under ≤ 0.9 × median, over ≥ 1.1 × median, the same junk and typo exclusions). Do it as a SQL function next to `similar_pairs()` that takes the scraped values instead of an id, so site and bot can't drift. Edit "Verific…" into the same card, marked "(estimare: anunțul e nou și nu e încă în baza noastră)", with the warning signals that can be computed, without history, without "Urmărește". Don't save the scraped ad *(call)*.
+B. Ad not in our database: reply "Verific anunțul…", live `scrape(link)`. Gone → "Anunțul nu mai e publicat." Not something we cover → "Pot verifica doar locuințe din Chișinău." Otherwise compute an estimate with the same rules as `011_similar.sql` (same offer type and kind, m² ±25%, same zone → within 2 km → city, at least 8 similar ads, under ≤ 0.9 × median, over ≥ 1.1 × median, the same junk and typo exclusions). Do it as a SQL function next to `similar_pairs()` that takes the scraped values instead of an id, so site and bot can't drift. Edit "Verific…" into the same card, marked "(estimare: anunțul e nou și nu e încă în baza noastră)", with the warning signals that can be computed, without history, without "Urmărește". Don't save the scraped ad *(call)*.
 
 ## 2b. Semnale de atenție
 Shown on the verdict card and as a badge in search results. At most 3 lines, most serious first:
@@ -130,7 +147,7 @@ One message that edits itself; state in callback data, e.g. `c:<svc>:<zoneMask>:
 - New table `tg_watch (chat_id, listing_id, price_at_watch, last_notified_price, created_at, PRIMARY KEY (chat_id, listing_id))`.
 - After the nightly `refresh_listing_card`, for every watch:
   - price below `last_notified_price` (and not a typo drop) → "S-a ieftinit apartamentul urmărit: 65 000 € → 61 500 € (−3 500 €)" + the card; update `last_notified_price`.
-  - apartment inactive and no active copy → confirm with `liveCheck` from `verify.ts`; gone → "Apartamentul urmărit nu mai e pe 999.md." and delete the watch; unknown → wait for the next night.
+  - apartment inactive and no active copy → confirm with `liveCheck` from `verify.ts`; gone → "Apartamentul urmărit nu mai e publicat." and delete the watch; unknown → wait for the next night.
 - Menu "Urmărite": list with current price, change since watching, verdict, and [Scoate] per row.
 - Chats that blocked the bot (403 / chat not found) → `active = false`, as v1 did.
 
@@ -145,6 +162,28 @@ Round to 500 € (sale) or 10 € (rent). Always show the reasons (days on marke
   RU: "Здравствуйте! Меня интересует квартира: <link>. Вижу, что она на рынке уже <X> дней, а похожие квартиры в районе стоят около <median>. Могу предложить <сумма>. Когда можно посмотреть?"
 Leave out the days sentence when under 14 days. Log an `offer` event.
 
+## 7. Bugetul meu
+Answers "where should I look with this money, and is now a good time?" (points 3–5 in Why). One message that edits itself; state in callback data, e.g. `b:<svc>:<rooms>:<budget>`.
+- Step 1, service (site order): same 4 buttons as Caută acum.
+- Step 2, rooms: 1, 2, 3, 4+ (houses: skipped).
+- Step 3, budget: the same buckets as Caută acum's price, without "any".
+- Result, one message, one line per sector, at most 7 sectors:
+  RO example:
+    "Chirie lunară · 1 cameră · până la 400 €/lună
+
+    Ciocana — 41 m² în medie · 14 oferte, 5 sub piață · prețuri stabile
+    Botanica — 38 m² · 22 oferte, 4 sub piață · −3% față de luna trecută
+    Râșcani — 36 m² · 18 oferte, 2 sub piață · stabil
+    Centru — 29 m² · 6 oferte, 0 sub piață · +5%, se scumpește"
+    + one button per sector, "[Ciocana (5)]" etc., opening Caută acum results with that service, zone, rooms and budget; plus [← Schimbă bugetul].
+- Per sector, over active apartments (`canonical_id IS NULL`, city Chișinău, `notJunk`) with that service and rooms and price ≤ budget:
+  - offers = count; under = count with `verdict = 'under'`;
+  - typical size = median m²;
+  - trend = sector median (price for rent and daily rent, €/m² for sales), now vs 30 days ago, from the same history the site's statistics use (`zone_daily_stats` / `/v2/market/:tab`). Within ±2% → "stabil"; otherwise "+X% / −X%" with "se scumpește" / "se ieftinește" *(call: ±2%)*.
+- Sort: by `under` desc, then offers desc *(call)*. Sectors with fewer offers than the site's `SECTOR_MIN` (5, `src/api/v3.ts`) are left out. No sector qualifies → "Cu bugetul ăsta nu sunt destule oferte acum." + [Mărește bugetul].
+- Same numbers as the site: reuse the market queries, don't write new medians.
+- Log a `budget` event (svc, rooms, budget, sectors shown) and `budget_open_zone` when a sector button is pressed.
+
 ## Build order (one PR each)
 1. Foundation (i18n, language, /start + source, menu with "În curând" placeholders, tg_event, /stats, v1 alerts removed, announce script).
 2. Verifică un preț, case A + Trimite cuiva + signals "suspiciously cheap", "very cheap and very new", the "no advance" line.
@@ -153,11 +192,13 @@ Leave out the days sentence when under 14 days. Log an `offer` event.
 5. Caută acum.
 6. Urmărește + nightly watch check + Urmărite list.
 7. Cât să oferi?
+8. Bugetul meu.
 
 ## Tests
 - Pure: link parsing (ro/ru/m./query/garbage), callback-data encode/decode, zone bitmask, price buckets, offer-range math and rounding, message formatting in both languages.
 - Signals: wording for each signal in both languages; "suspiciously cheap" replaces "not enough similar"; at most 3 lines; the rent "no advance" line is always there; reused photos: same filename in a copy of the same flat → no signal, in an unrelated ad → signal; no "Cât să oferi?" button when blocked by a signal.
 - Database (existing harness): verdict card for an ad, a copy, "not enough similar"; estimate function matches `listing_card` verdicts for ads already in the database; search filters, one per apartment, order (flagged after unflagged in the same band), pagination; watch notifications (drop, typo drop ignored, gone, unknown); events recorded.
+- Budget: callback encode/decode; result numbers equal the site's market numbers for the same data; sectors under SECTOR_MIN hidden; sort order; trend wording at the ±2% edges; sector button opens search with the right filters.
 - Bot flows through `bot.handleUpdate` with a fake API, as in `test/telegram.test.ts`.
 
 ## Open questions
@@ -166,3 +207,4 @@ Leave out the days sentence when under 14 days. Log an `offer` event.
 - Heating type, renovation state and owner-vs-agency: do we already parse them from 999.md? If yes, show them on the card. If not, a separate scraper task. Heating and renovation split the market a lot (renovated 1-room ≈ 400–500 €/month, old stock ≈ 300–350 €), so the site's "similar" rule may need them too. That is a site-level change, not a bot one.
 - Total monthly cost (rent + estimated utilities by heating type): bills reach 200–300 €/month for 2–3 rooms. A later section, once heating type is reliable.
 - From 23 January 2027 Moldova keeps a public list of certified real-estate agents (Law 40/2026, "Agenți imobiliari" module in the price register). Later: show "agent certificat" when the seller is an agency.
+- People who sell or rent out (points 8–9 in Why): "Verifică un preț" already works on their own listing. Later, a dedicated flow: "what should I ask for my flat?" (price from similar listings + how fast similar ones disappear) and, for investors, rent vs price per area. This is the most likely first paid feature.
