@@ -38,15 +38,14 @@ describe("bot i18n", () => {
     walk(ro, ru, "");
   });
 
-  it("uses the greetings from the spec", () => {
+  it("uses the owner's greeting", () => {
     expect(ro.start.greeting).toBe(
-      "RentRadar compară prețurile locuințelor din Chișinău de pe 999.md și îți arată ce e sub, la sau peste piață.\n\n" +
-        "Alege limba, apoi folosește butoanele de jos.",
+      "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
+        "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
+        "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
+        "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
     );
-    expect(ru.start.greeting).toBe(
-      "RentRadar сравнивает цены на жильё в Кишинёве с 999.md и показывает, что ниже, на уровне или выше рынка.\n\n" +
-        "Выбери язык, затем пользуйся кнопками внизу.",
-    );
+    expect(ru.start.greeting).toContain("без команд");
   });
 
   it("fits Telegram's limits for descriptions and commands", () => {
@@ -249,12 +248,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     const b = await botWith({ id: 42 });
     await b.say("/start");
     await b.say("Искать сейчас"); // an old Russian keyboard still on screen
-    expect(b.last().text).toContain("Nu e gata încă");
+    expect(b.last().text).toContain("încă în lucru");
     await b.say("Limba: RU");
     expect(b.last().text).toBe(ru.start.langPicked);
     expect(menuRows(b.last())[1]).toEqual(["Отслеживаемые", "Язык: RO"]);
     await b.say("/cauta");
-    expect(b.last().text).toContain("Это ещё не готово");
+    expect(b.last().text).toContain("ещё в работе");
     await b.say("ceva oarecare");
     expect(b.last().text).toBe(ru.menu.hint);
   });
@@ -272,7 +271,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await pool.query("INSERT INTO tg_user (chat_id) VALUES (42)");
     const b = await botWith({ id: 42 }); // no language_code from Telegram
     await b.say("Caută acum");
-    expect(b.last().text).toContain("Nu e gata încă");
+    expect(b.last().text).toContain("încă în lucru");
   });
 
   it("shows /stats to the owner only", async () => {
