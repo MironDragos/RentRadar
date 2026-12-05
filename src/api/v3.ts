@@ -6,6 +6,7 @@
 import type { Router } from "express";
 import { DB } from "../db/db.js";
 import { notJunk } from "../stats/zoneStats.js";
+import { SECTOR_MIN } from "../stats/trend.js";
 import { DEFAULT_CITY } from "./listingFilters.js";
 import { slugify } from "./slug.js";
 import { handle, notFound } from "./handle.js";
@@ -13,7 +14,6 @@ import { handle, notFound } from "./handle.js";
 /** Time charts start here: the first full month of data (data starts 2026-08-24). */
 const TREND_FROM = "2026-09-01";
 const HOME_ZONE_MIN = 20;
-const SECTOR_MIN = 5;
 const SUPPLY_WEEKS = 12;
 
 const med = (expr: string) => `percentile_cont(0.5) WITHIN GROUP (ORDER BY ${expr})`;

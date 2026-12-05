@@ -187,6 +187,7 @@ Answers "where should I look with this money, and is now a good time?" (points 3
 - Sort: by `under` desc, then offers desc *(call)*. Sectors with fewer offers than the site's `SECTOR_MIN` (5, `src/api/v3.ts`) are left out. No sector qualifies → "Cu bugetul ăsta nu sunt destule oferte acum." + [Mărește bugetul].
 - Same numbers as the site: reuse the market queries, don't write new medians.
 - Log a `budget` event (svc, rooms, budget, sectors shown) and `budget_open_zone` when a sector button is pressed.
+- As built (2026-12-05, `src/telegram/budget.ts`): sectors are the same 7 as Caută acum, so a sector button opens its search (same service, rooms and price bucket) as a new message; the overview stays above. "Cu preț bun" counts like Caută acum (one per apartment), so the button number and the results match. Copy rule: "5 cu preț bun", not "5 sub piață". The trend uses `zone_daily_stats` averages (the site's history; it has no medians) through `change30d()`, now in `src/stats/trend.ts` with `SECTOR_MIN`, shared with the site. Days counted on fewer than half of today's listings are left out: in early November rents were back-filled estimates from 16–18 listings, which made "+23%" out of nothing. Until rents have 30 days of full history (about 12 December 2026), rent lines show no trend, and the trend sentence of the intro is only shown when a line has one.
 
 ## Build order (one PR each)
 1. Foundation (i18n, language, /start + source, menu with "În curând" placeholders, tg_event, /stats, v1 alerts removed, announce script).

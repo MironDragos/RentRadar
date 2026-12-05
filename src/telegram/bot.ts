@@ -13,6 +13,9 @@ import { liveEstimate, type Scrape } from "./estimate.js";
 import type { CardRow } from "./card.js";
 import { findCardById } from "./card.js";
 import { offerAllowed, offerRange, offerText } from "./offer.js";
+import {
+  budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetServices, decodeBudget, sectorSearch,
+} from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
   countDeals, decodeSearch, findDeals, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
@@ -74,8 +77,6 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
 
   const showMenu = (ctx: BotContext, text: string) =>
     ctx.reply(text, { reply_markup: menuKeyboard(ctx.lang), ...noPreview });
-
-  const soon = (ctx: BotContext) => showMenu(ctx, fmt(ctx.d.menu.soon, { url: SITE_URL }));
 
   const switchTo = async (ctx: BotContext & { chat: { id: number } }, lang: Lang) => {
     await setLang(db, ctx.chat.id, lang);
@@ -238,8 +239,35 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     await showWatches(ctx, true).catch(() => {});
   });
 
-  // Placeholder until its phase ships (8: budget).
-  pm.command("buget", soon);
+  // ── Bugetul meu ──
+  const startBudget = (ctx: BotContext) => {
+    const p = budgetServices(ctx.d);
+    return ctx.reply(p.text, { reply_markup: p.kb });
+  };
+  pm.command("buget", startBudget);
+
+  pm.callbackQuery(/^b:/, async (ctx) => {
+    const q = decodeBudget(ctx.callbackQuery.data);
+    if (!q) return ctx.answerCallbackQuery({ text: ctx.d.oldButton });
+    await ctx.answerCallbackQuery();
+    if (q.step === "s") return editScreen(ctx, budgetServices(ctx.d));
+    if (q.step === "r") return editScreen(ctx, budgetRooms(q.svc, ctx.d));
+    if (q.step === "p") return editScreen(ctx, budgetPrices(q.svc, q.rooms, ctx.d));
+    if (q.step === "x") {
+      const sectors = await budgetSectors(db, q.state);
+      await logEvent(db, ctx.chat.id, "budget", { ...q.state, sectors: sectors.slice(0, 7).map((x) => x.zone) });
+      return editScreen(ctx, budgetResult(q.state, sectors, ctx.d, ctx.lang));
+    }
+    // A sector: its good-price listings, as a new message (the overview stays above).
+    const search = sectorSearch(q.state, q.zone);
+    await logEvent(db, ctx.chat.id, "budget_open_zone", { ...q.state, zone: q.zone });
+    const res = await findDeals(db, search);
+    await logEvent(db, ctx.chat.id, "search", {
+      svc: search.svc, zones: search.zones, rooms: search.rooms, price: search.price, page: 0, results: res.total,
+    });
+    const screen = resultsScreen(search, res, ctx.d, ctx.lang);
+    await ctx.reply(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
+  });
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
@@ -269,7 +297,7 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     if (action === "check") return showMenu(ctx, ctx.d.check.askLink);
     if (action === "search") return startSearch(ctx);
     if (action === "watched") return showWatches(ctx);
-    if (action) return soon(ctx);
+    if (action === "budget") return startBudget(ctx);
     return showMenu(ctx, ctx.d.menu.hint);
   });
 

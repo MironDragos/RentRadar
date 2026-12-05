@@ -1,0 +1,136 @@
+// Bot v2, phase 8: "Bugetul meu".
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import type pg from "pg";
+import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { seed, type SeedRow } from "./helpers/seed.js";
+import { botHarness } from "./helpers/telegram.js";
+import {
+  budgetResult, budgetSectors, decodeBudget, encodeBudget, sectorLine, sectorSearch, trendWord, type Sector,
+} from "../src/telegram/budget.js";
+import { ZONES } from "../src/telegram/search.js";
+import { ro } from "../src/telegram/i18n/ro.js";
+import { ru } from "../src/telegram/i18n/ru.js";
+
+describe("budget state", () => {
+  it("decodes every step and refuses garbage", () => {
+    expect(decodeBudget("b:s")).toEqual({ step: "s" });
+    expect(decodeBudget("b:r:s")).toEqual({ step: "r", svc: "s" });
+    expect(decodeBudget("b:p:r:2")).toEqual({ step: "p", svc: "r", rooms: 2 });
+    expect(decodeBudget("b:x:r:1:2")).toEqual({ step: "x", state: { svc: "r", rooms: 1, budget: 2 } });
+    expect(decodeBudget("b:z:r:1:2:4")).toEqual({ step: "z", state: { svc: "r", rooms: 1, budget: 2 }, zone: 4 });
+    expect(decodeBudget(encodeBudget("x", { svc: "h", rooms: 0, budget: 4 }))).toEqual({ step: "x", state: { svc: "h", rooms: 0, budget: 4 } });
+    for (const bad of ["b:x:r:1:0", "b:x:r:1:5", "b:z:r:1:2:7", "b:x:q:1:2", "b:r:x", "b:x:r:1:2:3", "b"]) {
+      expect(decodeBudget(bad), bad).toBeNull();
+    }
+  });
+
+  it("opens the sector in search with the same service, rooms and price bucket", () => {
+    expect(sectorSearch({ svc: "r", rooms: 1, budget: 2 }, ZONES.indexOf("Ciocana"))).toEqual({
+      svc: "r", zones: 1 << ZONES.indexOf("Ciocana"), rooms: 1, price: 2, page: 0,
+    });
+  });
+
+  it("calls ±2% stable, beyond that up or down", () => {
+    expect(trendWord(2, ro)).toBe("prețuri stabile");
+    expect(trendWord(-2, ro)).toBe("prețuri stabile");
+    expect(trendWord(2.1, ro)).toBe("+2%, se scumpește");
+    expect(trendWord(-3.4, ro)).toBe("−3%, se ieftinește");
+    expect(trendWord(5, ru)).toBe("+5%, дорожает");
+    expect(trendWord(null, ro)).toBeNull();
+  });
+
+  it("writes one line per sector", () => {
+    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, good: 5, m2: 41, trend: 0.5 };
+    expect(sectorLine(x, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 14 oferte, 5 cu preț bun · prețuri stabile");
+    expect(sectorLine({ ...x, trend: null, offers: 21 }, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 21 de oferte, 5 cu preț bun");
+  });
+
+  it("offers a bigger budget when nothing qualifies, except at the top bucket", () => {
+    const kb = (s: any) => s.kb.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
+    expect(kb(budgetResult({ svc: "r", rooms: 1, budget: 2 }, [], ro, "ro"))).toEqual([
+      ["Mărește bugetul", "b:x:r:1:3"], ["← Schimbă bugetul", "b:p:r:1"],
+    ]);
+    expect(kb(budgetResult({ svc: "h", rooms: 0, budget: 4 }, [], ro, "ro"))).toEqual([["← Schimbă bugetul", "b:p:h:0"]]);
+  });
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => {
+    pool = getTestPool();
+    await resetTestDb(pool);
+  });
+  beforeEach(async () => {
+    await pool.query("TRUNCATE listing, price_history, tg_user, tg_event, zone_daily_stats RESTART IDENTITY CASCADE");
+  });
+  afterAll(() => pool.end());
+
+  const HERE = { lat: 46.98, lon: 28.87 };
+  const rent = (r: Partial<SeedRow> & { price: number }) =>
+    seed(pool, { m2: 40, ...HERE, offer: "De închiriat lunar", rooms: 1, first_date: "2026-11-01", ...r });
+  const stat = (date: string, zone: string, avg: number) =>
+    pool.query(
+      `INSERT INTO zone_daily_stats (date, city, zone, kind_group, offer_type, rooms_group, count, avg_price, avg_price_m2)
+       VALUES ($1::date, 'Chișinău', $2, 'apartments', 'De închiriat lunar', '1', 10, $3, $3 / 40.0)`,
+      [date, zone, avg],
+    );
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+  it("counts offers in budget per sector, hides small sectors, sorts by good prices", async () => {
+    for (let i = 0; i < 9; i++) await rent({ price: 400, zone: "Ciocana" }); // market at 400
+    for (const p of [300, 320, 340]) await rent({ price: p, zone: "Ciocana" }); // 3 good, in budget
+    for (let i = 0; i < 6; i++) await rent({ price: 380, zone: "Botanica", m2: 30 + i }); // 6 offers, no market
+    for (let i = 0; i < 4; i++) await rent({ price: 350, zone: "Centru" }); // under SECTOR_MIN
+    await rent({ price: 390, zone: "Durlești" }); // not one of the 7 sectors
+    await rent({ price: 450, zone: "Ciocana" }); // over budget
+    await rent({ price: 380, zone: "Ciocana", rooms: 2 }); // other rooms
+    await stat(daysAgo(30), "Ciocana", 400);
+    await stat(daysAgo(0), "Ciocana", 420);
+    await stat(daysAgo(30), "Botanica", 380);
+    await stat(daysAgo(0), "Botanica", 383);
+    await pool.query("SELECT refresh_listing_card()");
+
+    await stat(daysAgo(30), "Râșcani", 300); // a thin estimate: no trend from it
+    await pool.query("UPDATE zone_daily_stats SET count = 2 WHERE zone = 'Râșcani'");
+    await stat(daysAgo(0), "Râșcani", 400);
+    for (let i = 0; i < 5; i++) await rent({ price: 390, zone: "Râșcani" });
+    await pool.query("SELECT refresh_listing_card()");
+    const s = await budgetSectors(pool, { svc: "r", rooms: 1, budget: 2 }); // up to 400 €
+    expect(s.map(({ zone, offers, good, m2, trend }) => ({ zone, offers, good, m2, trend }))).toEqual([
+      { zone: "Ciocana", offers: 12, good: 3, m2: 40, trend: 5 },
+      { zone: "Botanica", offers: 6, good: 0, m2: 33, trend: 0.8 },
+      { zone: "Râșcani", offers: 5, good: 0, m2: 40, trend: null },
+    ]);
+  });
+
+  it("goes service → rooms → budget → sectors → a sector's offers", async () => {
+    for (let i = 0; i < 9; i++) await rent({ price: 400, zone: "Ciocana" });
+    for (const p of [300, 320]) await rent({ price: p, zone: "Ciocana" });
+    await pool.query("SELECT refresh_listing_card()");
+    const b = await botHarness(pool, { id: 42 });
+    const kb = (p: any) => p.reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data]);
+
+    await b.say("Bugetul meu");
+    expect(kb(b.last())[0]).toEqual(["Chirie lunară", "b:r:r"]);
+    expect(kb(b.last())[2]).toEqual(["Cumpărare casă", "b:p:h:0"]); // houses: no rooms step
+    await b.press("b:r:r");
+    expect(b.last().text).toBe(ro.search.pickRooms);
+    await b.press("b:p:r:1");
+    expect(kb(b.last())[1]).toEqual(["până la 400 €/lună", "b:x:r:1:2"]);
+    await b.press("b:x:r:1:2");
+    expect(b.last().text).toContain("<b>Chirie lunară · 1 cameră · până la 400 €/lună</b>");
+    expect(b.last().text).toContain("<b>Ciocana</b> — 40 m² în medie · 11 oferte, 2 cu preț bun");
+    expect(kb(b.last())[0]).toEqual(["Ciocana (2)", `b:z:r:1:2:${ZONES.indexOf("Ciocana")}`]);
+
+    await b.press(`b:z:r:1:2:${ZONES.indexOf("Ciocana")}`);
+    expect(b.sent().at(-1)!.method).toBe("sendMessage");
+    expect(b.last().text).toContain("<b>Chirie lunară · Ciocana · 1 cameră · până la 400 €/lună</b>");
+    expect(b.last().text).toContain("2 oferte cu preț bun");
+
+    const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind LIKE 'budget%' ORDER BY id");
+    expect(ev.rows).toEqual([
+      { kind: "budget", payload: { svc: "r", rooms: 1, budget: 2, sectors: ["Ciocana"] } },
+      { kind: "budget_open_zone", payload: { svc: "r", rooms: 1, budget: 2, zone: ZONES.indexOf("Ciocana") } },
+    ]);
+  });
+});

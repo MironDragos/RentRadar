@@ -58,21 +58,9 @@ async function saleTrend(city: string, zone: string | null) {
   return r.rows.map((x) => ({ date: x.date, avgM2: Number(x.avg_m2), estimated: x.estimated }));
 }
 
-const START_TOLERANCE_DAYS = 3;
-const dayNum = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86_400_000;
-
-/** Change of the sale €/m² over 30 days, in %; null without both ends. */
-export function change30d(trend: { date: string; avgM2: number }[]): number | null {
-  if (trend.length < 2) return null;
-  const last = trend[trend.length - 1]!;
-  const target = dayNum(last.date) - 30;
-  // The day 30 days back, or one within 3 days of it; never a much later day.
-  const start = trend
-    .filter((t) => Math.abs(dayNum(t.date) - target) <= START_TOLERANCE_DAYS)
-    .sort((a, b) => Math.abs(dayNum(a.date) - target) - Math.abs(dayNum(b.date) - target))[0];
-  if (!start || !start.avgM2) return null;
-  return round(((last.avgM2 - start.avgM2) / start.avgM2) * 100, 1);
-}
+// change30d lives in src/stats/trend.ts, shared with the bot.
+import { change30d } from "../stats/trend.js";
+export { change30d };
 
 /** Active canonical apartments-and-houses numbers for a city, optionally one zone. */
 const ZONE_NUMBERS = `
