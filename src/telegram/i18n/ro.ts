@@ -2,8 +2,8 @@
 export const ro = {
   start: {
     greeting:
-      "Trimite-mi un link de pe 999.md. Îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
-      "Sau apasă „Caută acum” ca să vezi doar anunțurile sub prețul pieței.",
+      "RentRadar compară prețurile locuințelor din Chișinău de pe 999.md și îți arată ce e sub, la sau peste piață.\n\n" +
+      "Alege limba, apoi folosește butoanele de jos.",
     langPicked: "Limba: română.",
   },
   lang: { ro: "Română", ru: "Русский" },
@@ -33,8 +33,7 @@ export const ro = {
   ],
   /** Shown in an empty chat, before Start (max 512 chars). */
   description:
-    "Trimite un link de pe 999.md și îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
-    "Vezi și de câte zile e anunțul pe piață, dacă s-a ieftinit și dacă e postat de mai multe ori.",
+    "RentRadar compară prețurile locuințelor din Chișinău de pe 999.md și îți arată ce e sub, la sau peste piață.",
   /** Profile and shared links (max 120 chars). */
   shortDescription: "Prețul unui anunț de pe 999.md, comparat cu anunțuri asemănătoare din Chișinău.",
   announce:
