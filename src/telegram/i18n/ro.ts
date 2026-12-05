@@ -136,6 +136,25 @@ export const ro = {
     none: "Nu sunt oferte cu preț bun acum cu filtrele astea.",
     widenZone: "Tot orașul",
   },
+  watch: {
+    add: "♡ Urmărește",
+    added: "♥ Urmărit",
+    addedToast: "Îți scriu când se ieftinește sau când nu mai e publicat.",
+    removedToast: "Nu-l mai urmărești.",
+    limit: "Poți urmări cel mult 20 de apartamente. Scoate unul din „Urmărite”.",
+    title: "Apartamentele pe care le urmărești:",
+    listHint: "Apasă pe număr ca să vezi cardul. Îți scriu când unul se ieftinește sau nu mai e publicat.",
+    empty:
+      "Nu urmărești încă niciun apartament. Pe cardul unui anunț apasă „♡ Urmărește” " +
+      "și îți scriu când se ieftinește sau când nu mai e publicat.",
+    since: "{diff} de când urmărești",
+    same: "același preț",
+    verdict: { under: "Preț bun", fair: "Preț corect", over: "Prea scump" },
+    notSeen: "nu mai apare pe site, verific",
+    remove: "Scoate",
+    dropped: "S-a ieftinit apartamentul urmărit: {old} → {now} (−{diff})",
+    gone: "Apartamentul urmărit nu mai e publicat.",
+  },
   stats: {
     title: "Statistici bot",
     users: "Utilizatori: {total} · noi în 7 zile: {new7} · activi în 7 zile: {active7}",

@@ -12,15 +12,14 @@ export type Stats = {
   checks7: number;
   checksInDb: number;
   checksWarned: number;
-  /** null until the watch table exists (phase 6). */
-  watches: number | null;
+  watches: number;
 };
 
 export const isAdmin = (chatId: number | string) =>
   !!process.env.ADMIN_CHAT_ID && String(chatId) === process.env.ADMIN_CHAT_ID.trim();
 
 export async function ownerStats(db: Pool): Promise<Stats> {
-  const [users, sources, uses, checks, watchTable] = await Promise.all([
+  const [users, sources, uses, checks, watchCount] = await Promise.all([
     db.query(`SELECT count(*)::int AS users,
                 count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS new7,
                 count(*) FILTER (WHERE last_seen_at >= now() - interval '7 days')::int AS active7
@@ -32,11 +31,9 @@ export async function ownerStats(db: Pool): Promise<Stats> {
                 count(*) FILTER (WHERE payload->>'in_db' = 'true')::int AS in_db,
                 count(*) FILTER (WHERE jsonb_array_length(coalesce(payload->'warnings', '[]'::jsonb)) > 0)::int AS warned
               FROM tg_event WHERE kind = 'check' AND created_at >= now() - interval '7 days'`),
-    db.query(`SELECT to_regclass('public.tg_watch') IS NOT NULL AS exists`),
+    db.query("SELECT count(*)::int AS n FROM tg_watch"),
   ]);
-  const watches = watchTable.rows[0].exists
-    ? (await db.query("SELECT count(*)::int AS n FROM tg_watch")).rows[0].n
-    : null;
+  const watches = watchCount.rows[0].n;
   const u = users.rows[0];
   const c = checks.rows[0];
   return {
@@ -69,6 +66,6 @@ export function statsText(s: Stats, d: Dict): string {
     "",
     fmt(d.stats.checks, { n: s.checks7, inDb: pct(s.checksInDb, s.checks7), warned: pct(s.checksWarned, s.checks7) }),
   ];
-  if (s.watches !== null) lines.push(fmt(d.stats.watches, { n: s.watches }));
+  lines.push(fmt(d.stats.watches, { n: s.watches }));
   return lines.join("\n");
 }

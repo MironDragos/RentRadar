@@ -152,6 +152,7 @@ One message that edits itself; state in callback data, e.g. `c:<svc>:<zoneMask>:
   - apartment inactive and no active copy → confirm with `liveCheck` from `verify.ts`; gone → "Apartamentul urmărit nu mai e publicat." and delete the watch; unknown → wait for the next night.
 - Menu "Urmărite": list with current price, change since watching, verdict, and [Scoate] per row.
 - Chats that blocked the bot (403 / chat not found) → `active = false`, as v1 did.
+- As built (2026-12-05): `019_tg_watch.sql`, `src/telegram/watch.ts`, run from `src/index.ts` after the nightly scrape (a failure there never fails the scrape). When the watched row goes inactive, the watch moves to an active row of the same flat (same offer, kind, zone, rooms, m², floor or land, floors in the building, building type; price left out, since a new copy may have a new price), and a lower price there is told as a drop. A price rise moves the reference up silently, so the next drop is measured from the higher price. Buttons: `f:+:<id>` / `f:-:<id>` on the card, `f:x:<id>` in the list; the limit answers with a pop-up.
 
 ## 6. Cât să oferi?
 Button on the verdict card; only for monthly rent and sales, with a verdict (not "none"), and not when a "suspiciously cheap" or "reused photos" signal is present *(call: no daily rent)*.
