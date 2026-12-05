@@ -3,7 +3,6 @@
 // gone, or the seller may have changed the price, zone or size, which is how a
 // flat in Telecentru shows up as a "−49%" deal in Centru.
 import { scrape } from "../scraper/scrape.js";
-import type { AlertListing } from "./format.js";
 
 /**
  * ok: still online and as we have it. gone: removed. changed: online, but
@@ -11,7 +10,16 @@ import type { AlertListing } from "./format.js";
  * didn't answer (rate limit, network): we can't tell.
  */
 export type Check = "ok" | "gone" | "changed" | "unknown";
-export type Verify = (l: AlertListing) => Promise<Check>;
+/** What we have in the database for the ad, to compare with the live page. */
+export type Checked = {
+  link: string;
+  price: number | string;
+  m2: number | string;
+  zone: string | null;
+  rooms: number | null;
+  offer_type: string;
+};
+export type Verify = (l: Checked) => Promise<Check>;
 
 /** No check: every listing is sent as it is in the database (tests, previews). */
 export const noCheck: Verify = async () => "ok";

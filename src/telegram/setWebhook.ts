@@ -1,11 +1,11 @@
 // One-off setup for production: points Telegram at the API's /telegram route
-// and sets the command list shown in the chat menu.
+// and sets the commands and descriptions, in Romanian (default) and Russian.
 //   npm run bot:webhook
 // Needs TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and API_URL
 // (e.g. https://rentradar-api.vercel.app) in .env.
 import "dotenv/config";
 import { Api } from "grammy";
-import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from "./bot.js";
+import { t } from "./i18n/index.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -20,8 +20,13 @@ await api.setWebhook(`${apiUrl}/telegram`, {
   secret_token: secret,
   allowed_updates: ["message", "callback_query"],
 });
-await api.setMyCommands(COMMANDS);
-await api.setMyDescription(DESCRIPTION);
-await api.setMyShortDescription(SHORT_DESCRIPTION);
+// Without language_code: everyone whose Telegram isn't in Russian sees Romanian.
+for (const code of [undefined, "ro", "ru"] as const) {
+  const d = t(code === "ru" ? "ru" : "ro");
+  const opts = code ? { language_code: code } : {};
+  await api.setMyCommands(d.commands, opts);
+  await api.setMyDescription(d.description, opts);
+  await api.setMyShortDescription(d.shortDescription, opts);
+}
 console.log("Webhook:", await api.getWebhookInfo());
 process.exit(0);
