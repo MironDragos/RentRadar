@@ -9,6 +9,8 @@ import { signalsOf, warningLines, type SignalInput } from "../src/telegram/signa
 import { cardButtons, cardText, cheaperSimilar, findCard } from "../src/telegram/card.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
+import type { Scrape } from "../src/telegram/estimate.js";
+import type { Listing } from "../src/types/listing.js";
 
 describe("999.md links", () => {
   it("finds the ad id wherever the link is", () => {
@@ -142,19 +144,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     expect(await text(junk)).toContain("⚠ Preț suspect de mic");
   });
 
-  it("offers alternatives only 3–15% cheaper than the listing, biggest saving first", async () => {
+  it("fills alternatives closest first: 3–15% cheaper, then 15–30%, then more", async () => {
     await market();
     const target = await ad({ price: 50000 });
     const close = await ad({ price: 47000 }); // −6%
     const best = await ad({ price: 43000 }); // −14%
     await ad({ price: 49000 }); // −2%: not worth it
-    await ad({ price: 40000 }); // −20%: another class of flat
+    const next = await ad({ price: 40000 }); // −20%: shown because the closer tier has only 2
+    await ad({ price: 36000 }); // −28%: further away than −20%
     await ad({ price: 20000 }); // junk: never compared
     await refresh();
     const card = (await findCard(pool, await extOf(target)))!;
-    expect((await cheaperSimilar(pool, card)).map((x) => [x.id, x.vs_pct])).toEqual([[best, -14], [close, -6]]);
+    // Past 15%, the closest first: −20% before −28%.
+    expect((await cheaperSimilar(pool, card)).map((x) => [x.id, x.vs_pct])).toEqual([[best, -14], [close, -6], [next, -20]]);
     const t = await text(target);
-    expect(t).toContain(`Asemănătoare și puțin mai ieftine decât acesta:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${best}">`);
+    expect(t).toContain(`Asemănătoare și mai ieftine decât acesta:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${best}">`);
     expect(t).toContain("43 000 € · 860 €/m² (−14%)");
   });
 
@@ -214,16 +218,72 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     ]);
   });
 
-  it("asks for a link, refuses other links, and says when an ad isn't in the database yet", async () => {
-    const b = await botHarness(pool, { id: 42 });
+  it("asks for a link, refuses other links, and says when an ad is gone", async () => {
+    const gone: Scrape = async () => { throw new Error("HTTP_404"); };
+    const b = await botHarness(pool, { id: 42 }, { scrape: gone });
     await b.say("Verifică un preț");
     expect(b.last().text).toBe(ro.check.askLink);
     await b.say("https://999.md/ro/list/real-estate");
     expect(b.last().text).toBe(ro.check.badLink);
     await b.say("/verifica https://999.md/ro/99999999");
-    expect(b.last().text).toBe(ro.check.notInDb);
+    expect(b.sent().at(-2)!.payload.text).toBe(ro.check.checking);
+    expect(b.sent().at(-1)!.method).toBe("editMessageText");
+    expect(b.last().text).toBe(ro.check.gone);
     const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'check'");
-    expect(ev.rows).toEqual([{ payload: { in_db: false, verdict: null, warnings: [] } }]);
+    expect(ev.rows).toEqual([{ payload: { in_db: false, outcome: "gone", verdict: null, warnings: [] } }]);
+  });
+
+  /** An ad as 999.md would give it, for the live check. */
+  const live = (l: Partial<Listing>): Scrape => async () => ({
+    ok: true,
+    listing: {
+      id_extern: "77777777", offer_type: "Vând", title: "x", price: 40000, price_original: 40000, currency: "EUR",
+      zone: "Botanica", city: "Chișinău", street: "", houseNumber: "", m2: 50, rooms: 2, floor: 4, land_area: null,
+      levels: null, housing_type: "Secundar", property_kind: "apartment", images: [], lat: HERE.lat, lon: HERE.lon,
+      total_floors: 9, posted_at: null, ...l,
+    } as Listing,
+  });
+
+  it("checks an ad we don't have yet live, with the site's rules", async () => {
+    await market();
+    await refresh();
+    const b = await botHarness(pool, { id: 42 }, { scrape: live({ images: ["new.jpg"] }) });
+    await b.say("https://999.md/ro/77777777");
+    const p = b.last();
+    expect(b.sent().at(-1)!.method).toBe("editMessageText");
+    expect(p.text).toContain("<b>Apartament cu 2 camere, Botanica</b>\n50 m² · etaj 4/9\n<b>40 000 € · 800 €/m²</b>\n<i>Estimare: anunțul e nou și nu e încă în baza noastră.</i>");
+    expect(p.text).toContain("Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
+    expect(p.text).not.toContain("Pe piață");
+    const buttons = p.reply_markup.inline_keyboard.flat().map((x: any) => x.text);
+    expect(buttons).toEqual(["Trimite cuiva", "Anunțul original"]);
+    expect(p.link_preview_options.url).toContain("new.jpg");
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'check'");
+    expect(ev.rows).toEqual([{ payload: { in_db: false, verdict: "under", warnings: [] } }]);
+  });
+
+  it("gives the same numbers as the nightly comparison", async () => {
+    await market();
+    const id = await ad({ price: 56000, floor: 7 });
+    await refresh();
+    const c = (await pool.query("SELECT sim_n, sim_scope, sim_median::float m, sim_diff_pct::float d, verdict FROM listing_card WHERE id = $1", [id])).rows[0];
+    const e = (await pool.query(
+      `SELECT n, scope, median::float m, diff_pct::float d, verdict FROM similar_estimate('Vând','apartment',2,50,56000,'Secundar','Chișinău','Botanica',$1,$2,$3)`,
+      [HERE.lat, HERE.lon, id])).rows[0];
+    expect(e).toEqual({ n: c.sim_n, scope: c.sim_scope, m: c.m, d: c.d, verdict: c.verdict });
+  });
+
+  it("says when a live ad is outside Chișinău, suspicious, or can't be opened", async () => {
+    await market();
+    await refresh();
+    let b = await botHarness(pool, { id: 42 }, { scrape: live({ city: "Bălți" }) });
+    await b.say("https://999.md/ro/77777777");
+    expect(b.last().text).toBe(ro.check.notCovered);
+    b = await botHarness(pool, { id: 42 }, { scrape: live({ price: 15000 }) });
+    await b.say("https://999.md/ro/77777777");
+    expect(b.last().text).toContain("⚠ Preț suspect de mic");
+    b = await botHarness(pool, { id: 42 }, { scrape: async () => { throw new Error("RATE_LIMITED"); } });
+    await b.say("https://999.md/ro/77777777");
+    expect(b.last().text).toBe(ro.check.unavailable);
   });
 
   it("shows the cover photo above the card", async () => {

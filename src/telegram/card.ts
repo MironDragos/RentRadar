@@ -41,6 +41,8 @@ export type CardRow = {
   reused_photos: boolean;
   /** Alternatives only: how much cheaper than the card's listing, in % (negative). */
   vs_pct?: number | null;
+  /** Read live from 999.md and compared with similar_estimate(): no history, no site page. */
+  estimate?: boolean;
 };
 
 const SCOPES = ["zone", "2km", "city"] as const;
@@ -90,20 +92,21 @@ export async function findCard(db: Pool, idExtern: string): Promise<CardRow | nu
 }
 
 /**
- * Real alternatives: at most this much cheaper (compared value: €/m² for
- * sales, price for rents). Far cheaper "similar" flats are a different class
- * (no renovation, worse building) next to a renovated one, not an alternative.
- * Owner feedback, 2026-12-05.
+ * Alternatives are filled closest first, by how much cheaper they are than the
+ * listing (compared value: €/m² for sales, price for rents): 3–15%, then
+ * 15–30%, then more. Far cheaper "similar" flats are often another class (no
+ * renovation, worse building), so they only show when nothing closer exists.
+ * No hard cap (owner feedback, 2026-12-05): a 40% cheaper flat can be right.
  */
-export const ALT_MAX_CHEAPER = 0.15;
-/** And at least this much cheaper, or it isn't worth showing. */
+export const ALT_TIERS = [0.15, 0.3] as const;
+/** At least this much cheaper, or it isn't worth showing. */
 export const ALT_MIN_CHEAPER = 0.03;
 
 /**
  * Up to `limit` similar flats from the same set as the site's "similar" list
- * (similar_pairs within the card's scope), 3–15% cheaper than this one, with a
- * verdict and no warning signal; the biggest saving first. `vs_pct` is how much
- * cheaper than this listing, in %.
+ * (similar_pairs within the card's scope), at least 3% cheaper than this one,
+ * with a verdict and no warning signal. Closest tier first (ALT_TIERS); within
+ * 3–15% the biggest saving first, past it the closest first. `vs_pct` is how much cheaper than this listing, in %.
  */
 export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promise<CardRow[]> {
   if (!card.sim_scope) return [];
@@ -113,13 +116,15 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
      FROM similar_pairs(ARRAY[$1::int]) p
      JOIN listing_card c ON c.id = p.match_id
      ${DROPS_JOIN}
-     WHERE p.scope <= $2 AND p.mv <= p.v * (1 - $4::numeric) AND p.mv >= p.v * (1 - $5::numeric)
+     WHERE p.scope <= $2 AND p.mv <= p.v * (1 - $4::numeric)
        AND c.verdict IS NOT NULL
        AND NOT (c.offer_type <> 'Vând' AND c.sim_diff_pct <= -30 AND c.first_seen >= CURRENT_DATE - 3)
        AND NOT ${reusedPhotosSql("c")}
-     ORDER BY p.mv / p.v, c.id
+     ORDER BY CASE WHEN p.mv >= p.v * (1 - $5::numeric) THEN 0 WHEN p.mv >= p.v * (1 - $6::numeric) THEN 1 ELSE 2 END,
+       -- within 3–15%: the biggest saving first; past it: the closest first
+       CASE WHEN p.mv >= p.v * (1 - $5::numeric) THEN p.mv / p.v ELSE -(p.mv / p.v) END, c.id
      LIMIT $3`,
-    [card.id, scope, limit, ALT_MIN_CHEAPER, ALT_MAX_CHEAPER],
+    [card.id, scope, limit, ALT_MIN_CHEAPER, ALT_TIERS[0], ALT_TIERS[1]],
   );
   return r.rows.map((x) => ({ ...x, was_copy: false }));
 }
@@ -218,6 +223,7 @@ export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): s
   const blocks: string[][] = [];
   const head = [`<b>${esc(headline(r, d, lang))}</b>`, sizeLine(r, d), `<b>${priceLine(r, d)}</b>`].filter(Boolean);
   if (r.was_copy) head.push(`<i>${d.card.wasCopy}</i>`);
+  if (r.estimate) head.push(`<i>${d.card.estimate}</i>`);
   blocks.push(head);
   const verdict = verdictLine(r, d, signals);
   const typical = typicalLine(r, d, lang);
@@ -232,10 +238,10 @@ export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): s
 export function cardButtons(r: CardRow, d: Dict, lang: Lang): InlineKeyboard {
   const verdict = verdictLine(r, d, signalsOf(r));
   const shareText = [headline(r, d, lang), verdict].filter(Boolean).join(" · ");
-  const share = `https://t.me/share/url?url=${encodeURIComponent(listingUrl(r.id))}&text=${encodeURIComponent(shareText)}`;
-  return new InlineKeyboard()
-    .url(d.card.share, share)
-    .url(d.card.full, listingUrl(r.id))
-    .row()
-    .url(d.card.original, r.link);
+  // An estimate has no page on the site yet: share the original ad instead.
+  const target = r.estimate ? r.link : listingUrl(r.id);
+  const share = `https://t.me/share/url?url=${encodeURIComponent(target)}&text=${encodeURIComponent(shareText)}`;
+  const kb = new InlineKeyboard().url(d.card.share, share);
+  if (!r.estimate) kb.url(d.card.full, listingUrl(r.id));
+  return kb.row().url(d.card.original, r.link);
 }

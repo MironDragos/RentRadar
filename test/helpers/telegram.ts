@@ -1,7 +1,7 @@
 // A fake Telegram API and a bot driven with fake updates, for bot tests.
 import type pg from "pg";
 import { GrammyError, type Api } from "grammy";
-import { createBot } from "../../src/telegram/bot.js";
+import { createBot, type BotOptions } from "../../src/telegram/bot.js";
 
 export type Call = { method: string; payload: any };
 
@@ -20,9 +20,9 @@ export function fakeApi(target: { api: Api }, calls: Call[], blocked: number[] =
 }
 
 /** A bot on the test database, talking to one person; say() sends text, press() a button. */
-export async function botHarness(pool: pg.Pool, from: { id: number; language_code?: string }) {
+export async function botHarness(pool: pg.Pool, from: { id: number; language_code?: string }, opts: BotOptions = {}) {
   const calls: Call[] = [];
-  const bot = createBot(pool, "123:test");
+  const bot = createBot(pool, "123:test", opts);
   fakeApi(bot, calls);
   await bot.init(); // on the webhook, webhookCallback does this
   const user = { is_bot: false, first_name: "Ana", ...from };

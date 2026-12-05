@@ -55,8 +55,10 @@ export const ro = {
     askLink:
       "Trimite-mi link-ul anunțului. Îl compar cu apartamente asemănătoare și îți spun dacă prețul e bun, corect sau prea mare.",
     badLink: "Nu recunosc link-ul. Trimite link-ul unui anunț de locuință din Chișinău.",
-    notInDb:
-      "Anunțul ăsta nu e încă în baza noastră. Verificăm piața în fiecare noapte, așa că încearcă din nou mâine.",
+    checking: "Verific anunțul…",
+    gone: "Anunțul nu mai e publicat.",
+    notCovered: "Pot verifica doar locuințe din Chișinău.",
+    unavailable: "Nu am putut deschide anunțul acum. Încearcă din nou peste câteva minute.",
   },
   card: {
     kind: { apartment: "Apartament", room: "Cameră", house: "Casă", duplex: "Duplex", townhouse: "Townhouse" },
@@ -88,7 +90,8 @@ export const ro = {
     groundFloor: "Etajul 1: de obicei cu 10–15% mai ieftin",
     topFloor: "Ultimul etaj: de obicei cu 10–15% mai ieftin",
     inactive: "Anunțul nu mai e publicat.",
-    cheaper: "Asemănătoare și puțin mai ieftine decât acesta:",
+    cheaper: "Asemănătoare și mai ieftine decât acesta:",
+    estimate: "Estimare: anunțul e nou și nu e încă în baza noastră.",
     share: "Trimite cuiva",
     full: "Analiza completă",
     original: "Anunțul original",
