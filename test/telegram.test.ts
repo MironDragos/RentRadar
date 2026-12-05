@@ -38,6 +38,11 @@ describe("bot i18n", () => {
     walk(ro, ru, "");
   });
 
+  it("never names the source site in a text", () => {
+    const all = (o: any): string[] => (typeof o === "string" ? [o] : Object.values(o).flatMap(all));
+    for (const d of [ro, ru]) for (const s of all(d)) expect(s).not.toMatch(/999/);
+  });
+
   it("uses the owner's greeting", () => {
     expect(ro.start.greeting).toBe(
       "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
@@ -45,14 +50,14 @@ describe("bot i18n", () => {
         "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
         "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
     );
-    expect(ru.start.greeting).toContain("без команд");
+    expect(ru.start.greeting).toContain("ничего не нужно печатать");
   });
 
   it("fits Telegram's limits for descriptions and commands", () => {
     for (const d of [ro, ru]) {
       expect(d.description.length).toBeLessThanOrEqual(512);
       expect(d.shortDescription.length).toBeLessThanOrEqual(120);
-      expect(d.commands.map((c) => c.command)).toEqual(["start", "verifica", "cauta", "urmarite", "limba", "ajutor"]);
+      expect(d.commands.map((c) => c.command)).toEqual(["start", "verifica", "cauta", "buget", "urmarite", "limba", "ajutor"]);
     }
   });
 
@@ -66,14 +71,15 @@ describe("bot i18n", () => {
 describe("menu", () => {
   it("has the spec's layout in both languages", () => {
     const rows = (lang: "ro" | "ru") => menuKeyboard(lang).keyboard.map((r) => r.map((b: any) => b.text ?? b));
-    expect(rows("ro")).toEqual([["Verifică un preț", "Caută acum"], ["Urmărite", "Limba: RU"]]);
-    expect(rows("ru")).toEqual([["Проверить цену", "Искать сейчас"], ["Отслеживаемые", "Язык: RO"]]);
+    expect(rows("ro")).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"], ["Limba: RU"]]);
+    expect(rows("ru")).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"], ["Язык: RO"]]);
   });
 
   it("knows each button in either language", () => {
     expect(menuAction("Caută acum")).toBe("search");
     expect(menuAction("Искать сейчас")).toBe("search");
     expect(menuAction("Язык: RO")).toBe("switchLang");
+    expect(menuAction("Мой бюджет")).toBe("budget");
     expect(menuAction("salut")).toBeNull();
   });
 });
@@ -229,7 +235,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(b.sent()[0]!.payload.text).toBe(ro.start.greeting);
     expect(b.sent()[0]!.payload.reply_markup.inline_keyboard[0][0].text).toBe("Română ✓");
     expect(b.last().text).toBe(ro.start.langPicked);
-    expect(menuRows(b.last())).toEqual([["Verifică un preț", "Caută acum"], ["Urmărite", "Limba: RU"]]);
+    expect(menuRows(b.last())).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"], ["Limba: RU"]]);
     expect((await one("SELECT lang FROM tg_user WHERE chat_id = 42")).lang).toBe("ro");
 
     // A second deep link doesn't replace the first source.
@@ -251,8 +257,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(b.last().text).toContain("încă în lucru");
     await b.say("Limba: RU");
     expect(b.last().text).toBe(ru.start.langPicked);
-    expect(menuRows(b.last())[1]).toEqual(["Отслеживаемые", "Язык: RO"]);
+    expect(menuRows(b.last())[1]).toEqual(["Мой бюджет", "Отслеживаемые"]);
     await b.say("/cauta");
+    expect(b.last().text).toContain("ещё в работе");
+    await b.say("/buget");
     expect(b.last().text).toContain("ещё в работе");
     await b.say("ceva oarecare");
     expect(b.last().text).toBe(ru.menu.hint);

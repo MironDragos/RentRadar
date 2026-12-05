@@ -17,6 +17,7 @@ export const ro = {
   menu: {
     check: "Verifică un preț",
     search: "Caută acum",
+    budget: "Bugetul meu",
     watched: "Urmărite",
     switchLang: "Limba: RU",
     soon: "Partea asta a botului e încă în lucru. Până e gata, găsești ofertele avantajoase pe site: {url}",
@@ -34,6 +35,7 @@ export const ro = {
     { command: "start", description: "Pornește botul" },
     { command: "verifica", description: "Verifică prețul unei oferte" },
     { command: "cauta", description: "Caută cele mai avantajoase oferte" },
+    { command: "buget", description: "Vezi ce poți găsi cu bugetul tău" },
     { command: "urmarite", description: "Apartamentele pe care le urmărești" },
     { command: "limba", description: "Schimbă limba" },
     { command: "ajutor", description: "Cum funcționează" },

@@ -105,7 +105,7 @@ The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), 
 
 Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot): the analysis layer on top of 999.md, in Romanian and Russian. Design: `docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md`; plan and progress by phase: `docs/superpowers/plans/2026-12-05-telegram-bot-v2.md`.
 
-- `src/telegram/bot.ts`: handlers. Menu under the chat (`keyboards.ts`), commands `/start`, `/verifica`, `/cauta`, `/urmarite`, `/limba`, `/ajutor`; `/stats` for the owner (`ADMIN_CHAT_ID`).
+- `src/telegram/bot.ts`: handlers. Menu under the chat (`keyboards.ts`), commands `/start`, `/verifica`, `/cauta`, `/buget`, `/urmarite`, `/limba`, `/ajutor`; `/stats` for the owner (`ADMIN_CHAT_ID`).
 - `src/telegram/i18n/{ro,ru}.ts`: every text the bot sends. First language from Telegram (`ru`, `uk`, `be` → Russian, else Romanian).
 - `src/telegram/users.ts`: users (`lang`, `source` from `t.me/<bot>?start=<source>`, `last_seen_at`) and usage events (`tg_event`).
 - `src/telegram/verify.ts`: re-reads an ad on 999.md (gone / changed).

@@ -14,6 +14,8 @@ export type EventKind =
   | "watch_remove"
   | "watch_notify"
   | "offer"
+  | "budget"
+  | "budget_open_zone"
   | "announce";
 
 /**
