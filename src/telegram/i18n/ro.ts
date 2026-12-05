@@ -155,6 +155,39 @@ export const ro = {
     dropped: "S-a ieftinit apartamentul urmărit: {old} → {now} (−{diff})",
     gone: "Apartamentul urmărit nu mai e publicat.",
   },
+  offer: {
+    button: "Cât să oferi?",
+    title: "Cât să oferi: {low} – {high}",
+    note: {
+      over: "Cere mai mult decât locuințele asemănătoare, așa că poți porni de la prețul lor obișnuit.",
+      fair: "Prețul e cam cât al celor asemănătoare: o reducere mică e de obicei acceptată.",
+      fairLong:
+        "Prețul e cam cât al celor asemănătoare, dar anunțul e pe piață de mult: " +
+        "proprietarul e de obicei mai deschis la o reducere.",
+      under: "Prețul e deja bun: nu negocia mult, altfel îl ia altcineva.",
+    },
+    why: "De ce:",
+    asked: "Prețul cerut: {price}",
+    typical: "Prețul obișnuit al celor asemănătoare {where}: {price}",
+    where: { zone: "din zonă", "2km": "din apropiere", city: "din oraș" },
+    msgIntro: "Mesaj gata de trimis proprietarului (apasă pe el ca să-l copiezi):",
+    msg: {
+      apartments:
+        "Bună ziua! Mă interesează apartamentul: {link}. Apartamente asemănătoare {where} sunt în jur de {median}. " +
+        "Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses:
+        "Bună ziua! Mă interesează casa: {link}. Case asemănătoare {where} sunt în jur de {median}. " +
+        "Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
+    msgLong: {
+      apartments:
+        "Bună ziua! Mă interesează apartamentul: {link}. Văd că e pe piață de {n} {days}, " +
+        "iar apartamente asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses:
+        "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {n} {days}, " +
+        "iar case asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
+  },
   stats: {
     title: "Statistici bot",
     users: "Utilizatori: {total} · noi în 7 zile: {new7} · activi în 7 zile: {active7}",

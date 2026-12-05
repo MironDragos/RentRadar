@@ -8,6 +8,7 @@ import { fmt, t, type Dict, type Lang } from "./i18n/index.js";
 import { isBlocked, withRetry } from "./send.js";
 import { logEvent, markBlocked } from "./users.js";
 import type { Verify } from "./verify.js";
+import { offerAllowed } from "./offer.js";
 
 /** Most apartments one person can follow. */
 export const MAX_WATCHES = 20;
@@ -72,11 +73,13 @@ export function watchesScreen(rows: Watched[], d: Dict, lang: Lang): { text: str
   return { text: `${d.watch.title}\n\n${lines.join("\n")}\n\n${d.watch.listHint}`, kb };
 }
 
-/** The card's buttons with the watch button: ♡ Urmărește / ♥ Urmărit. Not for estimates or gone ads. */
+/** The card's buttons plus [♡ Urmărește / ♥ Urmărit] [Cât să oferi?]. Not for estimates or gone ads. */
 export function cardButtonsWithWatch(r: CardRow, d: Dict, lang: Lang, watched: boolean): InlineKeyboard {
   const kb = cardButtons(r, d, lang);
   if (r.estimate || !r.active) return kb;
-  return kb.row().text(watched ? d.watch.added : d.watch.add, `f:${watched ? "-" : "+"}:${r.id}`);
+  kb.row().text(watched ? d.watch.added : d.watch.add, `f:${watched ? "-" : "+"}:${r.id}`);
+  if (offerAllowed(r)) kb.text(d.offer.button, `n:${r.id}`);
+  return kb;
 }
 
 // ── Nightly check ───────────────────────────────────────────────────────────

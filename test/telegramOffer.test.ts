@@ -1,0 +1,108 @@
+// Bot v2, phase 7: "Cât să oferi?".
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import type pg from "pg";
+import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
+import { botHarness } from "./helpers/telegram.js";
+import type { CardRow } from "../src/telegram/card.js";
+import { offerAllowed, offerRange, offerText } from "../src/telegram/offer.js";
+import { ro } from "../src/telegram/i18n/ro.js";
+import { ru } from "../src/telegram/i18n/ru.js";
+
+const card = (r: Partial<CardRow>): CardRow => ({
+  id: 7, offer_type: "De închiriat lunar", property_kind: "apartment", kind_group: "apartments", zone: "Botanica",
+  rooms: 2, m2: 50, price: 450, price_per_m2: 9, floor: 3, total_floors: 9, land_area: null,
+  link: "https://999.md/ro/12345678", images: null, active: true, verdict: "fair", sim_median: 450, sim_diff_pct: 0,
+  sim_n: 40, sim_scope: "zone", days: 10, repost_count: 0, drops: 0, drop_total: 0, junk: false, was_copy: false,
+  reused_photos: false, ...r,
+});
+
+describe("offer range", () => {
+  it("follows the spec per verdict, rounded to 10 € (rent) or 500 € (sale)", () => {
+    expect(offerRange(card({ verdict: "over", price: 520, sim_median: 450 }))).toEqual({ low: 440, high: 450, median: 450, note: "over" });
+    expect(offerRange(card({ verdict: "fair", price: 450 }))).toEqual({ low: 420, high: 440, median: 450, note: "fair" });
+    expect(offerRange(card({ verdict: "fair", price: 450, days: 61 }))).toMatchObject({ low: 410, high: 440, note: "fairLong" });
+    expect(offerRange(card({ verdict: "fair", price: 450, days: 60 }))).toMatchObject({ note: "fair" });
+    expect(offerRange(card({ verdict: "under", price: 380, sim_median: 450 }))).toEqual({ low: 370, high: 380, median: 450, note: "under" });
+    // Sale: median price = €/m² median × m².
+    expect(offerRange(card({ offer_type: "Vând", verdict: "over", price: 90000, m2: 60, sim_median: 1300 })))
+      .toEqual({ low: 75500, high: 78000, median: 78000, note: "over" });
+    expect(offerRange(card({ offer_type: "Vând", verdict: "fair", price: 77777, m2: 60, sim_median: 1300 })))
+      .toMatchObject({ low: 72500, high: 75500 });
+  });
+
+  it("is only for monthly rent and sales with a verdict and no serious signal", () => {
+    expect(offerAllowed(card({}))).toBe(true);
+    expect(offerAllowed(card({ offer_type: "Vând" }))).toBe(true);
+    expect(offerAllowed(card({ offer_type: "De închiriat pe zi" }))).toBe(false);
+    expect(offerAllowed(card({ verdict: null }))).toBe(false);
+    expect(offerAllowed(card({ reused_photos: true }))).toBe(false);
+    expect(offerAllowed(card({ verdict: null, sim_diff_pct: -60 }))).toBe(false); // suspiciously cheap
+    expect(offerAllowed(card({ junk: true }))).toBe(false);
+    expect(offerAllowed(card({ estimate: true }))).toBe(false);
+    expect(offerAllowed(card({ active: false }))).toBe(false);
+    // "New and very cheap" still gets it: the advice there is not to haggle.
+    expect(offerAllowed(card({ verdict: "under", sim_diff_pct: -35, days: 1 }))).toBe(true);
+  });
+});
+
+describe("offer text", () => {
+  it("gives the range, the reasons and a message asking for a viewing", () => {
+    const t = offerText(card({ days: 45, drops: 1, drop_total: 30 }), ro, "ro")!;
+    expect(t).toBe(
+      "<b>Cât să oferi: 420 €/lună – 440 €/lună</b>\n\n" +
+      ro.offer.note.fair + "\n\n" +
+      "De ce:\n• Prețul cerut: 450 €/lună\n• Pe piață de 45 de zile\n• Ieftinit o dată (−30 €)\n• Prețul obișnuit al celor asemănătoare din zonă: 450 €/lună\n\n" +
+      ro.offer.msgIntro + "\n<code>Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. " +
+      "Văd că e pe piață de 45 de zile, iar apartamente asemănătoare din zonă sunt în jur de 450 €/lună. " +
+      "Aș putea oferi 420 €/lună. Când l-aș putea vedea?</code>",
+    );
+  });
+
+  it("leaves the days out under 14 days, and speaks Russian and about houses", () => {
+    const t = offerText(card({ days: 13 }), ro, "ro")!;
+    expect(t).toContain("<code>Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Apartamente asemănătoare din zonă");
+    const h = offerText(card({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, m2: 120,
+      price: 130000, sim_median: 1000, verdict: "fair", days: 20, sim_scope: "city" }), ru, "ru")!;
+    expect(h).toContain("<b>Сколько предложить: 121 000 € – 126 000 €</b>");
+    expect(h).toContain("Меня интересует дом: https://999.md/ro/12345678. Вижу, что он на рынке уже 20 дней, а похожие дома по городу стоят около 120 000 €. Могу предложить 121 000 €.");
+  });
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("offer in the bot", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => {
+    pool = getTestPool();
+    await resetTestDb(pool);
+  });
+  beforeEach(async () => {
+    await pool.query("TRUNCATE listing, price_history, tg_user, tg_event, tg_watch RESTART IDENTITY CASCADE");
+  });
+  afterAll(() => pool.end());
+
+  const HERE = { lat: 46.98, lon: 28.87 };
+  let ext = 30_000_000;
+  const ad = (r: Partial<SeedRow> & { price: number }) =>
+    seed(pool, { m2: 50, ...HERE, id_extern: String(ext++), first_date: "2026-11-01", ...r });
+  const buttons = (p: any) => p.reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data ?? x.url]);
+
+  it("shows the button on a priced card and answers it with the range", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const id = await ad({ offer: "De închiriat lunar", price: 560 });
+    await addDrop(pool, id, 600, 560);
+    const daily = await ad({ offer: "De închiriat pe zi", price: 30 });
+    await pool.query("SELECT refresh_listing_card()");
+    const ext_ = async (x: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [x])).rows[0].id_extern;
+    const b = await botHarness(pool, { id: 42 });
+    await b.say(`https://999.md/ro/${await ext_(id)}`);
+    expect(buttons(b.last()).at(-1)).toEqual(["Cât să oferi?", `n:${id}`]);
+    await b.press(`n:${id}`);
+    expect(b.last().text).toContain("<b>Cât să oferi: 490 €/lună – 500 €/lună</b>");
+    expect(b.last().text).toContain("• Ieftinit o dată (−40 €)");
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'offer'");
+    expect(ev.rows).toEqual([{ payload: { id, verdict: "over", low: 490, high: 500 } }]);
+
+    await b.say(`https://999.md/ro/${await ext_(daily)}`);
+    expect(buttons(b.last()).map((x: any) => x[0])).not.toContain("Cât să oferi?");
+  });
+});

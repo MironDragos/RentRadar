@@ -164,6 +164,7 @@ Round to 500 € (sale) or 10 € (rent). Always show the reasons (days on marke
   RO: "Bună ziua! Mă interesează apartamentul: <link>. Văd că e pe piață de <X> zile, iar apartamente asemănătoare din zonă sunt în jur de <median>. Aș putea oferi <suma>. Când l-aș putea vedea?"
   RU: "Здравствуйте! Меня интересует квартира: <link>. Вижу, что она на рынке уже <X> дней, а похожие квартиры в районе стоят около <median>. Могу предложить <сумма>. Когда можно посмотреть?"
 Leave out the days sentence when under 14 days. Log an `offer` event.
+As built (2026-12-05, `src/telegram/offer.ts`): Copy rule wording instead of "sub piață": under → "Prețul e deja bun: nu negocia mult, altfel îl ia altcineva." Every answer starts with a one-line reason for its range, then the reasons, beginning with the asked price. Houses get "casa / case asemănătoare". The seller message is in `<code>`: one tap copies it. The button sits next to [♡ Urmărește] (callback `n:<id>`); it isn't shown on estimates, as they have no history. "New and very cheap" still gets the button: the answer there says not to haggle.
 
 ## 7. Bugetul meu
 Answers "where should I look with this money, and is now a good time?" (points 3–5 in Why). One message that edits itself; state in callback data, e.g. `b:<svc>:<rooms>:<budget>`.
