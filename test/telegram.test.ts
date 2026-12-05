@@ -213,12 +213,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     const b = await botWith({ id: 42 });
     await b.say("/start");
     await b.say("Искать сейчас"); // an old Russian keyboard still on screen
-    expect(b.last().text).toContain("încă în lucru");
+    expect(b.last().text).toBe(ro.search.pickService);
     await b.say("Limba: RU");
     expect(b.last().text).toBe(ru.start.langPicked);
     expect(menuRows(b.last())[1]).toEqual(["Мой бюджет", "Отслеживаемые"]);
     await b.say("/cauta");
-    expect(b.last().text).toContain("ещё в работе");
+    expect(b.last().text).toBe(ru.search.pickService);
     await b.say("/buget");
     expect(b.last().text).toContain("ещё в работе");
     await b.say("ceva oarecare");
@@ -227,7 +227,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
 
   it("answers v1 buttons as no longer active, in the person's language", async () => {
     const b = await botWith({ id: 42, language_code: "ru" });
-    for (const old of ["w:s:bo", "d:12", "x"]) {
+    for (const old of ["w:s:bo", "d:12", "x", "c:k:x:0:0:0:0", "c:k:r:999:0:0:0"]) {
       await b.press(old);
       const answer = b.calls.filter((c) => c.method === "answerCallbackQuery").at(-1)!;
       expect(answer.payload.text, old).toBe(ru.oldButton);
@@ -237,7 +237,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
   it("speaks Romanian to v1 users without a language", async () => {
     await pool.query("INSERT INTO tg_user (chat_id) VALUES (42)");
     const b = await botWith({ id: 42 }); // no language_code from Telegram
-    await b.say("Caută acum");
+    await b.say("Bugetul meu");
     expect(b.last().text).toContain("încă în lucru");
   });
 

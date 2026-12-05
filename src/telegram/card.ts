@@ -60,8 +60,12 @@ export const reusedPhotosSql = (a: string) => `(${a}.offer_type <> 'Vând' AND $
     AND coalesce(o.canonical_id, o.id) <> coalesce(${a}.canonical_id, ${a}.id)
     AND (o.zone IS DISTINCT FROM ${a}.zone OR ${a}.price <= o.price * 0.85)))`;
 
+/** The "cheap_new" signal in SQL (signals.ts): a rent at least 30% under, first seen in the last 3 days. */
+export const cheapNewSql = (a: string) =>
+  `(${a}.offer_type <> 'Vând' AND ${a}.sim_diff_pct <= -30 AND ${a}.first_seen >= CURRENT_DATE - 3)`;
+
 /** What a card needs from listing_card, for the row aliased c. */
-const CARD_SQL = `
+export const CARD_SQL = `
   c.id, c.offer_type, c.property_kind, c.kind_group, c.zone, c.rooms,
   c.m2::float AS m2, c.price::float AS price, c.price_per_m2::float AS price_per_m2,
   c.floor, c.total_floors, c.land_area::float AS land_area, c.link, c.images, c.active, c.verdict,
@@ -71,7 +75,7 @@ const CARD_SQL = `
   ${reusedPhotosSql("c")} AS reused_photos,
   coalesce(d.n, 0)::int AS drops, coalesce(d.total, 0)::float AS drop_total`;
 
-const DROPS_JOIN = `
+export const DROPS_JOIN = `
   LEFT JOIN LATERAL (
     SELECT count(*) AS n, sum(h.old_price - h.new_price) AS total FROM price_history h
     WHERE h.property_id = c.id AND h.new_price < h.old_price AND h.new_price >= h.old_price * 0.5
@@ -89,6 +93,12 @@ export async function findCard(db: Pool, idExtern: string): Promise<CardRow | nu
   const r = await db.query(`SELECT ${CARD_SQL} FROM listing_card c ${DROPS_JOIN} WHERE c.id = $1`, [id]);
   const row = r.rows[0];
   return row ? { ...row, was_copy: h.canonical_id !== null } : null;
+}
+
+/** The card for one of our listing ids (search results). */
+export async function findCardById(db: Pool, id: number): Promise<CardRow | null> {
+  const r = await db.query(`SELECT ${CARD_SQL} FROM listing_card c ${DROPS_JOIN} WHERE c.id = $1`, [id]);
+  return r.rows[0] ? { ...r.rows[0], was_copy: false } : null;
 }
 
 /**
@@ -118,7 +128,7 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
      ${DROPS_JOIN}
      WHERE p.scope <= $2 AND p.mv <= p.v * (1 - $4::numeric)
        AND c.verdict IS NOT NULL
-       AND NOT (c.offer_type <> 'Vând' AND c.sim_diff_pct <= -30 AND c.first_seen >= CURRENT_DATE - 3)
+       AND NOT ${cheapNewSql("c")}
        AND NOT ${reusedPhotosSql("c")}
      ORDER BY CASE WHEN p.mv >= p.v * (1 - $5::numeric) THEN 0 WHEN p.mv >= p.v * (1 - $6::numeric) THEN 1 ELSE 2 END,
        -- within 3–15%: the biggest saving first; past it: the closest first
@@ -131,11 +141,11 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
 
 // ── Text ──────────────────────────────────────────────────────────────────
 
-const unit = (r: CardRow, d: Dict) =>
+export const unit = (r: CardRow, d: Dict) =>
   r.offer_type === "De închiriat pe zi" ? d.card.perDay : isRent(r.offer_type) ? d.card.perMonth : "€";
 
 /** "Apartament cu 2 camere" / "Garsonieră" / "Casă" */
-function what(r: CardRow, d: Dict, lang: Lang): string {
+export function what(r: CardRow, d: Dict, lang: Lang): string {
   const kind = d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment;
   if (r.property_kind !== "apartment") return kind;
   if (r.rooms === 0) return d.card.studio;

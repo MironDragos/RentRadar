@@ -1,0 +1,175 @@
+// Bot v2, phase 5: "Caută acum".
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import type pg from "pg";
+import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { seed, type SeedRow } from "./helpers/seed.js";
+import { botHarness } from "./helpers/telegram.js";
+import {
+  PRICE_BUCKETS, ZONES, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  type SearchState, type View,
+} from "../src/telegram/search.js";
+import { ro } from "../src/telegram/i18n/ro.js";
+import { ru } from "../src/telegram/i18n/ru.js";
+
+describe("search state in button data", () => {
+  it("survives a round trip for every view, within Telegram's 64 bytes", () => {
+    const s: SearchState = { svc: "s", zones: 127, rooms: 4, price: 4, page: 999 };
+    for (const view of ["k", "z", "r", "p", "l"] as View[]) {
+      const data = encodeSearch(view, s);
+      expect(decodeSearch(data)).toEqual({ view, state: s });
+      expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it("refuses garbage and drops rooms for houses", () => {
+    for (const bad of ["c:k:x:0:0:0:0", "c:k:r:128:0:0:0", "c:q:r:0:0:0:0", "c:k:r:0:5:0:0", "c:s", "x"]) {
+      expect(decodeSearch(bad), bad).toBeNull();
+    }
+    expect(decodeSearch("c:k:h:0:3:1:0")!.state.rooms).toBe(0);
+  });
+
+  it("toggles zones in a bitmask; 0 is the whole city", () => {
+    let m = toggleZone(0, ZONES.indexOf("Botanica"));
+    m = toggleZone(m, ZONES.indexOf("Centru"));
+    expect(m).toBe(3);
+    expect(toggleZone(m, 0)).toBe(2);
+    expect(summary({ ...fresh("r"), zones: 3, rooms: 2, price: 2 }, ro, "ro")).toBe("Chirie lunară · Centru, Botanica · 2 camere · până la 400 €/lună");
+    expect(summary(fresh("h"), ro, "ro")).toBe("Cumpărare casă · tot Chișinăul · orice preț");
+    expect(summary({ ...fresh("d"), rooms: 4 }, ru, "ru")).toBe("Аренда посуточно · весь Кишинёв · 4+ комнат · любая цена");
+  });
+
+  it("uses the spec's price buckets", () => {
+    expect(PRICE_BUCKETS).toEqual({
+      r: [300, 400, 500, 700], s: [50000, 75000, 100000, 150000], h: [75000, 100000, 150000, 250000], d: [25, 35, 50, 75],
+    });
+  });
+
+  it("links to the same search on the site", () => {
+    expect(siteSearchUrl({ svc: "s", zones: 0b1000010, rooms: 2, price: 3, page: 0 })).toBe(
+      "https://rent-radar-front.vercel.app/cauta?tip=vanzare&proprietate=apartament&sub_pret=1&sort=valoare&zona=botanica,posta-veche&camere=2&pret_max=100000",
+    );
+  });
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => {
+    pool = getTestPool();
+    await resetTestDb(pool);
+  });
+  beforeEach(async () => {
+    await pool.query("TRUNCATE listing, price_history, tg_user, tg_event RESTART IDENTITY CASCADE");
+  });
+  afterAll(() => pool.end());
+
+  const HERE = { lat: 46.98, lon: 28.87 };
+  const rent = (r: Partial<SeedRow> & { price: number }) =>
+    seed(pool, { m2: 50, ...HERE, offer: "De închiriat lunar", first_date: "2026-11-01", ...r });
+  /** 9 rents at 500 €/month in a zone, so a cheaper one gets "under". */
+  const market = async (zone = "Botanica", rooms = 2) => {
+    for (let i = 0; i < 9; i++) await rent({ price: 500, zone, rooms });
+  };
+  const refresh = () => pool.query("SELECT refresh_listing_card()");
+
+  it("finds good prices with filters, one per apartment: down to −30% first, deeper ones after", async () => {
+    await market();
+    await market("Centru");
+    const a = await rent({ price: 400 }); // −20%
+    const b = await rent({ price: 300 }); // −40%
+    await rent({ price: 300, floor: (await pool.query("SELECT floor FROM listing WHERE id=$1", [b])).rows[0].floor }); // copy of b
+    const c = await rent({ price: 420, zone: "Centru" }); // −16%
+    await rent({ price: 480 }); // fair
+    await rent({ price: 150 }); // −70%: suspicious, no verdict
+    await refresh();
+    const all = await findDeals(pool, fresh("r"));
+    expect(all.rows.map((r) => r.id)).toEqual([a, c, b]);
+    expect(all.total).toBe(3);
+    const bot = await findDeals(pool, { ...fresh("r"), zones: 1 << ZONES.indexOf("Botanica") });
+    expect(bot.rows.map((r) => r.id)).toEqual([a, b]);
+    expect((await findDeals(pool, { ...fresh("r"), price: 1 })).rows.map((r) => r.id)).toEqual([b]); // ≤ 300
+    expect((await findDeals(pool, { ...fresh("r"), rooms: 3 })).total).toBe(0);
+    expect((await findDeals(pool, fresh("s"))).total).toBe(0);
+  });
+
+  it("puts flagged listings after clean ones in the same 10-point band; past −30%, the closest first", async () => {
+    await market();
+    const flagged = await rent({ price: 330, first_date: new Date().toISOString().slice(0, 10) }); // −34%, new: cheap_new
+    const clean = await rent({ price: 340 }); // −32%
+    const deeper = await rent({ price: 280 }); // −44%, next band
+    await refresh();
+    const res = await findDeals(pool, fresh("r"));
+    expect(res.rows.map((r) => [r.id, r.flagged])).toEqual([[clean, false], [flagged, true], [deeper, false]]);
+  });
+
+  it("counts copies the nightly grouping missed once, but not different flats at the same price", async () => {
+    await market();
+    await rent({ price: 400, floor: 3 });
+    await rent({ price: 400, floor: 3, images: ["other.jpg"] }); // same zone, rooms, m², floor, price
+    await rent({ price: 400, floor: 4 }); // another flat
+    await refresh();
+    expect((await findDeals(pool, fresh("r"))).total).toBe(2);
+  });
+
+  it("pages five at a time", async () => {
+    await market();
+    for (let i = 0; i < 7; i++) await rent({ price: 300 + i * 10 });
+    await refresh();
+    const p0 = await findDeals(pool, fresh("r"));
+    const p1 = await findDeals(pool, { ...fresh("r"), page: 1 });
+    expect([p0.rows.length, p1.rows.length, p0.total]).toEqual([5, 2, 7]);
+    expect(new Set([...p0.rows, ...p1.rows].map((r) => r.id)).size).toBe(7);
+  });
+
+  it("goes from service to results to page 2 to a card, in one message", async () => {
+    await market();
+    for (let i = 0; i < 6; i++) await rent({ price: 300 + i * 10 });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("Caută acum");
+    expect(b.last().text).toBe(ro.search.pickService);
+    const kb = (p: any) => p.reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data ?? x.url]);
+    expect(kb(b.last())[0]).toEqual(["Chirie lunară", "c:k:r:0:0:0:0"]);
+
+    await b.press("c:k:r:0:0:0:0");
+    expect(b.last().text).toContain("<b>Chirie lunară · tot Chișinăul · oricâte camere · orice preț</b>");
+    expect(kb(b.last())).toContainEqual(["Arată ofertele (6)", "c:l:r:0:0:0:0"]);
+
+    await b.press("c:z:r:0:0:0:0");
+    expect(kb(b.last())).toContainEqual(["Botanica", "c:z:r:2:0:0:0"]);
+    await b.press("c:z:r:2:0:0:0");
+    expect(kb(b.last())).toContainEqual(["✓ Botanica", "c:z:r:0:0:0:0"]);
+
+    await b.press("c:l:r:2:0:0:0");
+    const page0 = b.last();
+    expect(b.sent().at(-1)!.method).toBe("editMessageText");
+    expect(page0.text).toContain("6 oferte cu preț bun, cele mai avantajoase primele:\n\n1. Botanica, 2 camere, 50 m² – 350 €/lună (−30%)");
+    expect(kb(page0).map((x: any) => x[0])).toEqual(["1", "2", "3", "4", "5", "← Filtre", "Mai multe →", "Vezi toate pe site"]);
+
+    await b.press("c:l:r:2:0:0:1");
+    expect(b.last().text).toContain("6. Botanica");
+    expect(kb(b.last()).map((x: any) => x[0])).toEqual(["6", "← Înapoi", "Vezi toate pe site"]);
+
+    const id = kb(b.last())[0][1].slice(2);
+    await b.press(`o:${id}`);
+    expect(b.sent().at(-1)!.method).toBe("sendMessage");
+    expect(b.last().text).toMatch(/<b>Preț bun: cu \d+% mai ieftin/);
+
+    const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind IN ('search','open_listing') ORDER BY id");
+    expect(ev.rows).toEqual([
+      { kind: "search", payload: { svc: "r", zones: 2, rooms: 0, price: 0, page: 0, results: 6 } },
+      { kind: "search", payload: { svc: "r", zones: 2, rooms: 0, price: 0, page: 1, results: 6 } },
+      { kind: "open_listing", payload: { id: Number(id) } },
+    ]);
+  });
+
+  it("offers to widen the search when nothing matches", async () => {
+    await market();
+    await rent({ price: 400 });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.press("c:l:r:1:0:1:0"); // Centru, up to 300
+    expect(b.last().text).toContain(ro.search.none);
+    const kb = b.last().reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data]);
+    expect(kb).toEqual([["Tot orașul", "c:l:r:0:0:1:0"], ["Orice preț", "c:l:r:1:0:0:0"], ["← Filtre", "c:k:r:1:0:1:0"]]);
+  });
+});
