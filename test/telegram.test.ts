@@ -40,12 +40,12 @@ describe("bot i18n", () => {
 
   it("uses the greetings from the spec", () => {
     expect(ro.start.greeting).toBe(
-      "Trimite-mi un link de pe 999.md. Îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
-        "Sau apasă „Caută acum” ca să vezi doar anunțurile sub prețul pieței.",
+      "RentRadar compară prețurile locuințelor din Chișinău de pe 999.md și îți arată ce e sub, la sau peste piață.\n\n" +
+        "Alege limba, apoi folosește butoanele de jos.",
     );
     expect(ru.start.greeting).toBe(
-      "Пришли ссылку на объявление с 999.md. Скажу, ниже, на уровне или выше цена, чем у похожих объявлений в Кишинёве.\n\n" +
-        "Или нажми «Искать сейчас», чтобы видеть только объявления ниже рынка.",
+      "RentRadar сравнивает цены на жильё в Кишинёве с 999.md и показывает, что ниже, на уровне или выше рынка.\n\n" +
+        "Выбери язык, затем пользуйся кнопками внизу.",
     );
   });
 

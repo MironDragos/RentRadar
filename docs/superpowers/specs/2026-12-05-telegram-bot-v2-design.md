@@ -45,7 +45,7 @@ All offer types, in the site's service order: monthly rent → sale flats → ho
 - All strings in `src/telegram/i18n/{ro,ru}.ts` (plain dictionaries like `frontend/app/lib/i18n`). No string literals in handlers. Russian strings get checked by a native speaker before release.
 
 ## Copy
-Say what the bot does and what to tap, in plain words. No pleasantries or stock phrases ("Te ajut să…", "Gata!", "vine în curând"). One idea per sentence. Owner feedback, 2026-12-05.
+Say what the bot does and what to tap, in plain words. No pleasantries or stock phrases ("Te ajut să…", "Gata!", "vine în curând"). One idea per sentence. The greeting and the description say what RentRadar does in general and how to use it, in two short lines; they never list the functions one by one (more will come). Owner feedback, 2026-12-05.
 
 ## Menu
 Persistent reply keyboard, always visible:
@@ -55,8 +55,8 @@ Shortcut commands, set for `ro` and `ru` with setMyCommands: /start, /verifica, 
 
 ## 1. Foundation
 - First start: pre-select Russian if `from.language_code` is ru, uk or be, otherwise Romanian. Message:
-  RO: "Trimite-mi un link de pe 999.md. Îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\nSau apasă „Caută acum” ca să vezi doar anunțurile sub prețul pieței." + [Română ✓] [Русский]
-  RU: "Пришли ссылку на объявление с 999.md. Скажу, ниже, на уровне или выше цена, чем у похожих объявлений в Кишинёве.\n\nИли нажми «Искать сейчас», чтобы видеть только объявления ниже рынка." + [Română] [Русский ✓]
+  RO: "RentRadar compară prețurile locuințelor din Chișinău de pe 999.md și îți arată ce e sub, la sau peste piață.\n\nAlege limba, apoi folosește butoanele de jos." + [Română ✓] [Русский]
+  RU: "RentRadar сравнивает цены на жильё в Кишинёве с 999.md и показывает, что ниже, на уровне или выше рынка.\n\nВыбери язык, затем пользуйся кнопками внизу." + [Română] [Русский ✓]
   Pressing a language edits the message into that language, saves it, and shows the menu.
 - Deep link `t.me/<bot>?start=<source>`: save as `tg_user.source`, first one wins; allowed `[a-z0-9_]{1,32}`, anything else → `other`.
 - New columns: `tg_user.lang`, `tg_user.source`, `tg_user.last_seen_at`. New table `tg_event (id, chat_id, kind, payload jsonb, created_at)`; kinds: start, lang, check (in_db, verdict, warnings), warning_shown (signals), share, search (svc, filters, results), open_listing, watch_add, watch_remove, watch_notify, offer.
