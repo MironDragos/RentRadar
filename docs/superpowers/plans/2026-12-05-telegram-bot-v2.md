@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn @RadarChirii_bot from an alerts bot into the analysis layer on top of 999.md: check a price, search deals, watch one flat, suggest an offer, in Romanian and Russian, with scam signals.
+**Goal:** Turn @RadarChirii_bot from an alerts bot into the analysis layer on top of 999.md: check a price, search deals, watch one flat, suggest an offer, show what a budget buys, in Romanian and Russian, with scam signals.
 
 **Architecture:** grammY handlers in `src/telegram/`, stateless (callback data ≤ 64 bytes or the database). Every listing number comes from `listing_card` and the site's SQL (`similar_pairs()`, `011_similar.sql`, `canonical_id`); the bot adds no second definition of "similar" or "copy". All user-facing text lives in `src/telegram/i18n/{ro,ru}.ts`. One PR per phase, in the spec's build order; the owner tests each PR live before the next one starts.
 
@@ -22,7 +22,8 @@
 - Keep tables `tg_user`, `tg_alert`, `tg_sent` and their data. No DROP.
 - Migrations are numbered from `016_`; each is safe to re-run (`IF NOT EXISTS`).
 - Git: commits and PRs authored by the owner, no AI or tool attribution anywhere (commit messages, PR text, branch names, code comments).
-- Every listing shown links back to 999.md.
+- Every listing shown links back to the original ad, but no bot text names 999.md: the button is "Anunțul original" / "Оригинал объявления". 999.md links are still accepted.
+- Copy style: the owner's greeting (spec, section 1) is the model for every text; see the spec's "Copy" section.
 
 ## Review Focus
 
@@ -53,6 +54,7 @@
 | `src/telegram/search.ts` | "Caută acum" state, queries, text (phase 5). |
 | `src/telegram/watch.ts` | Watches, nightly check, "Urmărite" (phase 6). |
 | `src/telegram/offer.ts` | "Cât să oferi?" math and text (phase 7). |
+| `src/telegram/budget.ts` | "Bugetul meu" state, sector numbers, text (phase 8). |
 | `src/telegram/send.ts`, `verify.ts`, `format.ts` | Kept: `isBlocked`, `withRetry`, `liveCheck`, `esc`, `num`, `SITE_URL`, `listingUrl`, `coverPhoto`. |
 | Removed | `alerts.ts`, `menu.ts`, `repo.ts`. |
 
@@ -198,6 +200,18 @@ ALTER TABLE public.tg_event ENABLE ROW LEVEL SECURITY;
 - [ ] Owner runs migration 016 on production; then merge, wait for the Vercel deploy, set `ADMIN_CHAT_ID` in Vercel production env, run `npm run bot:webhook`.
 - [ ] Stop. Owner tests live; `npm run bot:announce` only when the owner says so.
 
+### Task 1.7: Foundation follow-up (spec update of 2026-12-05: budget button, owner's greeting)
+
+**Files:** Modify `src/telegram/i18n/{ro,ru}.ts`, `keyboards.ts`, `bot.ts`, `users.ts`; Test `test/telegram.test.ts`.
+
+- `ru.start.greeting` = the spec's RU text verbatim.
+- Dict: `menu.budget` ("Bugetul meu" / "Мой бюджет"); command `buget` ("Vezi ce poți găsi cu bugetul tău" / "Что можно найти за твой бюджет") between `cauta` and `urmarite`.
+- `menuKeyboard`: rows `[check, search]`, `[budget, watched]`, `[switchLang]`; `MenuAction` gains `"budget"`.
+- `/buget` and the menu button answer `menu.soon` until phase 8.
+- `EventKind` gains `"budget" | "budget_open_zone"`.
+- [ ] Tests: RO/RU menu rows equal the spec's; "Мой бюджет" routes to `budget` in either language; `/buget` answers `menu.soon`; commands list = `start, verifica, cauta, buget, urmarite, limba, ajutor`; no dict value contains "999".
+- [ ] Commit, PR, merge, deploy, `npm run bot:webhook` (new command list). Stop for the owner's live test.
+
 ---
 
 ## Phase 2 — Verifică un preț, case A + Trimite cuiva + first signals (PR 2)
@@ -221,10 +235,10 @@ ALTER TABLE public.tg_event ENABLE ROW LEVEL SECURITY;
 - `type CardRow` = `listing_card` fields: `id, id_extern, offer_type, property_kind, zone, rooms, m2, price, floor, total_floors, link, images, verdict, sim_median, sim_diff_pct, sim_n, sim_scope, first_seen, repost_count, active` + `drops: number` (price drops in `price_history` that pass the 014 typo rule), `drop_total: number`, `was_copy: boolean`, `reused_photos: boolean`.
 - `findCard(db, idExtern: string): Promise<CardRow | null>` — by `listing.id_extern`; if the row is a copy, return the apartment's row with `was_copy = true`.
 - `cheaperSimilar(db, id: number, limit = 3): Promise<CardRow[]>` — `similar_pairs(ARRAY[id])` within the row's scope (same as `GET /v2/listings/:id/similar`), joined to `listing_card`, `active AND canonical_id IS NULL`, cheaper (compared value), no signal, ordered by `sim_diff_pct`.
-- `cardText(row: CardRow, similar: CardRow[], d: Dict, lang: Lang): string` (HTML, ≤ 15 lines) in the spec's order; `cardButtons(row, d, lang): InlineKeyboard` with `[Trimite cuiva]` (URL `https://t.me/share/url?url=<listingUrl>&text=<headline + verdict>`) and `[Analiza completă]` (URL `listingUrl(id)`), and the 999.md link; "Cât să oferi?" and "Urmărește" are added in phases 7 and 6.
+- `cardText(row: CardRow, similar: CardRow[], d: Dict, lang: Lang): string` (HTML, ≤ 15 lines) in the spec's order; `cardButtons(row, d, lang): InlineKeyboard` with `[Trimite cuiva]` (URL `https://t.me/share/url?url=<listingUrl>&text=<headline + verdict>`), `[Analiza completă]` (URL `listingUrl(id)`) and `[Anunțul original]` (URL `row.link`); "Cât să oferi?" and "Urmărește" are added in phases 7 and 6.
 - Verdict wording: under `Sub piață: −X%`, fair `Preț corect`, over `Peste piață: +X%`, none `Nu sunt destule anunțuri asemănătoare ca să compar`, except when `suspicious_cheap` (no verdict line, the signal says it). Median line: rents by price, sales by €/m², with `sim_n` and scope (`zone` → "în aceeași zonă", `2km` → "în apropiere", `city` → "în tot orașul").
 - Facts: days on market (`first_seen`), drops count and total, copies (`repost_count`), floor 1 / last floor note.
-**Bot:** any private message containing a link → `findCard` → card with cover photo (`coverPhoto`) or text; logs `check {in_db, verdict, warnings}` and, when warnings exist, `warning_shown {signals}`. Menu "Verifică un preț" / `/verifica` → `check.askLink`. Unrecognised link → `check.badLink`. Not in DB → phase 4 (until then: `check.notInDb`).
+**Bot:** any private message containing a link → `findCard` → card with cover photo (`coverPhoto`) or text; logs `check {in_db, verdict, warnings}` and, when warnings exist, `warning_shown {signals}`. Menu "Verifică un preț" / `/verifica` → `check.askLink` ("Trimite-mi link-ul anunțului" / "Пришли ссылку на объявление"). Unrecognised link → `check.badLink`. Not in DB → phase 4 (until then: `check.notInDb`).
 - [ ] DB tests: card for an ad (verdict under, median line with n and scope, drops "ieftinit de 2 ori (−4 500 €)"), for a copy (apartment's numbers + copy line), for "not enough similar", for a suspicious-cheap ad (signal, no verdict line); cheaper similar excludes flagged and copies; bot flow: sending a link replies with the card and records both events. Commit `feat(bot): price check for ads in the database`.
 
 ### Task 2.4: PR 2 and live handover (as Task 1.6, no migration).
@@ -287,10 +301,28 @@ ALTER TABLE public.tg_event ENABLE ROW LEVEL SECURITY;
 **Produces:** `offerRange(row: CardRow, today: Date): { from: number; to: number; reasons: ...; note?: "already_under" } | null` with the spec's factors (over: median price × 0.97 → median price; fair: price × 0.93 → × 0.97, `from` × 0.90 when on market > 60 days; under: price × 0.97 → price + note); round to 500 € (sale) / 10 € (rent); `offerText(row, range, d, lang)` with reasons and the seller message (days sentence only when ≥ 14 days). Log `offer`.
 - [ ] Tests: each verdict's range with the spec's factors and rounding; > 60 days widens; days sentence omitted under 14; no button for daily rent, for NULL verdict and when blocked by a signal; RO and RU seller messages equal the spec's templates. Commit, PR, handover.
 
+## Phase 8 — Bugetul meu (PR 8)
+
+### Task 8.0: Check the history (read-only, production)
+- [ ] `zone_daily_stats` has real (`estimated = false`) or estimated rows 30 days back for each sector, service and rooms group; note the coverage in the PR. It stores averages (`avg_price`, `avg_price_m2`), not medians: the trend uses the same averages and the same `change30d()` rule as the site's statistics (`src/api/market.ts`), so the bot's "+5%" equals the site's. The spec's "sector median" for the trend is read as "the site's sector figure".
+
+### Task 8.1: State and numbers
+**Files:** Create `src/telegram/budget.ts`; Modify `src/api/market.ts` (export the per-sector trend query it already uses, so the bot calls it instead of a copy); Test `test/telegram.test.ts` (pure) and DB tests.
+**Produces:**
+- `type BudgetState = { svc: "r" | "s" | "h" | "d"; rooms: 0 | 1 | 2 | 3 | 4; budget: number /* bucket index, no "any" */ }`; `encodeBudget(step: "svc" | "rooms" | "budget" | "result", s: Partial<BudgetState>): string` → `b:<step>:<svc>:<rooms>:<budget>`; `decodeBudget(data)`; buckets = `PRICE_BUCKETS` from `search.ts` without "any".
+- `budgetSectors(db, s): Promise<{ zone: string; offers: number; under: number; m2Median: number; trendPct: number | null }[]>` — active, `canonical_id IS NULL`, city Chișinău, `notJunk`, service and rooms, `price <= budget`, `GROUP BY zone HAVING count(*) >= SECTOR_MIN` (import `SECTOR_MIN` from `src/api/v3.ts`, exported); trend via the shared market query and `change30d()` (sale: €/m², rent and daily: price); order `under DESC, offers DESC`; at most 7.
+- `trendWord(pct: number | null, d)`: `|pct| <= 2` → "stabil"; `> 2` → "+X%, se scumpește"; `< −2` → "−X%, se ieftinește"; null → omitted.
+- `budgetText(s, sectors, d, lang)` (example layout in the spec), keyboard: one button per sector `[Ciocana (5)]` → `c:list:<svc>:<zoneMask>:<rooms>:<priceIndex>:0` (search results, phase 5), plus `[← Schimbă bugetul]`; empty → `budget.none` + `[Mărește bugetul]` (next bucket).
+- [ ] Tests: encode/decode round trip and ≤ 64 bytes; trend wording at −2, −2.1, +2, +2.1; sectors under 5 offers hidden; sort order; on seeded data, `offers`, `m2Median` and `trendPct` equal what `/v2/market/:tab` returns for the same sector; the sector button decodes to the right search filters.
+
+### Task 8.2: Bot flow
+- `/buget` and the menu button start at the service step; houses skip the rooms step; result as above. Log `budget {svc, rooms, budget, sectors}` and `budget_open_zone {zone}`.
+- [ ] Bot-flow test from service to a sector's search results. Commit, PR, handover.
+
 ---
 
 ## Self-review notes
 
-- Spec coverage: Foundation → 1.1–1.5; Verifică A + share + signals → 2.1–2.3; reused photos → 3; case B → 4; Caută → 5; Urmărește → 6; Cât să oferi → 7; /stats watches → 1.3 (null) + 6.1; open question on counts → 5.0.
+- Spec coverage: Foundation → 1.1–1.5, 1.7; Bugetul meu → 8; Verifică A + share + signals → 2.1–2.3; reused photos → 3; case B → 4; Caută → 5; Urmărește → 6; Cât să oferi → 7; /stats watches → 1.3 (null) + 6.1; open question on counts → 5.0.
 - Spec says "at least 8 similar ads" for case B; `011_similar.sql` widens under 8 and gives no verdict under 5. The plan follows `011_similar.sql` (the spec's rule: no second definition of similar).
 - Event kind `announce` is added beyond the spec's list, so the announce script can be re-run safely.

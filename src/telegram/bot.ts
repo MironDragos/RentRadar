@@ -77,8 +77,8 @@ export function createBot(db: Pool, token: string): Bot<BotContext> {
 
   pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL })));
 
-  // Placeholders until their phases ship (2: check, 5: search, 6: watched).
-  pm.command(["verifica", "cauta", "urmarite"], soon);
+  // Placeholders until their phases ship (2: check, 5: search, 6: watched, 8: budget).
+  pm.command(["verifica", "cauta", "buget", "urmarite"], soon);
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
