@@ -1,0 +1,212 @@
+// The verdict card: what a listing is worth compared with similar ones, with
+// warning signals, facts and cheaper similar flats. Numbers come from
+// listing_card and similar_pairs(), the same ones the site shows.
+import { InlineKeyboard } from "grammy";
+import type { Pool } from "pg";
+import { notJunk } from "../stats/zoneStats.js";
+import { esc, listingUrl, num } from "./format.js";
+import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { isRent, signalsOf, warningLines, type Signal } from "./signals.js";
+
+export type CardRow = {
+  id: number;
+  offer_type: string;
+  property_kind: string;
+  kind_group: string;
+  zone: string | null;
+  rooms: number | null;
+  m2: number | null;
+  price: number;
+  price_per_m2: number | null;
+  floor: number | null;
+  total_floors: number | null;
+  land_area: number | null;
+  link: string;
+  images: string[] | null;
+  active: boolean;
+  verdict: "under" | "fair" | "over" | null;
+  sim_median: number | null;
+  sim_diff_pct: number | null;
+  sim_n: number | null;
+  sim_scope: "zone" | "2km" | "city" | null;
+  /** Days since first seen (0 = today). */
+  days: number | null;
+  repost_count: number;
+  /** Price drops that aren't typos (014_data_quality.sql: not under half the old price). */
+  drops: number;
+  drop_total: number;
+  junk: boolean;
+  /** The link was a copy or repost; this is the apartment's own row. */
+  was_copy: boolean;
+  reused_photos: boolean;
+};
+
+const SCOPES = ["zone", "2km", "city"] as const;
+
+/** What a card needs from listing_card, for the row aliased c. */
+const CARD_SQL = `
+  c.id, c.offer_type, c.property_kind, c.kind_group, c.zone, c.rooms,
+  c.m2::float AS m2, c.price::float AS price, c.price_per_m2::float AS price_per_m2,
+  c.floor, c.total_floors, c.land_area::float AS land_area, c.link, c.images, c.active, c.verdict,
+  c.sim_median::float AS sim_median, c.sim_diff_pct::float AS sim_diff_pct, c.sim_n, c.sim_scope,
+  (CURRENT_DATE - c.first_seen)::int AS days, coalesce(c.repost_count, 0)::int AS repost_count,
+  (c.price_per_m2 IS NOT NULL AND NOT (${notJunk("c.price_per_m2", "c.kind_group", "c.offer_type")})) AS junk,
+  false AS reused_photos,
+  coalesce(d.n, 0)::int AS drops, coalesce(d.total, 0)::float AS drop_total`;
+
+const DROPS_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT count(*) AS n, sum(h.old_price - h.new_price) AS total FROM price_history h
+    WHERE h.property_id = c.id AND h.new_price < h.old_price AND h.new_price >= h.old_price * 0.5
+  ) d ON true`;
+
+/** The card for a 999.md ad id; for a copy or repost, the apartment's own card. Null when we don't have the ad. */
+export async function findCard(db: Pool, idExtern: string): Promise<CardRow | null> {
+  const hit = await db.query(
+    `SELECT c.id, c.canonical_id FROM listing l JOIN listing_card c ON c.id = l.id WHERE l.id_extern = $1`,
+    [idExtern],
+  );
+  const h = hit.rows[0];
+  if (!h) return null;
+  const id = h.canonical_id ?? h.id;
+  const r = await db.query(`SELECT ${CARD_SQL} FROM listing_card c ${DROPS_JOIN} WHERE c.id = $1`, [id]);
+  const row = r.rows[0];
+  return row ? { ...row, was_copy: h.canonical_id !== null } : null;
+}
+
+/**
+ * Up to `limit` similar flats that are cheaper, from the same set as the site's
+ * "similar" list (similar_pairs within the card's scope), with a verdict and
+ * no warning signal, best deal first.
+ */
+export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promise<CardRow[]> {
+  if (!card.sim_scope) return [];
+  const scope = SCOPES.indexOf(card.sim_scope);
+  const r = await db.query(
+    `SELECT ${CARD_SQL}, false AS was_copy
+     FROM similar_pairs(ARRAY[$1::int]) p
+     JOIN listing_card c ON c.id = p.match_id
+     ${DROPS_JOIN}
+     WHERE p.scope <= $2 AND p.mv < p.v AND c.verdict IS NOT NULL
+       AND NOT (c.offer_type <> 'Vând' AND c.sim_diff_pct <= -30 AND c.first_seen >= CURRENT_DATE - 3)
+     ORDER BY c.sim_diff_pct, c.id
+     LIMIT $3`,
+    [card.id, scope, limit],
+  );
+  return r.rows.map((x) => ({ ...x, was_copy: false }));
+}
+
+// ── Text ──────────────────────────────────────────────────────────────────
+
+const unit = (r: CardRow, d: Dict) =>
+  r.offer_type === "De închiriat pe zi" ? d.card.perDay : isRent(r.offer_type) ? d.card.perMonth : "€";
+
+/** "Apartament cu 2 camere" / "Garsonieră" / "Casă" */
+function what(r: CardRow, d: Dict, lang: Lang): string {
+  const kind = d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment;
+  if (r.property_kind !== "apartment") return kind;
+  if (r.rooms === 0) return d.card.studio;
+  if (!r.rooms) return kind;
+  return fmt(d.card.withRooms, { kind, n: r.rooms, rooms: plural(lang, r.rooms, d.card.rooms) });
+}
+
+export function headline(r: CardRow, d: Dict, lang: Lang): string {
+  return r.zone ? `${what(r, d, lang)}, ${r.zone}` : what(r, d, lang);
+}
+
+/** "52 m² · etaj 7/9" or "120 m² · teren 6 ari" */
+function sizeLine(r: CardRow, d: Dict): string {
+  const parts: string[] = [];
+  if (r.m2) parts.push(`${num(r.m2)} m²`);
+  if (r.floor !== null && r.kind_group === "apartments") {
+    parts.push(r.total_floors ? fmt(d.card.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.card.floor, { f: r.floor }));
+  }
+  if (r.land_area) parts.push(fmt(d.card.land, { n: String(r.land_area).replace(".", ",") }));
+  return parts.join(" · ");
+}
+
+/** "65 000 € · 1 250 €/m²" / "450 €/lună" */
+function priceLine(r: CardRow, d: Dict): string {
+  if (isRent(r.offer_type)) return `${num(r.price)} ${unit(r, d)}`;
+  return r.price_per_m2 ? `${num(r.price)} € · ${num(r.price_per_m2)} ${d.card.perM2}` : `${num(r.price)} €`;
+}
+
+/** The verdict sentence, or null when a signal says it instead (suspiciously cheap). */
+export function verdictLine(r: CardRow, d: Dict, signals: Signal[]): string | null {
+  if (signals.includes("suspicious_cheap")) return null;
+  const whatSimilar = r.kind_group === "houses" ? d.card.similar.houses : d.card.similar.apartments;
+  const pct = r.sim_diff_pct === null ? "" : String(Math.round(Math.abs(r.sim_diff_pct)));
+  if (r.verdict === "under") return fmt(d.card.under, { pct, what: whatSimilar });
+  if (r.verdict === "fair") return fmt(d.card.fair, { what: whatSimilar });
+  if (r.verdict === "over") return fmt(d.card.over, { pct, what: whatSimilar });
+  return d.card.none;
+}
+
+function typicalLine(r: CardRow, d: Dict, lang: Lang): string | null {
+  if (r.sim_median === null || r.sim_n === null || !r.sim_scope) return null;
+  const price = isRent(r.offer_type) ? `${num(r.sim_median)} ${unit(r, d)}` : `${num(r.sim_median)} ${d.card.perM2}`;
+  return fmt(d.card.typical, {
+    price, n: r.sim_n, ads: plural(lang, r.sim_n, d.card.ads), scope: d.card.scope[r.sim_scope],
+  });
+}
+
+function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
+  const out: string[] = [];
+  if (!r.active) out.push(d.card.inactive);
+  const time: string[] = [];
+  if (r.days !== null) {
+    time.push(r.days === 0 ? d.card.postedToday : fmt(d.card.onMarket, { n: r.days, days: plural(lang, r.days, d.card.days) }));
+  }
+  if (r.drops > 0) {
+    const amount = `${num(r.drop_total)} €`;
+    time.push(r.drops === 1
+      ? fmt(d.card.droppedOnce, { amount })
+      : fmt(d.card.droppedN, { n: r.drops, times: plural(lang, r.drops, d.card.times), amount }));
+  }
+  if (time.length) out.push(time.join(" · "));
+  if (r.repost_count > 0) {
+    const n = r.repost_count + 1;
+    out.push(fmt(d.card.copies, { n, times: plural(lang, n, d.card.times) }));
+  }
+  if (r.kind_group === "apartments" && r.floor !== null) {
+    if (r.floor === 1) out.push(d.card.groundFloor);
+    else if (r.total_floors && r.total_floors > 1 && r.floor === r.total_floors) out.push(d.card.topFloor);
+  }
+  return out.map((x) => `• ${x}`);
+}
+
+function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
+  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
+  const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
+  // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².
+  const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
+  return `${i + 1}. <a href="${listingUrl(r.id)}">${esc(label)}</a> – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;
+}
+
+/** The whole card (Telegram HTML), headline → price → verdict → warnings → facts → cheaper similar. */
+export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): string {
+  const signals = signalsOf(r);
+  const blocks: string[][] = [];
+  const head = [`<b>${esc(headline(r, d, lang))}</b>`, sizeLine(r, d), `<b>${priceLine(r, d)}</b>`].filter(Boolean);
+  if (r.was_copy) head.push(`<i>${d.card.wasCopy}</i>`);
+  blocks.push(head);
+  const verdict = verdictLine(r, d, signals);
+  const typical = typicalLine(r, d, lang);
+  blocks.push([verdict ? `<b>${verdict}</b>` : null, typical].filter((x): x is string => !!x));
+  blocks.push(warningLines(r, d));
+  blocks.push(factLines(r, d, lang));
+  if (similar.length) blocks.push([d.card.cheaper, ...similar.map((s, i) => similarLine(i, s, d, lang))]);
+  return blocks.filter((b) => b.length).map((b) => b.join("\n")).join("\n\n");
+}
+
+/** [Trimite cuiva] [Analiza completă] / [Anunțul original] */
+export function cardButtons(r: CardRow, d: Dict, lang: Lang): InlineKeyboard {
+  const verdict = verdictLine(r, d, signalsOf(r));
+  const shareText = [headline(r, d, lang), verdict].filter(Boolean).join(" · ");
+  const share = `https://t.me/share/url?url=${encodeURIComponent(listingUrl(r.id))}&text=${encodeURIComponent(shareText)}`;
+  return new InlineKeyboard()
+    .url(d.card.share, share)
+    .url(d.card.full, listingUrl(r.id))
+    .row()
+    .url(d.card.original, r.link);
+}
