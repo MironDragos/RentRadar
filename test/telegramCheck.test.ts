@@ -1,0 +1,209 @@
+// Bot v2, phase 2: "Verifică un preț" for ads in the database, warning signals, sharing.
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import type pg from "pg";
+import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
+import { botHarness } from "./helpers/telegram.js";
+import { adIdFromText } from "../src/telegram/link.js";
+import { signalsOf, warningLines, type SignalInput } from "../src/telegram/signals.js";
+import { cardButtons, cardText, cheaperSimilar, findCard } from "../src/telegram/card.js";
+import { ro } from "../src/telegram/i18n/ro.js";
+import { ru } from "../src/telegram/i18n/ru.js";
+
+describe("999.md links", () => {
+  it("finds the ad id wherever the link is", () => {
+    expect(adIdFromText("999.md/ro/12345678")).toBe("12345678");
+    expect(adIdFromText("https://999.md/ru/87654321")).toBe("87654321");
+    expect(adIdFromText("uite: https://m.999.md/ru/12345678?utm=x pls")).toBe("12345678");
+    expect(adIdFromText("https://www.999.md/ro/12345678#photos")).toBe("12345678");
+  });
+
+  it("refuses links that aren't an ad, and other sites", () => {
+    for (const bad of [
+      "https://999.md/ro/list/real-estate/apartments-and-rooms",
+      "https://evil.com/999.md/ro/12345678",
+      "https://999.md.evil.com/ro/12345678",
+      "12345678",
+      "salut",
+    ]) expect(adIdFromText(bad), bad).toBeNull();
+  });
+});
+
+const sig = (r: Partial<SignalInput>): SignalInput => ({
+  offer_type: "De închiriat lunar", verdict: "under", sim_median: 500, sim_n: 20, sim_diff_pct: -20, days: 10, junk: false, ...r,
+});
+
+describe("warning signals", () => {
+  it("flags prices more than half under similar flats, and junk prices, as suspicious", () => {
+    expect(signalsOf(sig({ verdict: null, sim_diff_pct: -60 }))).toEqual(["suspicious_cheap"]);
+    expect(signalsOf(sig({ verdict: null, sim_median: null, sim_n: null, sim_diff_pct: null, junk: true }))).toEqual(["suspicious_cheap"]);
+    // Few matches: no verdict, but not suspicious either.
+    expect(signalsOf(sig({ verdict: null, sim_n: 3, sim_diff_pct: -60 }))).toEqual([]);
+  });
+
+  it("flags new rents far under similar flats", () => {
+    expect(signalsOf(sig({ sim_diff_pct: -30, days: 3 }))).toEqual(["cheap_new"]);
+    expect(signalsOf(sig({ sim_diff_pct: -29, days: 0 }))).toEqual([]);
+    expect(signalsOf(sig({ sim_diff_pct: -40, days: 4 }))).toEqual([]);
+    expect(signalsOf(sig({ offer_type: "Vând", sim_diff_pct: -40, days: 0 }))).toEqual([]);
+  });
+
+  it("orders signals by how serious they are", () => {
+    expect(signalsOf(sig({ sim_diff_pct: -35, days: 1, reused_photos: true }))).toEqual(["reused_photos", "cheap_new"]);
+  });
+
+  it("always ends rent cards with the advance line, never sale cards", () => {
+    expect(warningLines(sig({}), ro)).toEqual(["Nu plăti niciodată avans înainte de vizionare."]);
+    expect(warningLines(sig({ sim_diff_pct: -35, days: 1 }), ru)).toEqual([
+      "⚠ Новое объявление и намного дешевле похожих: проверь внимательно.",
+      "Никогда не плати аванс до просмотра.",
+    ]);
+    expect(warningLines(sig({ offer_type: "Vând" }), ro)).toEqual([]);
+  });
+
+  it("uses the spec's wording", () => {
+    expect(ro.signals.suspicious_cheap).toBe("Preț suspect de mic: de obicei e o greșeală sau o momeală.");
+    expect(ru.signals.suspicious_cheap).toBe("Подозрительно низкая цена: обычно это ошибка или приманка.");
+    expect(ro.signals.reused_photos).toBe("Pozele apar și în alt anunț.");
+    expect(ru.signals.noAdvance).toBe("Никогда не плати аванс до просмотра.");
+  });
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => {
+    pool = getTestPool();
+    await resetTestDb(pool);
+  });
+  beforeEach(async () => {
+    await pool.query("TRUNCATE listing, price_history, tg_user, tg_event RESTART IDENTITY CASCADE");
+  });
+  afterAll(() => pool.end());
+
+  const HERE = { lat: 46.98, lon: 28.87 };
+  let ext = 10_000_000;
+  const ad = (r: Partial<SeedRow> & { price: number }) =>
+    seed(pool, { m2: 50, ...HERE, id_extern: String(ext++), first_date: "2026-11-01", ...r });
+  /** 9 flats at 1 000 €/m² in Botanica. */
+  const market = async () => {
+    for (let i = 0; i < 9; i++) await ad({ price: 50000 });
+  };
+  const refresh = () => pool.query("SELECT refresh_listing_card()");
+  const extOf = async (id: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [id])).rows[0].id_extern;
+  const text = async (id: number, lang: "ro" | "ru" = "ro") => {
+    const card = (await findCard(pool, await extOf(id)))!;
+    return cardText(card, await cheaperSimilar(pool, card), lang === "ro" ? ro : ru, lang);
+  };
+
+  it("shows the verdict, the typical price, the time on the market and real price drops", async () => {
+    await market();
+    const id = await ad({ price: 40000, floor: 4, total_floors: 9 });
+    await addDrop(pool, id, 45000, 42000, "2026-11-10");
+    await addDrop(pool, id, 42000, 40000, "2026-11-20");
+    await addDrop(pool, id, 400000, 40000, "2026-11-21"); // typo fix, not a drop
+    await refresh();
+    const t = await text(id);
+    expect(t).toContain("<b>Apartament cu 2 camere, Botanica</b>\n50 m² · etaj 4/9\n<b>40 000 € · 800 €/m²</b>");
+    expect(t).toContain("<b>Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
+    expect(t).toMatch(/• Pe piață de \d+ de zile · ieftinit de 2 ori \(−5 000 €\)/);
+    expect(t).not.toContain("avans"); // a sale
+    const ru_ = await text(id, "ru");
+    expect(ru_).toContain("Хорошая цена: на 20% дешевле похожих квартир");
+    expect(ru_).toContain("(9 объявлений в том же районе)");
+  });
+
+  it("answers a copy with the apartment's own card", async () => {
+    await market();
+    const first = await ad({ price: 48000, floor: 3, first_date: "2026-10-01" });
+    const copy = await ad({ price: 48000, floor: 3 });
+    await refresh();
+    const card = (await findCard(pool, await extOf(copy)))!;
+    expect(card).toMatchObject({ id: first, was_copy: true, repost_count: 1 });
+    const t = cardText(card, [], ro, "ro");
+    expect(t).toContain("Link-ul tău e o copie");
+    expect(t).toContain("• Același apartament e postat de 2 ori");
+  });
+
+  it("says when there aren't enough similar flats", async () => {
+    const id = await ad({ price: 50000 });
+    await refresh();
+    expect(await text(id)).toContain("Nu sunt destule anunțuri asemănătoare ca să compar prețul.");
+  });
+
+  it("calls a price far under similar flats suspicious instead of a deal", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const bait = await ad({ offer: "De închiriat lunar", price: 200 }); // 60% under
+    const junk = await ad({ price: 15000 }); // 300 €/m²: under the junk floor for sales
+    await refresh();
+    const t = await text(bait);
+    expect(t).toContain("⚠ Preț suspect de mic: de obicei e o greșeală sau o momeală.\nNu plăti niciodată avans înainte de vizionare.");
+    expect(t).not.toContain("Preț bun");
+    expect(t).not.toContain("Nu sunt destule");
+    expect(await text(junk)).toContain("⚠ Preț suspect de mic");
+  });
+
+  it("lists cheaper similar flats with a verdict and no warning, best first", async () => {
+    await market();
+    const target = await ad({ price: 48000 });
+    const good = await ad({ price: 42000 });
+    const better = await ad({ price: 40000 });
+    await ad({ price: 20000 }); // junk: never compared
+    await refresh();
+    const card = (await findCard(pool, await extOf(target)))!;
+    expect((await cheaperSimilar(pool, card)).map((x) => x.id)).toEqual([better, good]);
+    expect(await text(target)).toContain(`Mai ieftine și asemănătoare:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${better}">`);
+  });
+
+  it("has share, full analysis and original-ad buttons", async () => {
+    await market();
+    const id = await ad({ price: 40000 });
+    await refresh();
+    const card = (await findCard(pool, await extOf(id)))!;
+    const rows = cardButtons(card, ro, "ro").inline_keyboard.map((r) => r.map((b: any) => [b.text, b.url]));
+    expect(rows[0]![0]![0]).toBe("Trimite cuiva");
+    expect(decodeURIComponent(rows[0]![0]![1])).toContain(`url=https://rent-radar-front.vercel.app/anunt/${id}&text=Apartament cu 2 camere, Botanica · Preț bun`);
+    expect(rows[0]![1]).toEqual(["Analiza completă", `https://rent-radar-front.vercel.app/anunt/${id}`]);
+    expect(rows[1]![0]![0]).toBe("Anunțul original");
+  });
+
+  it("answers a pasted link with the card and records the check", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const id = await ad({ offer: "De închiriat lunar", price: 340, first_date: new Date().toISOString().slice(0, 10) });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say(`uite asta: https://999.md/ro/${await extOf(id)}?x=1`);
+    const p = b.last();
+    expect(p.text).toContain("Preț bun: cu 32% mai ieftin");
+    expect(p.text).toContain("⚠ Anunț nou și mult mai ieftin");
+    expect(p.parse_mode).toBe("HTML");
+    expect(p.link_preview_options).toEqual({ is_disabled: true }); // no photo seeded
+    const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind IN ('check','warning_shown') ORDER BY id");
+    expect(ev.rows).toEqual([
+      { kind: "check", payload: { in_db: true, verdict: "under", warnings: ["cheap_new"] } },
+      { kind: "warning_shown", payload: { signals: ["cheap_new"] } },
+    ]);
+  });
+
+  it("asks for a link, refuses other links, and says when an ad isn't in the database yet", async () => {
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("Verifică un preț");
+    expect(b.last().text).toBe(ro.check.askLink);
+    await b.say("https://999.md/ro/list/real-estate");
+    expect(b.last().text).toBe(ro.check.badLink);
+    await b.say("/verifica https://999.md/ro/99999999");
+    expect(b.last().text).toBe(ro.check.notInDb);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'check'");
+    expect(ev.rows).toEqual([{ payload: { in_db: false, verdict: null, warnings: [] } }]);
+  });
+
+  it("shows the cover photo above the card", async () => {
+    await market();
+    const id = await ad({ price: 40000, images: ["abc123.jpg"] });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say(`https://999.md/ro/${await extOf(id)}`);
+    expect(b.last().link_preview_options).toEqual({
+      url: "https://i.simpalsmedia.com/999.md/BoardImages/900x900/abc123.jpg", prefer_large_media: true, show_above_text: true,
+    });
+  });
+});

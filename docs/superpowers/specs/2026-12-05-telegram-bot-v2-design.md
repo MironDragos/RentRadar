@@ -108,7 +108,7 @@ A. Ad in our database (match `id_extern`). If it's a copy (`canonical_id` set), 
   [Trimite cuiva] [Analiza completă]
 ```
 
-- Verdict from `listing_card.verdict`, worded like the site: under ("Sub piață: −X%"), fair ("Preț corect"), over ("Peste piață: +X%"), none ("Nu sunt destule anunțuri asemănătoare ca să compar"). Exception: see "Suspiciously cheap" in 2b. Median line names its sample (`sim_n`) and scope (`sim_scope`: same zone / nearby / whole city). Rent and daily rent compare price, sales compare €/m².
+- Verdict from `listing_card.verdict`, in the Copy style: under ("Preț bun: cu X% mai ieftin decât apartamentele asemănătoare"), fair ("Preț corect: cam cât apartamentele asemănătoare"), over ("Prea scump: cu X% mai scump decât apartamentele asemănătoare"), none ("Nu sunt destule anunțuri asemănătoare ca să compar prețul."). Houses say "casele asemănătoare". The median line says "Prețul obișnuit". Exception: see "Suspiciously cheap" in 2b. Median line names its sample (`sim_n`) and scope (`sim_scope`: same zone / nearby / whole city). Rent and daily rent compare price, sales compare €/m².
 - Facts line only when they exist: days on market (`first_seen`), price drops (ignoring typo drops, as the view does), copies (`repost_count`), floor context ("etaj 1" / "ultimul etaj", plus "de obicei cu 10–15% mai ieftin"), heating type if we have it (e.g. "încălzire autonomă").
 - Cheaper and similar: up to 3 from the same set as `/v2/listings/:id/similar`, cheaper than this one, active, one per apartment, without any warning signal, by `sim_diff_pct`. None → line omitted.
 - "Analiza completă" opens `/anunt/<id>` on the site.
@@ -117,8 +117,8 @@ B. Ad not in our database: reply "Verific anunțul…", live `scrape(link)`. Gon
 
 ## 2b. Semnale de atenție
 Shown on the verdict card and as a badge in search results. At most 3 lines, most serious first:
-- **Suspiciously cheap**: `sim_median` exists but the verdict is NULL because the price is over 50% under similar ads (the typo/bait cut in `011_similar.sql`). Replaces the "not enough similar" wording: RO "Preț suspect de mic: de obicei e o greșeală sau o momeală." / RU "Подозрительно низкая цена: обычно это ошибка или приманка." Never shown as a deal.
-- **Very cheap and very new**: rent, `sim_diff_pct` ≤ −30 and first seen ≤ 3 days ago: RO "Anunț nou și mult sub piață: verifică-l cu atenție." / RU "Новое объявление и сильно ниже рынка: проверь внимательно."
+- **Suspiciously cheap**: `sim_median` exists but the verdict is NULL because the price is over 50% under similar ads (the typo/bait cut in `011_similar.sql`), or the price is under the site's junk floor (`notJunk()`: never compared, same case). Replaces the "not enough similar" wording: RO "Preț suspect de mic: de obicei e o greșeală sau o momeală." / RU "Подозрительно низкая цена: обычно это ошибка или приманка." Never shown as a deal.
+- **Very cheap and very new**: rent, `sim_diff_pct` ≤ −30 and first seen ≤ 3 days ago: RO "Anunț nou și mult mai ieftin decât cele asemănătoare: verifică-l cu atenție." / RU "Новое объявление и намного дешевле похожих: проверь внимательно."
 - **Reused photos**: an image file of this ad also appears in another active ad that is not one of its copies (different `canonical_id` group, or different zone/price/m²). RO "Pozele apar și în alt anunț." / RU "Эти фото есть и в другом объявлении." *(call: exact-filename match on `listing.images` only, no image hashing in this version. First check on real data that 999.md image ids repeat when photos are copied; if not, drop this signal and note it.)*
 - Always on rent cards, as the last line, even with no other signal: RO "Nu plăti niciodată avans înainte de vizionare." / RU "Никогда не плати аванс до просмотра."
 Log `warning_shown` with the signal names.

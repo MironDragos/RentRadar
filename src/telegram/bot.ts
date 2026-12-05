@@ -3,9 +3,12 @@
 // See docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md.
 import { Bot, type Context } from "grammy";
 import type { Pool } from "pg";
-import { SITE_URL } from "./format.js";
+import { cardButtons, cardText, cheaperSimilar, findCard } from "./card.js";
+import { coverPhoto, SITE_URL } from "./format.js";
 import { fmt, isLang, t, type Dict, type Lang } from "./i18n/index.js";
 import { langKeyboard, menuAction, menuKeyboard } from "./keyboards.js";
+import { adIdFromText, looksLikeLink } from "./link.js";
+import { signalsOf } from "./signals.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
 import { logEvent, setLang, touchUser } from "./users.js";
@@ -77,8 +80,40 @@ export function createBot(db: Pool, token: string): Bot<BotContext> {
 
   pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL })));
 
-  // Placeholders until their phases ship (2: check, 5: search, 6: watched, 8: budget).
-  pm.command(["verifica", "cauta", "buget", "urmarite"], soon);
+  // The price check: a 999.md ad link -> the verdict card.
+  const checkAd = async (ctx: BotContext & { chat: { id: number } }, idExtern: string) => {
+    const card = await findCard(db, idExtern);
+    if (!card) {
+      // Phase 4 checks ads we don't have yet live; until then, they come with the next night's scrape.
+      await logEvent(db, ctx.chat.id, "check", { in_db: false, verdict: null, warnings: [] });
+      return showMenu(ctx, ctx.d.check.notInDb);
+    }
+    const similar = await cheaperSimilar(db, card);
+    const signals = signalsOf(card);
+    await logEvent(db, ctx.chat.id, "check", { in_db: true, verdict: card.verdict, warnings: signals });
+    if (signals.length) await logEvent(db, ctx.chat.id, "warning_shown", { signals });
+    const photo = coverPhoto(card);
+    await ctx.reply(cardText(card, similar, ctx.d, ctx.lang), {
+      parse_mode: "HTML",
+      reply_markup: cardButtons(card, ctx.d, ctx.lang),
+      // The cover photo as a large preview above the text: one message, any length.
+      link_preview_options: photo
+        ? { url: photo, prefer_large_media: true, show_above_text: true }
+        : { is_disabled: true },
+    });
+  };
+
+  /** A message that is (or contains) a link: the card, or "I don't know this link". */
+  const onLink = async (ctx: BotContext & { chat: { id: number } }, text: string) => {
+    const id = adIdFromText(text);
+    if (id) return checkAd(ctx, id);
+    return showMenu(ctx, ctx.d.check.badLink);
+  };
+
+  pm.command("verifica", (ctx) => (ctx.match ? onLink(ctx, ctx.match) : showMenu(ctx, ctx.d.check.askLink)));
+
+  // Placeholders until their phases ship (5: search, 6: watched, 8: budget).
+  pm.command(["cauta", "buget", "urmarite"], soon);
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
@@ -98,11 +133,14 @@ export function createBot(db: Pool, token: string): Bot<BotContext> {
   });
 
   pm.on("message:text", async (ctx) => {
-    const action = menuAction(ctx.message.text);
+    const text = ctx.message.text;
+    if (adIdFromText(text) || looksLikeLink(text)) return onLink(ctx, text);
+    const action = menuAction(text);
     if (action === "switchLang") {
       await switchTo(ctx, ctx.lang === "ro" ? "ru" : "ro");
       return showMenu(ctx, ctx.d.start.langPicked);
     }
+    if (action === "check") return showMenu(ctx, ctx.d.check.askLink);
     if (action) return soon(ctx);
     return showMenu(ctx, ctx.d.menu.hint);
   });
