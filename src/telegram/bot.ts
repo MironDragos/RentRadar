@@ -3,7 +3,7 @@
 // See docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md.
 import { Bot, type Context, type InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
-import { cardButtons, cardText, cheaperSimilar, findCard } from "./card.js";
+import { cardText, cheaperSimilar, findCard } from "./card.js";
 import { coverPhoto, SITE_URL } from "./format.js";
 import { fmt, isLang, t, type Dict, type Lang } from "./i18n/index.js";
 import { langKeyboard, menuAction, menuKeyboard } from "./keyboards.js";
@@ -12,6 +12,7 @@ import { signalsOf } from "./signals.js";
 import { liveEstimate, type Scrape } from "./estimate.js";
 import type { CardRow } from "./card.js";
 import { findCardById } from "./card.js";
+import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
   countDeals, decodeSearch, findDeals, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
 } from "./search.js";
@@ -93,13 +94,13 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
 
   // The price check: a 999.md ad link -> the verdict card.
   /** The card as message options: HTML, buttons, cover photo as a large preview above the text. */
-  const cardMessage = (ctx: BotContext, card: CardRow, similar: CardRow[]) => {
+  const cardMessage = (ctx: BotContext, card: CardRow, similar: CardRow[], watched = false) => {
     const photo = coverPhoto(card);
     return {
       text: cardText(card, similar, ctx.d, ctx.lang),
       opts: {
         parse_mode: "HTML" as const,
-        reply_markup: cardButtons(card, ctx.d, ctx.lang),
+        reply_markup: cardButtonsWithWatch(card, ctx.d, ctx.lang, watched),
         link_preview_options: photo
           ? { url: photo, prefer_large_media: true, show_above_text: true }
           : { is_disabled: true },
@@ -118,7 +119,7 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     const card = await findCard(db, idExtern);
     if (card) {
       await logCheck(ctx.chat.id, card, true);
-      const m = cardMessage(ctx, card, await cheaperSimilar(db, card));
+      const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
       await ctx.reply(m.text, m.opts);
       return;
     }
@@ -184,12 +185,49 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     if (!card) return ctx.answerCallbackQuery({ text: ctx.d.card.inactive });
     await ctx.answerCallbackQuery();
     await logEvent(db, ctx.chat.id, "open_listing", { id: card.id });
-    const m = cardMessage(ctx, card, await cheaperSimilar(db, card));
+    const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
     await ctx.reply(m.text, m.opts);
   });
 
-  // Placeholders until their phases ship (6: watched, 8: budget).
-  pm.command(["buget", "urmarite"], soon);
+  // ── Urmărește ──
+  const showWatches = async (ctx: BotContext & { chat: { id: number } }, edit = false) => {
+    const s = watchesScreen(await listWatches(db, ctx.chat.id), ctx.d, ctx.lang);
+    const opts = { parse_mode: "HTML" as const, reply_markup: s.kb, ...noPreview };
+    return edit ? ctx.editMessageText(s.text, opts) : ctx.reply(s.text, opts);
+  };
+  pm.command("urmarite", (ctx) => showWatches(ctx));
+
+  pm.callbackQuery(/^f:([+-]):(\d{1,9})$/, async (ctx) => {
+    const card = await findCardById(db, Number(ctx.match[2]));
+    if (!card) return ctx.answerCallbackQuery({ text: ctx.d.card.inactive });
+    let watched: boolean;
+    if (ctx.match[1] === "+") {
+      const res = await addWatch(db, ctx.chat.id, card);
+      if (res === "limit") return ctx.answerCallbackQuery({ text: ctx.d.watch.limit, show_alert: true });
+      if (res === "added") await logEvent(db, ctx.chat.id, "watch_add", { id: card.id });
+      await ctx.answerCallbackQuery({ text: ctx.d.watch.addedToast });
+      watched = true;
+    } else {
+      await removeWatch(db, ctx.chat.id, card.id);
+      await logEvent(db, ctx.chat.id, "watch_remove", { id: card.id });
+      await ctx.answerCallbackQuery({ text: ctx.d.watch.removedToast });
+      watched = false;
+    }
+    await ctx.editMessageReplyMarkup({ reply_markup: cardButtonsWithWatch(card, ctx.d, ctx.lang, watched) }).catch(() => {
+      // "message is not modified": pressed twice.
+    });
+  });
+
+  pm.callbackQuery(/^f:x:(\d{1,9})$/, async (ctx) => {
+    const id = Number(ctx.match[1]);
+    await removeWatch(db, ctx.chat.id, id);
+    await logEvent(db, ctx.chat.id, "watch_remove", { id });
+    await ctx.answerCallbackQuery({ text: ctx.d.watch.removedToast });
+    await showWatches(ctx, true).catch(() => {});
+  });
+
+  // Placeholder until its phase ships (8: budget).
+  pm.command("buget", soon);
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
@@ -218,6 +256,7 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     }
     if (action === "check") return showMenu(ctx, ctx.d.check.askLink);
     if (action === "search") return startSearch(ctx);
+    if (action === "watched") return showWatches(ctx);
     if (action) return soon(ctx);
     return showMenu(ctx, ctx.d.menu.hint);
   });

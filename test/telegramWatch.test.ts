@@ -1,0 +1,154 @@
+// Bot v2, phase 6: "Urmărește" and the nightly watch check.
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import type pg from "pg";
+import { Api } from "grammy";
+import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { seed, type SeedRow } from "./helpers/seed.js";
+import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
+import { MAX_WATCHES, checkWatches } from "../src/telegram/watch.js";
+import type { Check } from "../src/telegram/verify.js";
+import { ro } from "../src/telegram/i18n/ro.js";
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => {
+    pool = getTestPool();
+    await resetTestDb(pool);
+  });
+  beforeEach(async () => {
+    await pool.query("TRUNCATE listing, price_history, tg_user, tg_event, tg_watch RESTART IDENTITY CASCADE");
+  });
+  afterAll(() => pool.end());
+
+  const HERE = { lat: 46.98, lon: 28.87 };
+  let ext = 20_000_000;
+  const ad = (r: Partial<SeedRow> & { price: number }) =>
+    seed(pool, { m2: 50, ...HERE, id_extern: String(ext++), first_date: "2026-11-01", ...r });
+  const refresh = () => pool.query("SELECT refresh_listing_card()");
+  const extOf = async (id: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [id])).rows[0].id_extern;
+  const setPrice = (id: number, price: number) => pool.query("UPDATE listing SET price = $2 WHERE id = $1", [id, price]);
+  const buttons = (p: any) => p.reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data ?? x.url]);
+  const watches = async () => (await pool.query("SELECT chat_id::int, listing_id, last_notified_price::float AS last FROM tg_watch ORDER BY 1, 2")).rows;
+
+  /** One person (chat 42) following a 50 000 € flat. */
+  const following = async (r: Partial<SeedRow> = {}) => {
+    const id = await ad({ price: 50000, floor: 3, total_floors: 9, ...r });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say(`https://999.md/ro/${await extOf(id)}`);
+    await b.press(`f:+:${id}`);
+    return { id, b };
+  };
+
+  const nightly = async (verify: Check = "ok", blocked: number[] = []) => {
+    const calls: Call[] = [];
+    const api = new Api("123:test");
+    fakeApi({ api }, calls, blocked);
+    const sum = await checkWatches(pool, api, async () => verify);
+    return { sum, sent: calls.filter((c) => c.method === "sendMessage").map((c) => c.payload) };
+  };
+
+  it("follows from the card, shows it under Urmărite, and unfollows", async () => {
+    const id = await ad({ price: 50000 });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say(`https://999.md/ro/${await extOf(id)}`);
+    expect(buttons(b.last()).at(-1)).toEqual(["♡ Urmărește", `f:+:${id}`]);
+
+    await b.press(`f:+:${id}`);
+    const edit = b.calls.filter((c) => c.method === "editMessageReplyMarkup").at(-1)!.payload;
+    expect(buttons(edit).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+    expect(b.calls.filter((c) => c.method === "answerCallbackQuery").at(-1)!.payload.text).toBe(ro.watch.addedToast);
+    expect(await watches()).toEqual([{ chat_id: 42, listing_id: id, last: 50000 }]);
+
+    await b.say(`https://999.md/ro/${await extOf(id)}`); // the card again: already followed
+    expect(buttons(b.last()).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+
+    await setPrice(id, 48000);
+    await refresh();
+    await b.say("Urmărite");
+    expect(b.last().text).toContain(`1. <a href="https://rent-radar-front.vercel.app/anunt/${id}">Apartament cu 2 camere, Botanica</a> – 48 000 € (−2 000 € de când urmărești)`);
+    expect(buttons(b.last())).toEqual([["1", `o:${id}`], ["Scoate 1", `f:x:${id}`]]);
+
+    await b.press(`f:x:${id}`);
+    expect(b.last().text).toBe(ro.watch.empty);
+    expect(await watches()).toEqual([]);
+    const ev = await pool.query("SELECT kind FROM tg_event WHERE kind LIKE 'watch%' ORDER BY id");
+    expect(ev.rows.map((r) => r.kind)).toEqual(["watch_add", "watch_remove"]);
+  });
+
+  it(`stops at ${MAX_WATCHES} apartments`, async () => {
+    const ids: number[] = [];
+    for (let i = 0; i <= MAX_WATCHES; i++) ids.push(await ad({ price: 50000 + i }));
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("/start");
+    for (const id of ids) await b.press(`f:+:${id}`);
+    expect((await watches()).length).toBe(MAX_WATCHES);
+    const last = b.calls.filter((c) => c.method === "answerCallbackQuery").at(-1)!.payload;
+    expect(last).toMatchObject({ text: ro.watch.limit, show_alert: true });
+  });
+
+  it("tells about a real price drop once, with the card, and ignores typos", async () => {
+    const { id } = await following();
+    await setPrice(id, 47000);
+    await refresh();
+    let n = await nightly();
+    expect(n.sent).toHaveLength(1);
+    expect(n.sent[0].text).toMatch(/^<b>S-a ieftinit apartamentul urmărit: 50 000 € → 47 000 € \(−3 000 €\)<\/b>\n\n<b>Apartament cu 2 camere/);
+    expect(n.sent[0].chat_id).toBe(42);
+    expect(buttons(n.sent[0]).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+    expect((await nightly()).sent).toHaveLength(0); // told already
+
+    await setPrice(id, 4700); // a missing zero
+    await refresh();
+    expect((await nightly()).sent).toHaveLength(0);
+    expect((await watches())[0].last).toBe(47000);
+  });
+
+  it("measures a drop from the higher price after a rise", async () => {
+    const { id } = await following();
+    await setPrice(id, 52000);
+    await refresh();
+    expect((await nightly()).sent).toHaveLength(0);
+    await setPrice(id, 51000);
+    await refresh();
+    const n = await nightly();
+    expect(n.sent[0].text).toContain("52 000 € → 51 000 € (−1 000 €)");
+  });
+
+  it("says when the apartment is gone, only when 999.md confirms it", async () => {
+    const { id } = await following();
+    await pool.query("UPDATE listing SET active = false WHERE id = $1", [id]);
+    await refresh();
+    expect((await nightly("unknown")).sent).toHaveLength(0);
+    expect((await nightly("ok")).sent).toHaveLength(0); // still online, our data is behind
+    expect(await watches()).toHaveLength(1);
+    const n = await nightly("gone");
+    expect(n.sent[0].text).toBe(`${ro.watch.gone}\nhttps://999.md/ro/${await extOf(id)}`);
+    expect(await watches()).toEqual([]);
+    expect(n.sum).toMatchObject({ gone: 1 });
+  });
+
+  it("follows the flat into a new copy when the first ad goes away", async () => {
+    const { id } = await following();
+    await pool.query("UPDATE listing SET active = false WHERE id = $1", [id]);
+    const copy = await ad({ price: 49000, floor: 3, total_floors: 9 }); // same flat, posted again, cheaper
+    await refresh();
+    const n = await nightly("gone");
+    expect(await watches()).toEqual([{ chat_id: 42, listing_id: copy, last: 49000 }]);
+    expect(n.sent).toHaveLength(1);
+    expect(n.sent[0].text).toContain("50 000 € → 49 000 €");
+    expect(n.sum).toMatchObject({ moved: 1, dropped: 1, gone: 0 });
+  });
+
+  it("marks people who blocked the bot and stops writing to them", async () => {
+    const { id } = await following();
+    await setPrice(id, 47000);
+    await refresh();
+    const n = await nightly("ok", [42]);
+    expect(n.sum.blocked).toBe(1);
+    expect((await pool.query("SELECT active FROM tg_user WHERE chat_id = 42")).rows[0].active).toBe(false);
+    expect((await nightly()).sum.checked).toBe(0);
+  });
+});

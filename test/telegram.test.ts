@@ -152,7 +152,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
       users: 3, new7: 1, active7: 1,
       bySource: [{ source: "fb", n: 2 }, { source: null, n: 1 }],
       uses7: [{ kind: "check", n: 2 }, { kind: "search", n: 1 }],
-      checks7: 2, checksInDb: 1, checksWarned: 1, watches: null,
+      checks7: 2, checksInDb: 1, checksWarned: 1, watches: 0,
     });
     const text = statsText(s, ro);
     expect(text).toContain("• direct: 1");
