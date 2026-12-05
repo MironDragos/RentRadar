@@ -154,6 +154,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     expect(await text(target)).toContain(`Mai ieftine și asemănătoare:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${better}">`);
   });
 
+  it("warns when a rent's photos are in an unrelated ad, not in a copy of the same flat", async () => {
+    const rent = (r: Partial<SeedRow>) => ad({ offer: "De închiriat lunar", price: 500, ...r });
+    const reused = async (id: number) => (await findCard(pool, await extOf(id)))!.reused_photos;
+    const a = await rent({ images: ["p1.jpg", "p2.jpg"], floor: 2 });
+    const copyOfA = await rent({ images: ["p1.jpg"], floor: 2 }); // same flat: a copy
+    const b = await rent({ images: ["p3.jpg"] });
+    const elsewhere = await rent({ images: ["p3.jpg"], zone: "Centru" }); // b's photos in another zone
+    const c = await rent({ images: ["p4.jpg"], price: 600 });
+    const bait = await rent({ images: ["p4.jpg"], price: 450 }); // 25% cheaper than c, same zone
+    const d = await rent({ images: ["p5.jpg"], price: 500 });
+    await rent({ images: ["p5.jpg"], price: 480 }); // same zone, 4% cheaper: same flat relisted
+    const e = await rent({ images: ["p6.jpg"] });
+    await rent({ images: ["p6.jpg"], zone: "Centru", active: false }); // gone
+    const sale = await ad({ price: 50000, images: ["p7.jpg"] });
+    await ad({ price: 50000, images: ["p7.jpg"], zone: "Centru" }); // sales: never
+    await refresh();
+    expect(await reused(a)).toBe(false);
+    expect(await reused(copyOfA)).toBe(false);
+    expect([await reused(b), await reused(elsewhere)]).toEqual([true, true]);
+    expect([await reused(c), await reused(bait)]).toEqual([false, true]);
+    expect(await reused(d)).toBe(false);
+    expect(await reused(e)).toBe(false);
+    expect(await reused(sale)).toBe(false);
+    expect(await text(bait)).toContain("⚠ Pozele apar și în alt anunț.");
+  });
+
   it("has share, full analysis and original-ad buttons", async () => {
     await market();
     const id = await ad({ price: 40000 });

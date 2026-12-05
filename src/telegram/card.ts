@@ -43,6 +43,19 @@ export type CardRow = {
 
 const SCOPES = ["zone", "2km", "city"] as const;
 
+/**
+ * Rents only: a photo file of this ad is also in another active rent ad that
+ * isn't a copy of the same flat, and that ad is in another zone or this one is
+ * at least 15% cheaper. That is how fake listings look (real photos, bait price).
+ * Sales are left out: agencies post the same flat in several zones on purpose.
+ * Checked on production data on 2026-12-05: about 7% of rents.
+ */
+export const reusedPhotosSql = (a: string) => `(${a}.offer_type <> 'Vând' AND ${a}.images IS NOT NULL AND EXISTS (
+  SELECT 1 FROM listing_card o
+  WHERE o.active AND o.images && ${a}.images AND o.offer_type = ${a}.offer_type
+    AND coalesce(o.canonical_id, o.id) <> coalesce(${a}.canonical_id, ${a}.id)
+    AND (o.zone IS DISTINCT FROM ${a}.zone OR ${a}.price <= o.price * 0.85)))`;
+
 /** What a card needs from listing_card, for the row aliased c. */
 const CARD_SQL = `
   c.id, c.offer_type, c.property_kind, c.kind_group, c.zone, c.rooms,
@@ -51,7 +64,7 @@ const CARD_SQL = `
   c.sim_median::float AS sim_median, c.sim_diff_pct::float AS sim_diff_pct, c.sim_n, c.sim_scope,
   (CURRENT_DATE - c.first_seen)::int AS days, coalesce(c.repost_count, 0)::int AS repost_count,
   (c.price_per_m2 IS NOT NULL AND NOT (${notJunk("c.price_per_m2", "c.kind_group", "c.offer_type")})) AS junk,
-  false AS reused_photos,
+  ${reusedPhotosSql("c")} AS reused_photos,
   coalesce(d.n, 0)::int AS drops, coalesce(d.total, 0)::float AS drop_total`;
 
 const DROPS_JOIN = `
@@ -89,6 +102,7 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
      ${DROPS_JOIN}
      WHERE p.scope <= $2 AND p.mv < p.v AND c.verdict IS NOT NULL
        AND NOT (c.offer_type <> 'Vând' AND c.sim_diff_pct <= -30 AND c.first_seen >= CURRENT_DATE - 3)
+       AND NOT ${reusedPhotosSql("c")}
      ORDER BY c.sim_diff_pct, c.id
      LIMIT $3`,
     [card.id, scope, limit],
