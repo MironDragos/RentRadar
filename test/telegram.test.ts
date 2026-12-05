@@ -40,14 +40,12 @@ describe("bot i18n", () => {
 
   it("uses the greetings from the spec", () => {
     expect(ro.start.greeting).toBe(
-      "Salut! Te ajut să nu plătești prea mult pentru o locuință în Chișinău.\n\n" +
-        "• Trimite-mi un link de pe 999.md și îți spun dacă prețul e bun.\n" +
-        "• Sau caută direct ofertele care sunt sub prețul pieței.",
+      "Trimite-mi un link de pe 999.md. Îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
+        "Sau apasă „Caută acum” ca să vezi doar anunțurile sub prețul pieței.",
     );
     expect(ru.start.greeting).toBe(
-      "Привет! Помогу не переплатить за жильё в Кишинёве.\n\n" +
-        "• Пришли ссылку с 999.md, и я скажу, хорошая ли цена.\n" +
-        "• Или ищи сразу предложения ниже рынка.",
+      "Пришли ссылку на объявление с 999.md. Скажу, ниже, на уровне или выше цена, чем у похожих объявлений в Кишинёве.\n\n" +
+        "Или нажми «Искать сейчас», чтобы видеть только объявления ниже рынка.",
     );
   });
 
@@ -251,12 +249,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     const b = await botWith({ id: 42 });
     await b.say("/start");
     await b.say("Искать сейчас"); // an old Russian keyboard still on screen
-    expect(b.last().text).toContain("Funcția asta vine în curând");
+    expect(b.last().text).toContain("Nu e gata încă");
     await b.say("Limba: RU");
     expect(b.last().text).toBe(ru.start.langPicked);
     expect(menuRows(b.last())[1]).toEqual(["Отслеживаемые", "Язык: RO"]);
     await b.say("/cauta");
-    expect(b.last().text).toContain("Эта функция скоро появится");
+    expect(b.last().text).toContain("Это ещё не готово");
     await b.say("ceva oarecare");
     expect(b.last().text).toBe(ru.menu.hint);
   });
@@ -274,7 +272,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await pool.query("INSERT INTO tg_user (chat_id) VALUES (42)");
     const b = await botWith({ id: 42 }); // no language_code from Telegram
     await b.say("Caută acum");
-    expect(b.last().text).toContain("Funcția asta vine în curând");
+    expect(b.last().text).toContain("Nu e gata încă");
   });
 
   it("shows /stats to the owner only", async () => {

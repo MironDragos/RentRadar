@@ -2,10 +2,9 @@
 export const ro = {
   start: {
     greeting:
-      "Salut! Te ajut să nu plătești prea mult pentru o locuință în Chișinău.\n\n" +
-      "• Trimite-mi un link de pe 999.md și îți spun dacă prețul e bun.\n" +
-      "• Sau caută direct ofertele care sunt sub prețul pieței.",
-    langPicked: "Gata, vorbim în română. Alege din meniul de jos.",
+      "Trimite-mi un link de pe 999.md. Îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
+      "Sau apasă „Caută acum” ca să vezi doar anunțurile sub prețul pieței.",
+    langPicked: "Limba: română.",
   },
   lang: { ro: "Română", ru: "Русский" },
   menu: {
@@ -13,16 +12,16 @@ export const ro = {
     search: "Caută acum",
     watched: "Urmărite",
     switchLang: "Limba: RU",
-    soon: "Funcția asta vine în curând. Până atunci, toate ofertele sunt pe site: {url}",
-    hint: "Alege din meniul de jos.",
+    soon: "Nu e gata încă. Deocamdată, anunțurile sub prețul pieței sunt pe site: {url}",
+    hint: "Folosește butoanele de jos.",
   },
   help:
-    "RentRadar verifică anunțurile de locuințe din Chișinău de pe 999.md și îți spune dacă prețul e bun, " +
-    "comparat cu anunțurile asemănătoare (aceeași zonă, aceleași camere, suprafață apropiată).\n\n" +
-    "/verifica – verifică prețul unui anunț\n/cauta – ofertele sub prețul pieței\n" +
-    "/urmarite – apartamentele pe care le urmărești\n/limba – schimbă limba\n\n" +
+    "• Verifică un preț: trimiți un link de pe 999.md și îți spun dacă prețul e sub, la sau peste piață.\n" +
+    "• Caută acum: doar anunțurile sub prețul pieței.\n" +
+    "• Urmărite: apartamentele salvate. Îți scriu când se ieftinesc sau dispar.\n\n" +
+    "Compar fiecare anunț cu altele din aceeași zonă, cu același număr de camere și o suprafață apropiată.\n\n" +
     "Site: {url}",
-  oldButton: "Butonul ăsta nu mai e activ. Folosește meniul de jos.",
+  oldButton: "Butonul ăsta nu mai funcționează. Folosește butoanele de jos.",
   error: "Ceva n-a mers, încearcă din nou.",
   commands: [
     { command: "start", description: "Pornește botul" },
@@ -34,18 +33,16 @@ export const ro = {
   ],
   /** Shown in an empty chat, before Start (max 512 chars). */
   description:
-    "Îți spun dacă prețul unei locuințe din Chișinău e bun.\n\n" +
-    "Trimite-mi un link de pe 999.md: îl compar cu anunțurile asemănătoare, " +
-    "îți arăt cât e pe piață, dacă s-a ieftinit și dacă e postat de mai multe ori. " +
-    "Sau caută direct ofertele sub prețul pieței.",
+    "Trimite un link de pe 999.md și îți spun dacă prețul e sub, la sau peste cel al anunțurilor asemănătoare din Chișinău.\n\n" +
+    "Vezi și de câte zile e anunțul pe piață, dacă s-a ieftinit și dacă e postat de mai multe ori.",
   /** Profile and shared links (max 120 chars). */
-  shortDescription: "E bun prețul? Trimite un link de pe 999.md și îți spun. Chirii și vânzări în Chișinău.",
+  shortDescription: "Prețul unui anunț de pe 999.md, comparat cu anunțuri asemănătoare din Chișinău.",
   announce:
-    "Botul RentRadar s-a schimbat.\n\n" +
-    "Nu mai trimit alerte. De acum:\n" +
-    "• trimite-mi orice link de pe 999.md și îți spun dacă prețul e bun;\n" +
-    "• caută ofertele sub prețul pieței, cu câteva butoane.\n\n" +
-    "Totul e gratuit. Alege din meniul de jos.",
+    "Botul s-a schimbat: nu mai trimite alerte.\n\n" +
+    "Acum:\n" +
+    "• trimiți un link de pe 999.md și îți spun dacă prețul e sub, la sau peste piață;\n" +
+    "• cauți doar anunțurile sub prețul pieței.\n\n" +
+    "Butoanele sunt mai jos.",
   stats: {
     title: "Statistici bot",
     users: "Utilizatori: {total} · noi în 7 zile: {new7} · activi în 7 zile: {active7}",
