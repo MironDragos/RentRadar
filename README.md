@@ -103,13 +103,13 @@ The scraper is meant to run on a schedule (see `.github/workflows/scrape.yml`), 
 
 ## Telegram bot
 
-Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot). People save an alert (offer, zone, rooms, max price) and get the new deals that match it: whole apartments at least 20% under similar ones (`TG_ALERT_MIN_DISCOUNT`; the site itself shows everything from 10%, `verdict = 'under'` in `listing_card`).
+Live as [@RadarChirii_bot](https://t.me/RadarChirii_bot): the analysis layer on top of 999.md, in Romanian and Russian. Design: `docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md`; plan and progress by phase: `docs/superpowers/plans/2026-12-05-telegram-bot-v2.md`.
 
-- `src/telegram/bot.ts`: commands and buttons (`/start`, `/alerta`, `/alertele_mele`, `/stop`, `/ajutor`). The "new alert" menu keeps its state in the buttons, so it works on a serverless webhook.
-- `src/telegram/alerts.ts`: runs at the end of every scrape (`src/index.ts`) and sends what is new since the last run. Nobody gets the same flat twice, even when an agency posts it many times (`tg_sent.offer_key`).
-- `src/telegram/verify.ts`: each deal is re-read on 999.md right before it is sent; ads that are gone or changed (price, zone, size, rooms) are skipped and the next deal is taken (at most `TG_MAX_CHECKS` = 400 reads a run).
-- Free users: 1 saved alert, 10 listings in total (`TG_FREE_SAVED_ALERTS`, `TG_FREE_LISTINGS`). Paid users have no quota: `UPDATE tg_user SET paid = true WHERE chat_id = ...`.
-- Tables: `src/db/migration/012_telegram.sql`, `013_telegram_dedup.sql`.
+- `src/telegram/bot.ts`: handlers. Menu under the chat (`keyboards.ts`), commands `/start`, `/verifica`, `/cauta`, `/urmarite`, `/limba`, `/ajutor`; `/stats` for the owner (`ADMIN_CHAT_ID`).
+- `src/telegram/i18n/{ro,ru}.ts`: every text the bot sends. First language from Telegram (`ru`, `uk`, `be` → Russian, else Romanian).
+- `src/telegram/users.ts`: users (`lang`, `source` from `t.me/<bot>?start=<source>`, `last_seen_at`) and usage events (`tg_event`).
+- `src/telegram/verify.ts`: re-reads an ad on 999.md (gone / changed).
+- Tables: `012_telegram.sql`, `013_telegram_dedup.sql`, `016_telegram_v2.sql`. The v1 alert tables (`tg_alert`, `tg_sent`) are kept with their data but no longer used.
 
 Setup:
 
@@ -119,13 +119,14 @@ TELEGRAM_BOT_TOKEN=...          # from @BotFather
 TELEGRAM_WEBHOOK_SECRET=...     # any long random string
 API_URL=https://rentradar-api.vercel.app
 SITE_URL=https://rent-radar-front.vercel.app
-TG_CONTACT=@your_username       # optional, shown when the free alerts run out
+ADMIN_CHAT_ID=...               # your chat id: /stats answers only you
 
-npm run bot           # local: long polling (use a separate test bot token)
-npm run bot:webhook   # production: point Telegram at API_URL/telegram, set the command menu and descriptions
+npm run bot            # local: long polling (use a separate test bot token)
+npm run bot:webhook    # production: point Telegram at API_URL/telegram, set commands and descriptions (ro + ru)
+npm run bot:announce   # once: tell existing users the bot changed (safe to re-run)
 ```
 
-On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `SITE_URL`. In GitHub (Settings → Secrets) add `TELEGRAM_BOT_TOKEN` so the nightly scrape can send alerts.
+On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SITE_URL` and `ADMIN_CHAT_ID`.
 
 ## Notes on scope
 
