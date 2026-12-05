@@ -1,7 +1,7 @@
 // The RentRadar Telegram bot (v2): handlers only. Used by both the local poller
 // (poll.ts) and the webhook route on the API (webhook.ts).
 // See docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md.
-import { Bot, type Context } from "grammy";
+import { Bot, type Context, type InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
 import { cardButtons, cardText, cheaperSimilar, findCard } from "./card.js";
 import { coverPhoto, SITE_URL } from "./format.js";
@@ -11,6 +11,10 @@ import { adIdFromText, looksLikeLink } from "./link.js";
 import { signalsOf } from "./signals.js";
 import { liveEstimate, type Scrape } from "./estimate.js";
 import type { CardRow } from "./card.js";
+import { findCardById } from "./card.js";
+import {
+  countDeals, decodeSearch, findDeals, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
+} from "./search.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
 import { logEvent, setLang, touchUser } from "./users.js";
@@ -140,8 +144,52 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
 
   pm.command("verifica", (ctx) => (ctx.match ? onLink(ctx, ctx.match) : showMenu(ctx, ctx.d.check.askLink)));
 
-  // Placeholders until their phases ship (5: search, 6: watched, 8: budget).
-  pm.command(["cauta", "buget", "urmarite"], soon);
+  // ── Caută acum ──
+  const startSearch = (ctx: BotContext) => {
+    const p = servicePicker(ctx.d);
+    return ctx.reply(p.text, { reply_markup: p.kb });
+  };
+  pm.command("cauta", startSearch);
+
+  /** Edits the search message; "message is not modified" (same button twice) is fine. */
+  const editScreen = (ctx: BotContext, screen: { text: string; kb: InlineKeyboard }) =>
+    ctx.editMessageText(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview }).catch((err) => {
+      if (!String(err?.description ?? err).includes("message is not modified")) throw err;
+    });
+
+  pm.callbackQuery("c:s", async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await editScreen(ctx, servicePicker(ctx.d));
+  });
+
+  pm.callbackQuery(/^c:/, async (ctx) => {
+    const q = decodeSearch(ctx.callbackQuery.data);
+    if (!q) return ctx.answerCallbackQuery({ text: ctx.d.oldButton });
+    await ctx.answerCallbackQuery();
+    const { view, state } = q;
+    if (view === "z") return editScreen(ctx, zonesScreen(state, ctx.d));
+    if (view === "r") return editScreen(ctx, roomsScreen(state, ctx.d));
+    if (view === "p") return editScreen(ctx, priceScreen(state, ctx.d));
+    if (view === "k") return editScreen(ctx, searchCard(state, await countDeals(db, state), ctx.d, ctx.lang));
+    const res = await findDeals(db, state);
+    await logEvent(db, ctx.chat.id, "search", {
+      svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: state.page, results: res.total,
+    });
+    return editScreen(ctx, resultsScreen(state, res, ctx.d, ctx.lang));
+  });
+
+  // A number in the results: that listing's card, as a new message.
+  pm.callbackQuery(/^o:(\d{1,9})$/, async (ctx) => {
+    const card = await findCardById(db, Number(ctx.match[1]));
+    if (!card) return ctx.answerCallbackQuery({ text: ctx.d.card.inactive });
+    await ctx.answerCallbackQuery();
+    await logEvent(db, ctx.chat.id, "open_listing", { id: card.id });
+    const m = cardMessage(ctx, card, await cheaperSimilar(db, card));
+    await ctx.reply(m.text, m.opts);
+  });
+
+  // Placeholders until their phases ship (6: watched, 8: budget).
+  pm.command(["buget", "urmarite"], soon);
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
@@ -169,6 +217,7 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
       return showMenu(ctx, ctx.d.start.langPicked);
     }
     if (action === "check") return showMenu(ctx, ctx.d.check.askLink);
+    if (action === "search") return startSearch(ctx);
     if (action) return soon(ctx);
     return showMenu(ctx, ctx.d.menu.hint);
   });

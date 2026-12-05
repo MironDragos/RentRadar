@@ -140,8 +140,9 @@ One message that edits itself; state in callback data, e.g. `c:<svc>:<zoneMask>:
   "1. Botanica, 2 camere, 54 m² – 320 €/lună (−27%)" … + [1] [2] [3] [4] [5] / [← Filtre] [Mai multe →]
   A number opens that apartment as the verdict card from section 2.
 - Filter: `verdict = 'under'`, active, `canonical_id IS NULL`, city Chișinău, ordered by `sim_diff_pct`. Threshold = the site's 10% *(call)*. "Suspiciously cheap" listings never appear (verdict is NULL). Listings with another signal get "⚠" before the line and sort after unflagged listings in the same 10-point discount band *(call)*.
-- No results → "Nimic sub piață acum cu filtrele astea." + [Lărgește zona] [Orice preț].
+- No results → "Nu sunt oferte cu preț bun acum cu filtrele astea." (Copy rule: no "sub piață") + [Tot orașul] [Orice preț] [← Filtre].
 - [Vezi toate pe site] → `/cauta` with the same filters.
+- As built (2026-12-05): the order follows the owner's feedback on alternatives: discounts down to −30% first, biggest first; deeper ones after, closest first (no hard cap). The 10-point bands and "flagged after unflagged" apply inside each part. Rows with the same zone, kind, rooms, m², floor or land and price count once: copies the nightly grouping missed, mostly houses (about 7% of rents). Counts checked on production: every service has well over 10 good-price listings (rent 1 618, flats 4 097, houses 908, daily 388), so none is hidden. [Altceva] on the search card goes back to the service step. State: `c:<view>:<svc>:<zones>:<rooms>:<price>:<page>`, views k/z/r/p/l; a number is `o:<id>`.
 
 ## 5. Urmărește (heart on one flat)
 - "♡ Urmărește" on a verdict card (only for ads in our database) saves a watch on the apartment (canonical id). Button turns into "♥ Urmărit" (press again to remove). Max 20 watches per person *(call)*.

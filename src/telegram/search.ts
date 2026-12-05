@@ -1,0 +1,262 @@
+// "Caută acum": the best deals right now, with filters. One message that edits
+// itself; the whole state travels in the button data:
+//   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>
+// Every button carries the state it leads to, so nothing is stored per chat.
+import { InlineKeyboard } from "grammy";
+import type { Pool } from "pg";
+import { slugify } from "../api/slug.js";
+import { CARD_SQL, DROPS_JOIN, cheapNewSql, reusedPhotosSql, unit, type CardRow } from "./card.js";
+import { esc, num, SITE_URL } from "./format.js";
+import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { isRent } from "./signals.js";
+
+/** r: monthly rent, s: buy a flat, h: buy a house, d: daily rent (site order). */
+export type Svc = "r" | "s" | "h" | "d";
+export const SERVICES: readonly Svc[] = ["r", "s", "h", "d"];
+/** k: search card, z: zones, r: rooms, p: price, l: results. */
+export type View = "k" | "z" | "r" | "p" | "l";
+
+export type SearchState = {
+  svc: Svc;
+  /** Bitmask over ZONES; 0 = all of Chișinău. */
+  zones: number;
+  /** 0 = any, 1–3, 4 = 4 or more. */
+  rooms: number;
+  /** Index into PRICE_BUCKETS[svc] + 1; 0 = any price. */
+  price: number;
+  page: number;
+};
+
+export const ZONES = ["Centru", "Botanica", "Buiucani", "Râșcani", "Ciocana", "Telecentru", "Poșta Veche"] as const;
+
+/** "Up to" prices per service (€, €/month, €/day). */
+export const PRICE_BUCKETS: Record<Svc, readonly number[]> = {
+  r: [300, 400, 500, 700],
+  s: [50_000, 75_000, 100_000, 150_000],
+  h: [75_000, 100_000, 150_000, 250_000],
+  d: [25, 35, 50, 75],
+};
+
+/** Same sets as the site's /cauta?tip=…&proprietate=… */
+const OFFER: Record<Svc, { offer: string; kinds: readonly string[] | null; tip: string }> = {
+  r: { offer: "De închiriat lunar", kinds: null, tip: "tip=chirie" },
+  s: { offer: "Vând", kinds: ["apartment"], tip: "tip=vanzare&proprietate=apartament" },
+  h: { offer: "Vând", kinds: ["house", "duplex", "townhouse"], tip: "tip=vanzare&proprietate=case" },
+  d: { offer: "De închiriat pe zi", kinds: null, tip: "tip=zi" },
+};
+
+export const PAGE_SIZE = 5;
+
+export const fresh = (svc: Svc): SearchState => ({ svc, zones: 0, rooms: 0, price: 0, page: 0 });
+
+export function encodeSearch(view: View, s: SearchState): string {
+  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${s.price}:${s.page}`;
+}
+
+export function decodeSearch(data: string): { view: View; state: SearchState } | null {
+  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-4]):([0-4]):(\d{1,4})$/.exec(data);
+  if (!m) return null;
+  const zones = Number(m[3]);
+  if (zones >= 1 << ZONES.length) return null;
+  const svc = m[2] as Svc;
+  return {
+    view: m[1] as View,
+    state: { svc, zones, rooms: svc === "h" ? 0 : Number(m[4]), price: Number(m[5]), page: Number(m[6]) },
+  };
+}
+
+export const toggleZone = (mask: number, i: number) => mask ^ (1 << i);
+export const zoneNames = (mask: number) => ZONES.filter((_, i) => mask & (1 << i));
+export const maxPrice = (s: SearchState) => (s.price ? PRICE_BUCKETS[s.svc][s.price - 1] ?? null : null);
+
+/** The deals: a good price (verdict under), active, one row per apartment, in Chișinău. */
+export function searchWhere(s: SearchState): { sql: string; params: unknown[] } {
+  const o = OFFER[s.svc];
+  const params: unknown[] = [o.offer];
+  const where = [
+    "c.verdict = 'under'", "c.active", "c.canonical_id IS NULL", "c.city = 'Chișinău'", "c.offer_type = $1",
+  ];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace("?", `$${params.length}`));
+  };
+  if (o.kinds) add("c.property_kind = ANY(?)", o.kinds);
+  if (s.zones) add("c.zone = ANY(?)", zoneNames(s.zones));
+  if (s.rooms === 4) where.push("c.rooms >= 4");
+  else if (s.rooms) add("c.rooms = ?", s.rooms);
+  const max = maxPrice(s);
+  if (max) add("c.price <= ?", max);
+  return { sql: where.join(" AND "), params };
+}
+
+/**
+ * Deals worth showing first are believable ones: up to 30% under similar
+ * listings, biggest discount first; deeper discounts come after, closest first,
+ * since far cheaper "similar" listings are often another class of flat (owner
+ * feedback on alternatives, 2026-12-05). No hard cap: −45% still shows, later.
+ */
+export const DEEP_DISCOUNT = -30;
+
+/**
+ * Rows of the search, one per apartment. Copies the nightly grouping missed
+ * (same zone, kind, rooms, m², floor or land, and price: mostly houses) count once.
+ */
+function dealsSql(s: SearchState) {
+  const w = searchWhere(s);
+  return {
+    params: w.params,
+    sql: `SELECT DISTINCT ON (c.zone, c.property_kind, c.rooms, c.m2, c.price, c.floor, c.land_area) c.id
+          FROM listing_card c WHERE ${w.sql}
+          ORDER BY c.zone, c.property_kind, c.rooms, c.m2, c.price, c.floor, c.land_area, c.id`,
+  };
+}
+
+export async function countDeals(db: Pool, s: SearchState): Promise<number> {
+  const q = dealsSql(s);
+  const r = await db.query(`SELECT count(*)::int AS n FROM (${q.sql}) x`, q.params);
+  return r.rows[0].n;
+}
+
+export type Deal = CardRow & { flagged: boolean };
+
+/**
+ * One page of deals: believable discounts (down to −30%) first, biggest first,
+ * then deeper ones, closest first. Inside each 10-point band, listings with a
+ * warning signal (reused photos, new and very cheap) go last.
+ */
+export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[]; total: number }> {
+  const q = dealsSql(s);
+  const n = q.params.length;
+  const [rows, total] = await Promise.all([
+    db.query(
+      `WITH ids AS (${q.sql}),
+       f AS MATERIALIZED (
+         SELECT c.id, c.sim_diff_pct AS pct, (${reusedPhotosSql("c")} OR ${cheapNewSql("c")}) AS flagged
+         FROM listing_card c JOIN ids USING (id)
+       ),
+       page AS (
+         SELECT id, flagged FROM f
+         ORDER BY (pct <= ${DEEP_DISCOUNT}),
+           CASE WHEN pct > ${DEEP_DISCOUNT} THEN floor(pct / 10) ELSE -floor(pct / 10) END,
+           flagged, CASE WHEN pct > ${DEEP_DISCOUNT} THEN pct ELSE -pct END, id
+         LIMIT $${n + 1} OFFSET $${n + 2}
+       )
+       SELECT ${CARD_SQL}, false AS was_copy, page.flagged
+       FROM page JOIN listing_card c ON c.id = page.id ${DROPS_JOIN}
+       ORDER BY (c.sim_diff_pct <= ${DEEP_DISCOUNT}),
+         CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN floor(c.sim_diff_pct / 10) ELSE -floor(c.sim_diff_pct / 10) END,
+         page.flagged, CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN c.sim_diff_pct ELSE -c.sim_diff_pct END, c.id`,
+      [...q.params, PAGE_SIZE, s.page * PAGE_SIZE],
+    ),
+    countDeals(db, s),
+  ]);
+  return { rows: rows.rows, total };
+}
+
+/** The same search on the site. */
+export function siteSearchUrl(s: SearchState): string {
+  const q = [OFFER[s.svc].tip, "sub_pret=1", "sort=valoare"];
+  if (s.zones) q.push(`zona=${zoneNames(s.zones).map(slugify).join(",")}`);
+  if (s.rooms) q.push(`camere=${s.rooms}`);
+  const max = maxPrice(s);
+  if (max) q.push(`pret_max=${max}`);
+  return `${SITE_URL}/cauta?${q.join("&")}`;
+}
+
+// ── Text ──────────────────────────────────────────────────────────────────
+
+const priceUnit = (svc: Svc, d: Dict) => (svc === "r" ? d.card.perMonth : svc === "d" ? d.card.perDay : "€");
+const roomsLabel = (n: number, d: Dict, lang: Lang) =>
+  n >= 4 ? d.search.rooms4 : `${n} ${plural(lang, n, d.card.rooms)}`;
+
+/** "Chirie lunară · Botanica, Centru · 2 camere · până la 400 €/lună" */
+export function summary(s: SearchState, d: Dict, lang: Lang): string {
+  const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).join(", ") : d.search.allCity];
+  if (s.svc !== "h") parts.push(s.rooms ? roomsLabel(s.rooms, d, lang) : d.search.anyRooms);
+  const max = maxPrice(s);
+  parts.push(max ? fmt(d.search.upTo, { price: `${num(max)} ${priceUnit(s.svc, d)}` }) : d.search.anyPrice);
+  return parts.join(" · ");
+}
+
+export function servicePicker(d: Dict): { text: string; kb: InlineKeyboard } {
+  const b = (svc: Svc) => [d.search.svc[svc], encodeSearch("k", fresh(svc))] as const;
+  return {
+    text: d.search.pickService,
+    kb: new InlineKeyboard().text(...b("r")).text(...b("s")).row().text(...b("h")).text(...b("d")),
+  };
+}
+
+export function searchCard(s: SearchState, count: number, d: Dict, lang: Lang): { text: string; kb: InlineKeyboard } {
+  const at = { ...s, page: 0 };
+  const kb = new InlineKeyboard().text(d.search.zones, encodeSearch("z", at));
+  if (s.svc !== "h") kb.text(d.search.rooms, encodeSearch("r", at));
+  kb.text(d.search.price, encodeSearch("p", at)).row()
+    .text(fmt(d.search.show, { n: count }), encodeSearch("l", at)).row()
+    .text(d.search.otherService, "c:s");
+  return { text: `<b>${esc(summary(s, d, lang))}</b>\n\n${d.search.intro}`, kb };
+}
+
+const check = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
+
+export function zonesScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
+  const kb = new InlineKeyboard();
+  ZONES.forEach((z, i) => {
+    kb.text(check(!!(s.zones & (1 << i)), z), encodeSearch("z", { ...s, zones: toggleZone(s.zones, i) }));
+    if (i % 2 === 1) kb.row();
+  });
+  kb.text(check(s.zones === 0, d.search.allCityBtn), encodeSearch("z", { ...s, zones: 0 })).row()
+    .text(d.search.done, encodeSearch("k", s));
+  return { text: d.search.pickZones, kb };
+}
+
+export function roomsScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
+  const kb = new InlineKeyboard();
+  for (const n of [1, 2, 3, 4]) kb.text(check(s.rooms === n, n === 4 ? "4+" : String(n)), encodeSearch("k", { ...s, rooms: n }));
+  kb.row().text(check(s.rooms === 0, d.search.any), encodeSearch("k", { ...s, rooms: 0 }));
+  return { text: d.search.pickRooms, kb };
+}
+
+export function priceScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
+  const kb = new InlineKeyboard();
+  PRICE_BUCKETS[s.svc].forEach((p, i) => {
+    kb.text(check(s.price === i + 1, fmt(d.search.upTo, { price: `${num(p)} ${priceUnit(s.svc, d)}` })), encodeSearch("k", { ...s, price: i + 1 }));
+    if (i % 2 === 1) kb.row();
+  });
+  kb.text(check(s.price === 0, d.search.anyPriceBtn), encodeSearch("k", { ...s, price: 0 }));
+  return { text: d.search.pickPrice, kb };
+}
+
+/** "1. Botanica, 2 camere, 54 m² – 320 €/lună (−27%)"; ⚠ in front when a signal is on. */
+export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
+  const kind = r.kind_group === "houses" || r.property_kind !== "apartment"
+    ? (d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment).toLowerCase()
+    : r.rooms === 0 ? d.card.studio.toLowerCase() : r.rooms ? roomsLabel(r.rooms, d, lang) : null;
+  const label = [r.zone, kind, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
+  const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
+  const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
+  return `${r.flagged ? "⚠ " : ""}${i}. ${esc(label)} – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;
+}
+
+export function resultsScreen(
+  s: SearchState, res: { rows: Deal[]; total: number }, d: Dict, lang: Lang,
+): { text: string; kb: InlineKeyboard } {
+  const head = `<b>${esc(summary(s, d, lang))}</b>`;
+  const kb = new InlineKeyboard();
+  if (!res.rows.length) {
+    if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...s, zones: 0, page: 0 }));
+    if (s.price) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, page: 0 }));
+    kb.row().text(d.search.filters, encodeSearch("k", { ...s, page: 0 }));
+    return { text: `${head}\n\n${d.search.none}`, kb };
+  }
+  const first = s.page * PAGE_SIZE + 1;
+  const lines = res.rows.map((r, i) => dealLine(first + i, r, d, lang));
+  res.rows.forEach((r, i) => kb.text(String(first + i), `o:${r.id}`));
+  kb.row();
+  if (s.page > 0) kb.text(d.search.prev, encodeSearch("l", { ...s, page: s.page - 1 }));
+  else kb.text(d.search.filters, encodeSearch("k", s));
+  if (first - 1 + res.rows.length < res.total) kb.text(d.search.more, encodeSearch("l", { ...s, page: s.page + 1 }));
+  kb.row().url(d.search.site, siteSearchUrl(s));
+  const found = fmt(d.search.found, { n: num(res.total), offers: plural(lang, res.total, d.search.offers) });
+  const warn = res.rows.some((r) => r.flagged) ? `\n\n${d.search.flagged}` : "";
+  return { text: `${head}\n${found}\n\n${lines.join("\n")}\n\n${d.search.openHint}${warn}`, kb };
+}
