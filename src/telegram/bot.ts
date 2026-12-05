@@ -9,6 +9,8 @@ import { fmt, isLang, t, type Dict, type Lang } from "./i18n/index.js";
 import { langKeyboard, menuAction, menuKeyboard } from "./keyboards.js";
 import { adIdFromText, looksLikeLink } from "./link.js";
 import { signalsOf } from "./signals.js";
+import { liveEstimate, type Scrape } from "./estimate.js";
+import type { CardRow } from "./card.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
 import { logEvent, setLang, touchUser } from "./users.js";
@@ -18,7 +20,12 @@ export type BotContext = Context & { lang: Lang; d: Dict };
 
 const noPreview = { link_preview_options: { is_disabled: true } } as const;
 
-export function createBot(db: Pool, token: string): Bot<BotContext> {
+export type BotOptions = {
+  /** Reads an ad live from 999.md (tests pass a fake). */
+  scrape?: Scrape;
+};
+
+export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<BotContext> {
   const bot = new Bot<BotContext>(token);
 
   // Errors are logged here instead of being thrown. With a webhook, a thrown
@@ -81,26 +88,47 @@ export function createBot(db: Pool, token: string): Bot<BotContext> {
   pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL })));
 
   // The price check: a 999.md ad link -> the verdict card.
+  /** The card as message options: HTML, buttons, cover photo as a large preview above the text. */
+  const cardMessage = (ctx: BotContext, card: CardRow, similar: CardRow[]) => {
+    const photo = coverPhoto(card);
+    return {
+      text: cardText(card, similar, ctx.d, ctx.lang),
+      opts: {
+        parse_mode: "HTML" as const,
+        reply_markup: cardButtons(card, ctx.d, ctx.lang),
+        link_preview_options: photo
+          ? { url: photo, prefer_large_media: true, show_above_text: true }
+          : { is_disabled: true },
+      },
+    };
+  };
+
+  const logCheck = async (chatId: number, card: CardRow, inDb: boolean) => {
+    const signals = signalsOf(card);
+    await logEvent(db, chatId, "check", { in_db: inDb, verdict: card.verdict, warnings: signals });
+    if (signals.length) await logEvent(db, chatId, "warning_shown", { signals });
+  };
+
+  // The price check: a 999.md ad link -> the verdict card.
   const checkAd = async (ctx: BotContext & { chat: { id: number } }, idExtern: string) => {
     const card = await findCard(db, idExtern);
-    if (!card) {
-      // Phase 4 checks ads we don't have yet live; until then, they come with the next night's scrape.
-      await logEvent(db, ctx.chat.id, "check", { in_db: false, verdict: null, warnings: [] });
-      return showMenu(ctx, ctx.d.check.notInDb);
+    if (card) {
+      await logCheck(ctx.chat.id, card, true);
+      const m = cardMessage(ctx, card, await cheaperSimilar(db, card));
+      await ctx.reply(m.text, m.opts);
+      return;
     }
-    const similar = await cheaperSimilar(db, card);
-    const signals = signalsOf(card);
-    await logEvent(db, ctx.chat.id, "check", { in_db: true, verdict: card.verdict, warnings: signals });
-    if (signals.length) await logEvent(db, ctx.chat.id, "warning_shown", { signals });
-    const photo = coverPhoto(card);
-    await ctx.reply(cardText(card, similar, ctx.d, ctx.lang), {
-      parse_mode: "HTML",
-      reply_markup: cardButtons(card, ctx.d, ctx.lang),
-      // The cover photo as a large preview above the text: one message, any length.
-      link_preview_options: photo
-        ? { url: photo, prefer_large_media: true, show_above_text: true }
-        : { is_disabled: true },
-    });
+    // Not in our database: read it live (a second or two), answering "Verific…" first.
+    const wait = await ctx.reply(ctx.d.check.checking);
+    const res = await liveEstimate(db, idExtern, opts.scrape);
+    if (res.kind !== "card") {
+      await logEvent(db, ctx.chat.id, "check", { in_db: false, outcome: res.kind, verdict: null, warnings: [] });
+      await ctx.api.editMessageText(ctx.chat.id, wait.message_id, ctx.d.check[res.kind]);
+      return;
+    }
+    await logCheck(ctx.chat.id, res.card, false);
+    const m = cardMessage(ctx, res.card, []);
+    await ctx.api.editMessageText(ctx.chat.id, wait.message_id, m.text, m.opts);
   };
 
   /** A message that is (or contains) a link: the card, or "I don't know this link". */
