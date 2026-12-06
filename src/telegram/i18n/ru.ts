@@ -63,6 +63,7 @@ export const ru: Dict = {
     floor: "этаж {f}",
     floorOf: "этаж {f}/{t}",
     land: "участок {n} соток",
+    m2: "м²",
     perM2: "€/м²",
     perMonth: "€/мес.",
     perDay: "€/сутки",

@@ -160,7 +160,7 @@ export function headline(r: CardRow, d: Dict, lang: Lang): string {
 /** "52 m² · etaj 7/9" or "120 m² · teren 6 ari" */
 function sizeLine(r: CardRow, d: Dict): string {
   const parts: string[] = [];
-  if (r.m2) parts.push(`${num(r.m2)} m²`);
+  if (r.m2) parts.push(`${num(r.m2)} ${d.card.m2}`);
   if (r.floor !== null && r.kind_group === "apartments") {
     parts.push(r.total_floors ? fmt(d.card.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.card.floor, { f: r.floor }));
   }
@@ -226,7 +226,7 @@ function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
 }
 
 function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
-  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
+  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null].filter(Boolean).join(", ");
   // How much cheaper than the listing on the card (not than the zone).
   const pct = r.vs_pct == null ? "" : ` (−${Math.abs(r.vs_pct)}%)`;
   // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².

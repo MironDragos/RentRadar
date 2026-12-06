@@ -5,6 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import { cardText, marketTime, type CardRow } from "../src/telegram/card.js";
+import { dealLine } from "../src/telegram/search.js";
 import { offerAllowed, offerRange, offerText } from "../src/telegram/offer.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
@@ -57,6 +58,16 @@ describe("offer text", () => {
       "Văd că e pe piață de 45 de zile, iar apartamente asemănătoare din zonă sunt în jur de 450 €/lună. " +
       "Aș putea oferi 420 €/lună. Când l-aș putea vedea?</code>",
     );
+  });
+
+  it("writes the m² unit in the person's alphabet", () => {
+    const sale = card({ offer_type: "Vând", price: 83000, m2: 46, price_per_m2: 1804, sim_median: 1901 });
+    const t = cardText(sale, [{ ...sale, id: 8, m2: 44, vs_pct: -15 }], ru, "ru");
+    expect(t).toContain("46 м²");
+    expect(t).toContain("44 м²");
+    expect(t).not.toContain("m²");
+    expect(cardText(sale, [], ro, "ro")).toContain("46 m² · etaj 3/9");
+    expect(dealLine(1, { ...sale, flagged: false }, ru, "ru")).not.toContain("m²");
   });
 
   it("says long times on the market in years", () => {

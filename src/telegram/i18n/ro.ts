@@ -68,6 +68,7 @@ export const ro = {
     floor: "etaj {f}",
     floorOf: "etaj {f}/{t}",
     land: "teren {n} ari",
+    m2: "m²",
     perM2: "€/m²",
     perMonth: "€/lună",
     perDay: "€/zi",
