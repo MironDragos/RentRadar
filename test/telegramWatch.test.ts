@@ -6,8 +6,26 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
 import { MAX_WATCHES, checkWatches } from "../src/telegram/watch.js";
-import type { Check, Verify } from "../src/telegram/verify.js";
+import { liveCheckWith, type Check, type Verify } from "../src/telegram/verify.js";
+import type { Listing } from "../src/types/listing.js";
 import { ro } from "../src/telegram/i18n/ro.js";
+
+/** The watched ad as we have it, and the same ad as the live page gives it. */
+const checked = { link: "https://999.md/ro/1", price: 50000, m2: 50, zone: "Botanica", rooms: 2, offer_type: "Vând" };
+const page = { ok: true as const, listing: { price: 50000, m2: 50, zone: "Botanica", rooms: 2, offer_type: "Vând" } as Listing };
+const parseError = liveCheckWith(async () => ({ ok: false, reason: "parse_error: x" }));
+
+describe("checking a watched ad live", () => {
+  it("says gone only when the page has no ad, unknown when we can't read it", async () => {
+    expect(await parseError(checked)).toBe("unknown");
+    expect(await liveCheckWith(async () => ({ ok: false, reason: "missing_floor" }))(checked)).toBe("unknown");
+    expect(await liveCheckWith(async () => ({ ok: false, reason: "no_adview_http_200" }))(checked)).toBe("gone");
+    expect(await liveCheckWith(async () => { throw new Error("HTTP_404"); })(checked)).toBe("gone");
+    expect(await liveCheckWith(async () => { throw new Error("RATE_LIMITED"); })(checked)).toBe("unknown");
+    expect(await liveCheckWith(async () => page)(checked)).toBe("ok");
+    expect(await liveCheckWith(async () => ({ ...page, listing: { ...page.listing, price: 45000 } }))(checked)).toBe("changed");
+  });
+});
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
   let pool: pg.Pool;
@@ -202,5 +220,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     const n = await nightly(async () => { throw new Error("boom"); });
     expect(n.sent.map((p) => p.chat_id)).toEqual([42, 43]);
     expect(n.sum).toMatchObject({ checked: 3, dropped: 2, failed: 1 });
+  });
+
+  it("keeps the watch, quietly, when the ad's page can't be read", async () => {
+    const { id } = await following();
+    await pool.query("UPDATE listing SET active = false WHERE id = $1", [id]);
+    await refresh();
+    const n = await nightly(parseError);
+    expect(n.sent).toHaveLength(0);
+    expect(await watches()).toHaveLength(1);
+    expect(n.sum).toMatchObject({ gone: 0, failed: 0 });
   });
 });
