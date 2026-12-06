@@ -110,4 +110,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("similar-listings verdict", () =
     expect((await card(typo)).verdict).toBeNull();
     expect((await card(typo)).sim_n).toBe(9); // the junk ad is not counted either
   });
+
+  it("never compares a studio with 1-room flats", async () => {
+    await many(9, 1000, { rooms: 1, m2: 30 }); // 1-room flats at 1 000 €/m²
+    const studio = await seed(pool, { price: 600 * 30, m2: 30, rooms: 0, ...HERE });
+    await pool.query("SELECT refresh_listing_card()");
+    const pairs = await pool.query("SELECT count(*)::int AS n FROM similar_pairs(ARRAY[$1::int])", [studio]);
+    expect(pairs.rows[0].n).toBe(0);
+    const c = (await pool.query("SELECT verdict, sim_n FROM listing_card WHERE id = $1", [studio])).rows[0];
+    expect(c).toEqual({ verdict: null, sim_n: null });
+  });
 });

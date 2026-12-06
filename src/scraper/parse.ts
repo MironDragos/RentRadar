@@ -34,6 +34,20 @@ export type ParseResult =
   | { ok: false; reason: string };
 
 
+/** 999.md "Compartimentare" (feature 246) option "Garsonieră" / "Гостинка". */
+const STUDIO_LAYOUT = 946;
+
+/**
+ * A studio: 999.md has no studio value for "Număr de camere" (studios are posted as
+ * "Apartament cu 1 cameră"); the optional "Compartimentare" field says "Garsonieră".
+ * Only a 1-room apartment can be a studio: on a bigger flat the label is a mistake.
+ */
+function isStudio(a: any, rooms: { rooms: number; kind: string }): boolean {
+  if (rooms.kind !== "apartment" || rooms.rooms !== 1) return false;
+  const layout = characteristic(a, "Compartimentare");
+  return layout?.value === STUDIO_LAYOUT || /garsonier|гостинк/i.test(String(layout?.translated ?? ""));
+}
+
 function parseRooms(text: string): { rooms: number; kind: "apartment" | "room" } | null {
   if (/^o cameră/i.test(text.trim())) return { rooms: 1, kind: "room" };
   const m = text.match(/\d+/);
@@ -100,7 +114,7 @@ function parseOrFail(a: any): ParseResult {
     listing: {
       ...f,
       m2,
-      rooms: rooms.rooms,
+      rooms: isStudio(a, rooms) ? 0 : rooms.rooms,
       floor: parseFloor(floor.translated),
       land_area: null,
       levels: null,
