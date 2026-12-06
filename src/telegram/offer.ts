@@ -41,9 +41,12 @@ export function offerText(r: CardRow, d: Dict, lang: Lang): string | null {
   if (!o) return null;
   const rent = r.offer_type !== "Vând";
   const money = (v: number) => (rent ? `${num(v)} ${d.card.perMonth}` : `${num(v)} €`);
-  const group = r.kind_group === "houses" ? "houses" : "apartments";
 
-  const why: string[] = [fmt(d.offer.asked, { price: money(r.price) })];
+  // Sales are compared per m²: show the €/m² first, the total for this flat after it.
+  const both = (total: number, ppm: number) => (rent ? money(total) : fmt(d.offer.perM2Total, {
+    ppm: `${num(Math.round(ppm))} ${d.card.perM2}`, total: money(total), m2: `${num(r.m2!)} ${d.card.m2}`,
+  }));
+  const why: string[] = [fmt(d.offer.asked, { price: both(r.price, r.price / r.m2!) })];
   if (r.days !== null) why.push(fmt(d.card.onMarket, { time: marketTime(r.days, d, lang) }));
   if (r.drops > 0) {
     const amount = `${num(r.drop_total)} €`;
@@ -51,23 +54,32 @@ export function offerText(r: CardRow, d: Dict, lang: Lang): string | null {
       : fmt(d.card.droppedN, { n: r.drops, times: plural(lang, r.drops, d.card.times), amount }));
   }
   const scope = r.sim_scope ?? "city";
-  why.push(fmt(d.offer.typical, { price: money(o.median), where: d.offer.where[scope] }));
+  why.push(fmt(d.offer.typical, { price: both(o.median, r.sim_median!), where: d.offer.where[scope] }));
 
+  return [
+    `<b>${fmt(d.offer.title, { low: money(o.low), high: money(o.high) })}</b>`,
+    d.offer.note[o.note],
+    `${d.offer.why}\n${why.map((x) => `• ${x[0]!.toUpperCase()}${x.slice(1)}`).join("\n")}`,
+    `${d.offer.msgIntro}\n<code>${esc(offerMessage(r, d, lang)!)}</code>`,
+  ].join("\n\n");
+}
+
+/** The ready message for the seller, in the dictionary's language (the other language's button too). */
+export function offerMessage(r: CardRow, d: Dict, lang: Lang): string | null {
+  const o = offerRange(r);
+  if (!o) return null;
+  const rent = r.offer_type !== "Vând";
+  const money = (v: number) => (rent ? `${num(v)} ${d.card.perMonth}` : `${num(v)} €`);
+  const group = r.kind_group === "houses" ? "houses" : "apartments";
+  const scope = r.sim_scope ?? "city";
   // The days on the market only help the buyer after two weeks.
   const long = r.days !== null && r.days >= 14;
   // Already a good price: naming the (higher) typical price would tell the seller to ask more.
   const templates = o.note === "under"
     ? (long ? d.offer.msgUnderLong : d.offer.msgUnder)
     : (long ? d.offer.msgLong : d.offer.msg);
-  const msg = fmt(templates[group], {
+  return fmt(templates[group], {
     link: r.link, time: marketTime(r.days ?? 0, d, lang),
     where: d.offer.where[scope], median: money(o.median), sum: money(o.low),
   });
-
-  return [
-    `<b>${fmt(d.offer.title, { low: money(o.low), high: money(o.high) })}</b>`,
-    d.offer.note[o.note],
-    `${d.offer.why}\n${why.map((x) => `• ${x[0]!.toUpperCase()}${x.slice(1)}`).join("\n")}`,
-    `${d.offer.msgIntro}\n<code>${esc(msg)}</code>`,
-  ].join("\n\n");
 }

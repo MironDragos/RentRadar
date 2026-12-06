@@ -31,9 +31,10 @@ export function decodeBudget(data: string): BudgetQuery | null {
   if (m) return { step: "r", svc: m[1] as Svc };
   m = /^b:p:([rshd]):([0-5])$/.exec(data);
   if (m) return { step: "p", svc: m[1] as Svc, rooms: Number(m[2]) };
-  m = /^b:([xz]):([rshd]):([0-5]):([1-4]|a\d{2,8})(?::(\d))?$/.exec(data);
+  m = /^b:([xz]):([rshd]):([0-5]):([1-6]|a\d{2,8})(?::(\d))?$/.exec(data);
   if (!m) return null;
   const typed = m[4]!.startsWith("a");
+  if (!typed && Number(m[4]) > PRICE_BUCKETS[m[2] as Svc].length) return null;
   const state: BudgetState = {
     svc: m[2] as Svc, rooms: m[2] === "h" ? 0 : Number(m[3]),
     ...(typed ? { budget: 0, amount: Number(m[4]!.slice(1)) } : { budget: Number(m[4]) }),
@@ -188,13 +189,16 @@ export function budgetRooms(svc: Svc, d: Dict): Screen {
   return { text: d.search.pickRooms, kb: kb.row().text(d.search.any, `b:p:${svc}:0`).row().text(d.search.prev, "b:s") };
 }
 
+/** The example amount in the budget question, per service. */
+export const BUDGET_EXAMPLE: Record<Svc, string> = { r: "350", d: "40", s: "65000", h: "65000" };
+
 export function budgetPrices(svc: Svc, rooms: number, d: Dict): Screen {
   const kb = new InlineKeyboard();
   PRICE_BUCKETS[svc].forEach((p, i) => {
     kb.text(fmt(d.search.upTo, { price: `${num(p)} ${unit(svc, d)}` }), encodeBudget("x", { svc, rooms, budget: i + 1 }));
     if (i % 2 === 1) kb.row();
   });
-  return { text: d.budget.pickBudgetTyped, kb: kb.text(d.search.prev, svc === "h" ? "b:s" : `b:r:${svc}`) };
+  return { text: fmt(d.budget.pickBudgetTyped, { ex: BUDGET_EXAMPLE[svc] }), kb: kb.text(d.search.prev, svc === "h" ? "b:s" : `b:r:${svc}`) };
 }
 
 const MAX_SECTORS = 7;

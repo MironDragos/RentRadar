@@ -81,7 +81,12 @@ export function watchesScreen(rows: Watched[], d: Dict, lang: Lang): { text: str
  */
 export function cardButtonsWithWatch(r: CardRow, d: Dict, lang: Lang, watched: boolean): InlineKeyboard {
   const links = cardButtons(r, d, lang);
-  if (r.estimate || !r.active) return links;
+  if (r.estimate) return links;
+  // Gone: no dead end. Similar flats (same service, sector, rooms), or a new search.
+  if (!r.active) {
+    const next = new InlineKeyboard().text(d.check.similar, `a:${r.id}`).text(d.check.searchNow, "s");
+    return InlineKeyboard.from([...next.inline_keyboard, ...links.inline_keyboard]);
+  }
   const actions = new InlineKeyboard().text(watched ? d.watch.added : d.watch.add, `f:${watched ? "-" : "+"}:${r.id}`);
   if (offerAllowed(r)) actions.text(d.offer.button, `n:${r.id}`);
   return InlineKeyboard.from([...actions.inline_keyboard, ...links.inline_keyboard]);
