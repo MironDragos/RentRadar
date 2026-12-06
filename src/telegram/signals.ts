@@ -19,6 +19,11 @@ export type SignalInput = {
   junk: boolean;
   /** Phase 3: a photo of this ad is also in an unrelated ad. */
   reused_photos?: boolean;
+  /**
+   * Checked live, not in our database yet (days is null). Such an ad was posted
+   * after the last nightly scrape, so it counts as new.
+   */
+  estimate?: boolean;
 };
 
 export const isRent = (offerType: string) => offerType !== "Vând";
@@ -32,7 +37,7 @@ export function signalsOf(r: SignalInput): Signal[] {
   if (r.junk || halfUnder) out.add("suspicious_cheap");
   if (r.reused_photos) out.add("reused_photos");
   if (!out.has("suspicious_cheap") && isRent(r.offer_type) && r.sim_diff_pct !== null
-      && r.sim_diff_pct <= -30 && r.days !== null && r.days <= 3) {
+      && r.sim_diff_pct <= -30 && (r.days !== null ? r.days <= 3 : !!r.estimate)) {
     out.add("cheap_new");
   }
   return ORDER.filter((s) => out.has(s)).slice(0, 3);

@@ -5,12 +5,15 @@ import { createBot, type BotOptions } from "../../src/telegram/bot.js";
 
 export type Call = { method: string; payload: any };
 
-/** Records every API call; chats in `blocked` answer 403. */
-export function fakeApi(target: { api: Api }, calls: Call[], blocked: number[] = []) {
+/** Records every API call; chats in `blocked` answer 403, chats in `failing` answer 400. */
+export function fakeApi(target: { api: Api }, calls: Call[], blocked: number[] = [], failing: number[] = []) {
   target.api.config.use(async (_prev, method, payload: any) => {
     calls.push({ method, payload });
     if (blocked.includes(Number(payload?.chat_id))) {
       throw new GrammyError("x", { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }, method, payload);
+    }
+    if (failing.includes(Number(payload?.chat_id))) {
+      throw new GrammyError("x", { ok: false, error_code: 400, description: "Bad Request: message is too long" }, method, payload);
     }
     const me = { id: 123, is_bot: true, first_name: "RR", username: "rr_bot", can_join_groups: false,
       can_read_all_group_messages: false, supports_inline_queries: false };

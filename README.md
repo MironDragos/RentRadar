@@ -124,13 +124,14 @@ TELEGRAM_WEBHOOK_SECRET=...     # any long random string
 API_URL=https://rentradar-api.vercel.app
 SITE_URL=https://rent-radar-front.vercel.app
 ADMIN_CHAT_ID=...               # your chat id: /stats answers only you
+TELEGRAM_BOT_INFO=...           # optional: the getMe JSON printed by bot:webhook; skips getMe on cold starts
 
 npm run bot            # local: long polling (use a separate test bot token)
 npm run bot:webhook    # production: point Telegram at API_URL/telegram, set commands and descriptions (ro + ru)
 npm run bot:announce   # once: tell existing users the bot changed (safe to re-run)
 ```
 
-On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SITE_URL` and `ADMIN_CHAT_ID`.
+On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SITE_URL` and `ADMIN_CHAT_ID`, and optionally `TELEGRAM_BOT_INFO` (the JSON line `npm run bot:webhook` prints at the end). Without `TELEGRAM_WEBHOOK_SECRET` the `/telegram` route is off.
 
 ## Notes on scope
 

@@ -12,8 +12,41 @@ import { parseSource } from "../src/telegram/source.js";
 import { logEvent, touchUser } from "../src/telegram/users.js";
 import { ownerStats, statsText } from "../src/telegram/stats.js";
 import { announce } from "../src/telegram/announce.js";
+import { createBot } from "../src/telegram/bot.js";
 
 // ── Pure parts ────────────────────────────────────────────────────────────
+
+describe("bot info from the environment", () => {
+  const env = { ...process.env };
+  afterEach(() => { process.env = { ...env }; });
+  const info = { id: 777, is_bot: true, first_name: "RentRadar", username: "env_bot", can_join_groups: false,
+    can_read_all_group_messages: false, supports_inline_queries: false };
+  /** Inits the bot and handles an update that touches no handler (and no database). */
+  const run = async () => {
+    const calls: Call[] = [];
+    const bot = createBot({} as pg.Pool, "123:test");
+    fakeApi(bot, calls);
+    await bot.init();
+    await bot.handleUpdate({ update_id: 1, channel_post: { message_id: 1, date: 0, chat: { id: -1, type: "channel", title: "c" }, text: "x" } } as any);
+    return { bot, methods: calls.map((c) => c.method) };
+  };
+
+  it("skips getMe when TELEGRAM_BOT_INFO is set", async () => {
+    process.env.TELEGRAM_BOT_INFO = JSON.stringify(info);
+    const { bot, methods } = await run();
+    expect(methods).not.toContain("getMe");
+    expect(bot.botInfo.username).toBe("env_bot");
+  });
+
+  it("asks Telegram when it is missing or not valid", async () => {
+    delete process.env.TELEGRAM_BOT_INFO;
+    expect((await run()).methods).toContain("getMe");
+    process.env.TELEGRAM_BOT_INFO = "{not json";
+    expect((await run()).methods).toContain("getMe");
+    process.env.TELEGRAM_BOT_INFO = JSON.stringify({ first_name: "no id" });
+    expect((await run()).methods).toContain("getMe");
+  });
+});
 
 describe("bot i18n", () => {
   it("starts people whose Telegram is in Russian, Ukrainian or Belarusian in Russian", () => {

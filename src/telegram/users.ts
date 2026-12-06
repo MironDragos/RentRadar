@@ -63,3 +63,13 @@ export async function logEvent(
     payload === undefined ? null : JSON.stringify(payload),
   ]);
 }
+
+/** Checks of ads that weren't in our database (each one read live from 999.md) in the last hour. */
+export async function liveChecksLastHour(db: Pool, chatId: number | string): Promise<number> {
+  const r = await db.query(
+    `SELECT count(*)::int AS n FROM tg_event
+     WHERE chat_id = $1 AND kind = 'check' AND payload->>'in_db' = 'false' AND created_at > now() - interval '1 hour'`,
+    [chatId],
+  );
+  return r.rows[0].n;
+}

@@ -1,7 +1,7 @@
 // The RentRadar Telegram bot (v2): handlers only. Used by both the local poller
 // (poll.ts) and the webhook route on the API (webhook.ts).
 // See docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md.
-import { Bot, type Context, type InlineKeyboard } from "grammy";
+import { Bot, type BotConfig, type Context, type InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
 import { cardText, cheaperSimilar, findCard } from "./card.js";
 import { coverPhoto, SITE_URL } from "./format.js";
@@ -22,20 +22,44 @@ import {
 } from "./search.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
-import { logEvent, setLang, touchUser } from "./users.js";
+import { liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
 
 /** Every handler knows the person's language and its dictionary. */
 export type BotContext = Context & { lang: Lang; d: Dict };
 
 const noPreview = { link_preview_options: { is_disabled: true } } as const;
 
+/**
+ * Live reads of ads we don't have, per person per hour. Each one is a request
+ * from our server to 999.md; too many and it slows us down for everyone.
+ */
+export const LIVE_CHECKS_PER_HOUR = 20;
+
 export type BotOptions = {
   /** Reads an ad live from 999.md (tests pass a fake). */
   scrape?: Scrape;
 };
 
+/**
+ * The bot's own account from TELEGRAM_BOT_INFO (the JSON getMe returns, printed
+ * by `npm run bot:webhook`). With it, a cold start on Vercel skips the getMe call.
+ */
+export function botInfoFromEnv(): BotConfig<Context>["botInfo"] {
+  const raw = process.env.TELEGRAM_BOT_INFO;
+  if (!raw) return undefined;
+  try {
+    const info = JSON.parse(raw);
+    if (info && typeof info.id === "number" && typeof info.username === "string") return info;
+  } catch {
+    // Not JSON: ask Telegram, as without the variable.
+  }
+  console.warn("TELEGRAM_BOT_INFO is not valid getMe JSON: asking Telegram instead.");
+  return undefined;
+}
+
 export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<BotContext> {
-  const bot = new Bot<BotContext>(token);
+  const botInfo = botInfoFromEnv();
+  const bot = new Bot<BotContext>(token, botInfo ? { botInfo } : {});
 
   // Errors are logged here instead of being thrown. With a webhook, a thrown
   // error would make the route answer 500 and Telegram would resend the same
@@ -126,6 +150,9 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
       return;
     }
     // Not in our database: read it live (a second or two), answering "Verific…" first.
+    if (!isAdmin(ctx.chat.id) && await liveChecksLastHour(db, ctx.chat.id) >= LIVE_CHECKS_PER_HOUR) {
+      return showMenu(ctx, ctx.d.check.tooMany);
+    }
     const wait = await ctx.reply(ctx.d.check.checking);
     const res = await liveEstimate(db, idExtern, opts.scrape);
     if (res.kind !== "card") {

@@ -23,7 +23,7 @@ await runScrape({
 if (process.env.TELEGRAM_BOT_TOKEN) {
   try {
     const s = await checkWatches(DB, new Api(process.env.TELEGRAM_BOT_TOKEN), liveCheck);
-    console.log(`Watches: ${s.checked} checked, ${s.dropped} cheaper, ${s.gone} gone, ${s.moved} moved to a copy, ${s.blocked} blocked`);
+    console.log(`Watches: ${s.checked} checked, ${s.dropped} cheaper, ${s.gone} gone, ${s.moved} moved to a copy, ${s.blocked} blocked, ${s.failed} failed`);
   } catch (err: any) {
     console.error(`Watches FAILED: ${err?.message ?? err}`);
   }
