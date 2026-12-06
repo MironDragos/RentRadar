@@ -21,6 +21,7 @@ import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, wa
 import {
   countDeals, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
 } from "./search.js";
+import { searchFromText } from "./intent.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
 import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
@@ -369,6 +370,13 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     if (action === "search") return startSearch(ctx);
     if (action === "watched") return showWatches(ctx);
     if (action === "budget") return startBudget(ctx);
+    // "2 camere Botanica 400": the search card with those filters, one tap from the offers.
+    const typed = searchFromText(text);
+    if (typed) {
+      await logEvent(db, ctx.chat.id, "text_search", { svc: typed.svc, zones: typed.zones, rooms: typed.rooms, amount: typed.amount ?? null });
+      const card = searchCard(typed, await countDeals(db, typed), ctx.d, ctx.lang);
+      return ctx.reply(card.text, { parse_mode: "HTML", reply_markup: card.kb, ...noPreview });
+    }
     return showMenu(ctx, ctx.d.menu.hint);
   });
 

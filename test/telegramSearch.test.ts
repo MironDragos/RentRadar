@@ -210,6 +210,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     ]);
   });
 
+  it("opens a prefilled search from typed text", async () => {
+    await market();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("2 camere Botanica 400");
+    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>/);
+    const kb = b.last().reply_markup.inline_keyboard.flat().map((x: any) => x.callback_data);
+    expect(kb).toContain(`c:l:r:${1 << ZONES.indexOf("Botanica")}:2:a400:0`);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'text_search'");
+    expect(ev.rows).toEqual([{ payload: { svc: "r", zones: 1 << ZONES.indexOf("Botanica"), rooms: 2, amount: 400 } }]);
+  });
+
   it("offers to widen the search when nothing matches", async () => {
     await market();
     await rent({ price: 400 });
