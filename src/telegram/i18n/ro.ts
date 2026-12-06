@@ -68,6 +68,7 @@ export const ro = {
     floor: "etaj {f}",
     floorOf: "etaj {f}/{t}",
     land: "teren {n} ari",
+    m2: "m²",
     perM2: "€/m²",
     perMonth: "€/lună",
     perDay: "€/zi",
@@ -80,8 +81,12 @@ export const ro = {
     ads: ["anunț", "anunțuri", "de anunțuri"] as readonly [string, string, string],
     scope: { zone: "din aceeași zonă", "2km": "din apropiere", city: "din tot orașul" },
     postedToday: "Publicat azi",
-    onMarket: "Pe piață de {n} {days}",
+    onMarket: "Pe piață de {time}",
     days: ["zi", "zile", "de zile"] as readonly [string, string, string],
+    /** {time} of onMarket and the seller messages: days under a year, then "peste N ani". */
+    timeDays: "{n} {days}",
+    timeYears: "peste {n} {years}",
+    years: ["an", "ani", "de ani"] as readonly [string, string, string],
     droppedOnce: "ieftinit o dată (−{amount})",
     droppedN: "ieftinit de {n} {times} (−{amount})",
     times: ["dată", "ori", "de ori"] as readonly [string, string, string],
@@ -134,6 +139,9 @@ export const ro = {
     more: "Mai multe →",
     site: "Vezi toate pe site",
     none: "Nu sunt oferte cu preț bun acum cu filtrele astea.",
+    /** Short floor in result lines, so flats that differ only in floor can be told apart. */
+    floor: "et. {f}",
+    floorOf: "et. {f}/{t}",
     widenZone: "Tot orașul",
   },
   watch: {
@@ -181,11 +189,22 @@ export const ro = {
     },
     msgLong: {
       apartments:
-        "Bună ziua! Mă interesează apartamentul: {link}. Văd că e pe piață de {n} {days}, " +
+        "Bună ziua! Mă interesează apartamentul: {link}. Văd că e pe piață de {time}, " +
         "iar apartamente asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când l-aș putea vedea?",
       houses:
-        "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {n} {days}, " +
+        "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {time}, " +
         "iar case asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
+    /** Already a good price: the message doesn't name the (higher) typical price to the seller. */
+    msgUnder: {
+      apartments: "Bună ziua! Mă interesează apartamentul: {link}. Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses: "Bună ziua! Mă interesează casa: {link}. Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
+    msgUnderLong: {
+      apartments:
+        "Bună ziua! Mă interesează apartamentul: {link}. Văd că e pe piață de {time}. Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses:
+        "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {time}. Aș putea oferi {sum}. Când aș putea s-o văd?",
     },
   },
   budget: {

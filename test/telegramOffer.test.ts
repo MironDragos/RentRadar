@@ -4,7 +4,8 @@ import type pg from "pg";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
-import type { CardRow } from "../src/telegram/card.js";
+import { cardText, marketTime, type CardRow } from "../src/telegram/card.js";
+import { dealLine } from "../src/telegram/search.js";
 import { offerAllowed, offerRange, offerText } from "../src/telegram/offer.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
@@ -59,6 +60,47 @@ describe("offer text", () => {
     );
   });
 
+  it("writes the m² unit in the person's alphabet", () => {
+    const sale = card({ offer_type: "Vând", price: 83000, m2: 46, price_per_m2: 1804, sim_median: 1901 });
+    const t = cardText(sale, [{ ...sale, id: 8, m2: 44, vs_pct: -15 }], ru, "ru");
+    expect(t).toContain("46 м²");
+    expect(t).toContain("44 м²");
+    expect(t).not.toContain("m²");
+    expect(cardText(sale, [], ro, "ro")).toContain("46 m² · etaj 3/9");
+    expect(dealLine(1, { ...sale, flagged: false }, ru, "ru")).not.toContain("m²");
+  });
+
+  it("says long times on the market in years", () => {
+    expect(marketTime(2070, ro, "ro")).toBe("peste 5 ani");
+    expect(marketTime(364, ro, "ro")).toBe("364 de zile");
+    expect(marketTime(365, ro, "ro")).toBe("peste 1 an");
+    expect(marketTime(8000, ro, "ro")).toBe("peste 21 de ani");
+    expect(marketTime(365, ru, "ru")).toBe("больше 1 года");
+    expect(marketTime(2070, ru, "ru")).toBe("больше 5 лет");
+    expect(marketTime(46, ru, "ru")).toBe("46 дней");
+    const old = card({ days: 2070 });
+    expect(cardText(old, [], ro, "ro")).toContain("• Pe piață de peste 5 ani");
+    const t = offerText(old, ro, "ro")!;
+    expect(t).toContain("• Pe piață de peste 5 ani");
+    expect(t).toContain("Văd că e pe piață de peste 5 ani, iar");
+    expect(offerText(old, ru, "ru")).toContain("Вижу, что она на рынке уже больше 5 лет, а");
+  });
+
+  it("doesn't tell the seller their price is already low", () => {
+    const msgOf = (t: string) => /<code>([^<]*)<\/code>/.exec(t)![1]!;
+    const under = card({ offer_type: "Vând", verdict: "under", price: 32500, m2: 20, sim_median: 2433, days: 4 });
+    const t = offerText(under, ro, "ro")!;
+    expect(msgOf(t)).toBe("Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Aș putea oferi 31 500 €. Când l-aș putea vedea?");
+    expect(t).toContain("• Prețul obișnuit al celor asemănătoare din zonă: 48 500 €"); // the person still sees it
+    const long = offerText({ ...under, days: 40 }, ru, "ru")!;
+    expect(msgOf(long)).toBe("Здравствуйте! Меня интересует квартира: https://999.md/ro/12345678. Вижу, что она на рынке уже 40 дней. Могу предложить 31 500 €. Когда можно посмотреть?");
+    const house = offerText(card({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, m2: 350,
+      verdict: "under", price: 485000, sim_median: 1910, days: 88 }), ro, "ro")!;
+    expect(msgOf(house)).toBe("Bună ziua! Mă interesează casa: https://999.md/ro/12345678. Văd că e pe piață de 88 de zile. Aș putea oferi 470 500 €. Când aș putea s-o văd?");
+    // Fair and over-priced listings still name the typical price.
+    expect(msgOf(offerText(card({ verdict: "over", price: 520 }), ro, "ro")!)).toContain("sunt în jur de 450 €/lună");
+  });
+
   it("leaves the days out under 14 days, and speaks Russian and about houses", () => {
     const t = offerText(card({ days: 13 }), ro, "ro")!;
     expect(t).toContain("<code>Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Apartamente asemănătoare din zonă");
@@ -95,7 +137,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("offer in the bot", () => {
     const ext_ = async (x: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [x])).rows[0].id_extern;
     const b = await botHarness(pool, { id: 42 });
     await b.say(`https://999.md/ro/${await ext_(id)}`);
-    expect(buttons(b.last()).at(-1)).toEqual(["Cât să oferi?", `n:${id}`]);
+    expect(buttons(b.last()).at(1)).toEqual(["Cât să oferi?", `n:${id}`]);
     await b.press(`n:${id}`);
     expect(b.last().text).toContain("<b>Cât să oferi: 490 €/lună – 500 €/lună</b>");
     expect(b.last().text).toContain("• Ieftinit o dată (−40 €)");

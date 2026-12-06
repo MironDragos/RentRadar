@@ -45,6 +45,14 @@ describe("budget state", () => {
     expect(sectorLine({ ...x, trend: null, offers: 21 }, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 21 de oferte, 5 cu preț bun");
   });
 
+  it("never sends an empty row of buttons", () => {
+    const sector = (i: number): Sector => ({ zone: ZONES[i]!, zoneIndex: i, offers: 20, good: 5, m2: 40, trend: null });
+    for (const n of [1, 2, 6, 7]) {
+      const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, Array.from({ length: n }, (_, i) => sector(i)), ro, "ro").kb;
+      expect(kb.inline_keyboard.every((row) => row.length > 0), `${n} sectors`).toBe(true);
+    }
+  });
+
   it("offers a bigger budget when nothing qualifies, except at the top bucket", () => {
     const kb = (s: any) => s.kb.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
     expect(kb(budgetResult({ svc: "r", rooms: 1, budget: 2 }, [], ro, "ro"))).toEqual([

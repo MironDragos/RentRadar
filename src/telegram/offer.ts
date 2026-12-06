@@ -1,6 +1,6 @@
 // "Cât să oferi?": a price range to offer, the reasons, and a ready message
 // for the seller that asks for a viewing (fake owners avoid meeting).
-import type { CardRow } from "./card.js";
+import { marketTime, type CardRow } from "./card.js";
 import { esc, num } from "./format.js";
 import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
 import { signalsOf } from "./signals.js";
@@ -44,7 +44,7 @@ export function offerText(r: CardRow, d: Dict, lang: Lang): string | null {
   const group = r.kind_group === "houses" ? "houses" : "apartments";
 
   const why: string[] = [fmt(d.offer.asked, { price: money(r.price) })];
-  if (r.days !== null) why.push(fmt(d.card.onMarket, { n: r.days, days: plural(lang, r.days, d.card.days) }));
+  if (r.days !== null) why.push(fmt(d.card.onMarket, { time: marketTime(r.days, d, lang) }));
   if (r.drops > 0) {
     const amount = `${num(r.drop_total)} €`;
     why.push(r.drops === 1 ? fmt(d.card.droppedOnce, { amount })
@@ -55,8 +55,12 @@ export function offerText(r: CardRow, d: Dict, lang: Lang): string | null {
 
   // The days on the market only help the buyer after two weeks.
   const long = r.days !== null && r.days >= 14;
-  const msg = fmt((long ? d.offer.msgLong : d.offer.msg)[group], {
-    link: r.link, n: r.days ?? 0, days: plural(lang, r.days ?? 0, d.card.days),
+  // Already a good price: naming the (higher) typical price would tell the seller to ask more.
+  const templates = o.note === "under"
+    ? (long ? d.offer.msgUnderLong : d.offer.msgUnder)
+    : (long ? d.offer.msgLong : d.offer.msg);
+  const msg = fmt(templates[group], {
+    link: r.link, time: marketTime(r.days ?? 0, d, lang),
     where: d.offer.where[scope], median: money(o.median), sum: money(o.low),
   });
 

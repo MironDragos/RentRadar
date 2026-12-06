@@ -178,9 +178,10 @@ export function budgetResult(s: BudgetState, sectors: Sector[], d: Dict, lang: L
   const shown = sectors.slice(0, MAX_SECTORS);
   // Only mention the trend when a line shows one (rents need 30 days of full history).
   const intro = shown.some((x) => trendWord(x.trend, d)) ? `${d.budget.intro} ${d.budget.trendNote}` : d.budget.intro;
+  // Two sectors per row; a row is only started when it gets a button (no empty rows).
   shown.forEach((x, i) => {
+    if (i > 0 && i % 2 === 0) kb.row();
     kb.text(`${x.zone} (${x.good})`, `b:z:${s.svc}:${s.rooms}:${s.budget}:${x.zoneIndex}`);
-    if (i % 2 === 1) kb.row();
   });
   kb.row().text(d.budget.change, back);
   return {

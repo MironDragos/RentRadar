@@ -5,7 +5,7 @@ import { Api } from "grammy";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
-import { MAX_WATCHES, checkWatches } from "../src/telegram/watch.js";
+import { MAX_WATCHES, cardButtonsWithWatch, checkWatches, watchesScreen } from "../src/telegram/watch.js";
 import { liveCheckWith, type Check, type Verify } from "../src/telegram/verify.js";
 import type { Listing } from "../src/types/listing.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -24,6 +24,32 @@ describe("checking a watched ad live", () => {
     expect(await liveCheckWith(async () => { throw new Error("RATE_LIMITED"); })(checked)).toBe("unknown");
     expect(await liveCheckWith(async () => page)(checked)).toBe("ok");
     expect(await liveCheckWith(async () => ({ ...page, listing: { ...page.listing, price: 45000 } }))(checked)).toBe("changed");
+  });
+});
+
+describe("card buttons", () => {
+  const base = {
+    id: 7, offer_type: "Vând", property_kind: "apartment", kind_group: "apartments", zone: "Botanica", rooms: 2, m2: 50,
+    price: 50000, price_per_m2: 1000, floor: 3, total_floors: 9, land_area: null, link: "https://999.md/ro/1", images: null,
+    active: true, verdict: "fair", sim_median: 1000, sim_diff_pct: 0, sim_n: 20, sim_scope: "zone", days: 10,
+    repost_count: 0, drops: 0, drop_total: 0, junk: false, was_copy: false, reused_photos: false,
+  } as any;
+  const rows = (kb: any) => kb.inline_keyboard.map((r: any[]) => r.map((b) => b.text));
+
+  it("puts the card's own actions first, then sharing, then the original ad", () => {
+    expect(rows(cardButtonsWithWatch(base, ro, "ro", false))).toEqual([
+      ["♡ Urmărește", "Cât să oferi?"], ["Trimite cuiva", "Analiza completă"], ["Anunțul original"],
+    ]);
+    expect(rows(cardButtonsWithWatch({ ...base, estimate: true }, ro, "ro", false))).toEqual([["Trimite cuiva"], ["Anunțul original"]]);
+    expect(rows(cardButtonsWithWatch({ ...base, offer_type: "De închiriat pe zi" }, ro, "ro", true))[0]).toEqual(["♥ Urmărit"]);
+  });
+
+  it("lists followed flats without empty button rows, and the empty list without buttons", () => {
+    expect(watchesScreen([], ro, "ro").kb).toBeUndefined();
+    for (const n of [1, 2]) {
+      const list = Array.from({ length: n }, (_, i) => ({ ...base, id: i + 1, price_at_watch: 50000 }));
+      expect(rows(watchesScreen(list, ro, "ro").kb)).toEqual(list.map((_, i) => [`${i + 1}`, `Scoate ${i + 1}`]));
+    }
   });
 });
 
@@ -71,16 +97,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     await refresh();
     const b = await botHarness(pool, { id: 42 });
     await b.say(`https://999.md/ro/${await extOf(id)}`);
-    expect(buttons(b.last()).at(-1)).toEqual(["♡ Urmărește", `f:+:${id}`]);
+    expect(buttons(b.last()).at(0)).toEqual(["♡ Urmărește", `f:+:${id}`]);
 
     await b.press(`f:+:${id}`);
     const edit = b.calls.filter((c) => c.method === "editMessageReplyMarkup").at(-1)!.payload;
-    expect(buttons(edit).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+    expect(buttons(edit).at(0)).toEqual(["♥ Urmărit", `f:-:${id}`]);
     expect(b.calls.filter((c) => c.method === "answerCallbackQuery").at(-1)!.payload.text).toBe(ro.watch.addedToast);
     expect(await watches()).toEqual([{ chat_id: 42, listing_id: id, last: 50000 }]);
 
     await b.say(`https://999.md/ro/${await extOf(id)}`); // the card again: already followed
-    expect(buttons(b.last()).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+    expect(buttons(b.last()).at(0)).toEqual(["♥ Urmărit", `f:-:${id}`]);
 
     await setPrice(id, 48000);
     await refresh();
@@ -115,7 +141,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     expect(n.sent).toHaveLength(1);
     expect(n.sent[0].text).toMatch(/^<b>S-a ieftinit apartamentul urmărit: 50 000 € → 47 000 € \(−3 000 €\)<\/b>\n\n<b>Apartament cu 2 camere/);
     expect(n.sent[0].chat_id).toBe(42);
-    expect(buttons(n.sent[0]).at(-1)).toEqual(["♥ Urmărit", `f:-:${id}`]);
+    expect(buttons(n.sent[0]).at(0)).toEqual(["♥ Urmărit", `f:-:${id}`]);
     expect((await nightly()).sent).toHaveLength(0); // told already
 
     await setPrice(id, 4700); // a missing zero

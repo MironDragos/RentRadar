@@ -160,7 +160,7 @@ export function headline(r: CardRow, d: Dict, lang: Lang): string {
 /** "52 m² · etaj 7/9" or "120 m² · teren 6 ari" */
 function sizeLine(r: CardRow, d: Dict): string {
   const parts: string[] = [];
-  if (r.m2) parts.push(`${num(r.m2)} m²`);
+  if (r.m2) parts.push(`${num(r.m2)} ${d.card.m2}`);
   if (r.floor !== null && r.kind_group === "apartments") {
     parts.push(r.total_floors ? fmt(d.card.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.card.floor, { f: r.floor }));
   }
@@ -193,12 +193,19 @@ function typicalLine(r: CardRow, d: Dict, lang: Lang): string | null {
   });
 }
 
+/** How long a listing has been on the market: "47 de zile", from a year on "peste 5 ani". */
+export function marketTime(days: number, d: Dict, lang: Lang): string {
+  if (days < 365) return fmt(d.card.timeDays, { n: days, days: plural(lang, days, d.card.days) });
+  const years = Math.floor(days / 365);
+  return fmt(d.card.timeYears, { n: years, years: plural(lang, years, d.card.years) });
+}
+
 function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
   const out: string[] = [];
   if (!r.active) out.push(d.card.inactive);
   const time: string[] = [];
   if (r.days !== null) {
-    time.push(r.days === 0 ? d.card.postedToday : fmt(d.card.onMarket, { n: r.days, days: plural(lang, r.days, d.card.days) }));
+    time.push(r.days === 0 ? d.card.postedToday : fmt(d.card.onMarket, { time: marketTime(r.days, d, lang) }));
   }
   if (r.drops > 0) {
     const amount = `${num(r.drop_total)} €`;
@@ -219,7 +226,7 @@ function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
 }
 
 function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
-  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
+  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null].filter(Boolean).join(", ");
   // How much cheaper than the listing on the card (not than the zone).
   const pct = r.vs_pct == null ? "" : ` (−${Math.abs(r.vs_pct)}%)`;
   // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².

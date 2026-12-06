@@ -5,7 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, ZONES, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, ZONES, dealLine, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -48,6 +48,25 @@ describe("search state in button data", () => {
     expect(siteSearchUrl({ svc: "s", zones: 0b1000010, rooms: 2, price: 3, page: 0 })).toBe(
       "https://rent-radar-front.vercel.app/cauta?tip=vanzare&proprietate=apartament&sub_pret=1&sort=valoare&zona=botanica,posta-veche&camere=2&pret_max=100000",
     );
+  });
+});
+
+describe("result lines", () => {
+  const deal = (r: Record<string, unknown>) => ({
+    id: 1, offer_type: "De închiriat lunar", property_kind: "apartment", kind_group: "apartments", zone: "Botanica",
+    rooms: 3, m2: 80, price: 700, price_per_m2: 8.75, floor: 4, total_floors: 9, land_area: null, link: "x", images: null,
+    active: true, verdict: "under", sim_median: 1000, sim_diff_pct: -30, sim_n: 20, sim_scope: "zone", days: 10,
+    repost_count: 0, drops: 0, drop_total: 0, junk: false, was_copy: false, reused_photos: false, flagged: false, ...r,
+  }) as any;
+
+  it("tells apart flats that differ only in floor", () => {
+    expect(dealLine(1, deal({}), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m², et. 4/9 – 700 €/lună (−30%)");
+    expect(dealLine(2, deal({ floor: 7, total_floors: null }), ro, "ro")).toBe("2. Botanica, 3 camere, 80 m², et. 7 – 700 €/lună (−30%)");
+    expect(dealLine(1, deal({}), ru, "ru")).toContain(", эт. 4/9 –");
+    expect(dealLine(1, deal({ floor: null }), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m² – 700 €/lună (−30%)");
+    const house = deal({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, floor: null, total_floors: null,
+      m2: 142, price: 180000, price_per_m2: 1268, land_area: 6 });
+    expect(dealLine(1, house, ro, "ro")).toBe("1. Botanica, casă, 142 m² – 180 000 € · 1 268 €/m² (−30%)");
   });
 });
 
@@ -142,7 +161,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await b.press("c:l:r:2:0:0:0");
     const page0 = b.last();
     expect(b.sent().at(-1)!.method).toBe("editMessageText");
-    expect(page0.text).toContain("6 oferte cu preț bun, cele mai avantajoase primele:\n\n1. Botanica, 2 camere, 50 m² – 350 €/lună (−30%)");
+    expect(page0.text).toMatch(/6 oferte cu preț bun, cele mai avantajoase primele:\n\n1\. Botanica, 2 camere, 50 m², et\. \d+ – 350 €\/lună \(−30%\)/);
     expect(kb(page0).map((x: any) => x[0])).toEqual(["1", "2", "3", "4", "5", "← Filtre", "Mai multe →", "Vezi toate pe site"]);
 
     await b.press("c:l:r:2:0:0:1");
