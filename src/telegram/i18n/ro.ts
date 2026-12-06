@@ -187,6 +187,17 @@ export const ro = {
         "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {n} {days}, " +
         "iar case asemănătoare {where} sunt în jur de {median}. Aș putea oferi {sum}. Când aș putea s-o văd?",
     },
+    /** Already a good price: the message doesn't name the (higher) typical price to the seller. */
+    msgUnder: {
+      apartments: "Bună ziua! Mă interesează apartamentul: {link}. Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses: "Bună ziua! Mă interesează casa: {link}. Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
+    msgUnderLong: {
+      apartments:
+        "Bună ziua! Mă interesează apartamentul: {link}. Văd că e pe piață de {n} {days}. Aș putea oferi {sum}. Când l-aș putea vedea?",
+      houses:
+        "Bună ziua! Mă interesează casa: {link}. Văd că e pe piață de {n} {days}. Aș putea oferi {sum}. Când aș putea s-o văd?",
+    },
   },
   budget: {
     pickService: "Pentru ce e bugetul?",

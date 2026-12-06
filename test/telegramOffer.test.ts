@@ -59,6 +59,21 @@ describe("offer text", () => {
     );
   });
 
+  it("doesn't tell the seller their price is already low", () => {
+    const msgOf = (t: string) => /<code>([^<]*)<\/code>/.exec(t)![1]!;
+    const under = card({ offer_type: "Vând", verdict: "under", price: 32500, m2: 20, sim_median: 2433, days: 4 });
+    const t = offerText(under, ro, "ro")!;
+    expect(msgOf(t)).toBe("Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Aș putea oferi 31 500 €. Când l-aș putea vedea?");
+    expect(t).toContain("• Prețul obișnuit al celor asemănătoare din zonă: 48 500 €"); // the person still sees it
+    const long = offerText({ ...under, days: 40 }, ru, "ru")!;
+    expect(msgOf(long)).toBe("Здравствуйте! Меня интересует квартира: https://999.md/ro/12345678. Вижу, что она на рынке уже 40 дней. Могу предложить 31 500 €. Когда можно посмотреть?");
+    const house = offerText(card({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, m2: 350,
+      verdict: "under", price: 485000, sim_median: 1910, days: 88 }), ro, "ro")!;
+    expect(msgOf(house)).toBe("Bună ziua! Mă interesează casa: https://999.md/ro/12345678. Văd că e pe piață de 88 de zile. Aș putea oferi 470 500 €. Când aș putea s-o văd?");
+    // Fair and over-priced listings still name the typical price.
+    expect(msgOf(offerText(card({ verdict: "over", price: 520 }), ro, "ro")!)).toContain("sunt în jur de 450 €/lună");
+  });
+
   it("leaves the days out under 14 days, and speaks Russian and about houses", () => {
     const t = offerText(card({ days: 13 }), ro, "ro")!;
     expect(t).toContain("<code>Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Apartamente asemănătoare din zonă");

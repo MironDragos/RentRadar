@@ -55,7 +55,11 @@ export function offerText(r: CardRow, d: Dict, lang: Lang): string | null {
 
   // The days on the market only help the buyer after two weeks.
   const long = r.days !== null && r.days >= 14;
-  const msg = fmt((long ? d.offer.msgLong : d.offer.msg)[group], {
+  // Already a good price: naming the (higher) typical price would tell the seller to ask more.
+  const templates = o.note === "under"
+    ? (long ? d.offer.msgUnderLong : d.offer.msgUnder)
+    : (long ? d.offer.msgLong : d.offer.msg);
+  const msg = fmt(templates[group], {
     link: r.link, n: r.days ?? 0, days: plural(lang, r.days ?? 0, d.card.days),
     where: d.offer.where[scope], median: money(o.median), sum: money(o.low),
   });
