@@ -5,11 +5,12 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, ZONES, dealLine, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, ZONES, dealLine, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
+import { zoneName } from "../src/telegram/i18n/index.js";
 
 describe("search state in button data", () => {
   it("survives a round trip for every view, within Telegram's 64 bytes", () => {
@@ -51,6 +52,19 @@ describe("search state in button data", () => {
   });
 });
 
+describe("zone names", () => {
+  it("are in Cyrillic for Russian everywhere a zone is shown, and unchanged in Romanian", () => {
+    expect(zoneName("Botanica", ru)).toBe("Ботаника");
+    expect(zoneName("Poșta Veche", ru)).toBe("Старая Почта");
+    expect(zoneName("Undeva Nou", ru)).toBe("Undeva Nou"); // unknown: as it is
+    expect(zoneName("Botanica", ro)).toBe("Botanica");
+    expect(zoneName(null, ru)).toBeNull();
+    const st = { ...fresh("r"), zones: 0b11 };
+    expect(summary(st, ru, "ru")).toContain("Центр, Ботаника");
+    expect(zonesScreen(st, ru).kb.inline_keyboard[0]!.map((b) => b.text)).toEqual(["✓ Центр", "✓ Ботаника"]);
+  });
+});
+
 describe("result lines", () => {
   const deal = (r: Record<string, unknown>) => ({
     id: 1, offer_type: "De închiriat lunar", property_kind: "apartment", kind_group: "apartments", zone: "Botanica",
@@ -62,7 +76,7 @@ describe("result lines", () => {
   it("tells apart flats that differ only in floor", () => {
     expect(dealLine(1, deal({}), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m², et. 4/9 – 700 €/lună (−30%)");
     expect(dealLine(2, deal({ floor: 7, total_floors: null }), ro, "ro")).toBe("2. Botanica, 3 camere, 80 m², et. 7 – 700 €/lună (−30%)");
-    expect(dealLine(1, deal({}), ru, "ru")).toContain(", эт. 4/9 –");
+    expect(dealLine(1, deal({}), ru, "ru")).toBe("1. Ботаника, 3 комнаты, 80 м², эт. 4/9 – 700 €/мес. (−30%)");
     expect(dealLine(1, deal({ floor: null }), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m² – 700 €/lună (−30%)");
     const house = deal({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, floor: null, total_floors: null,
       m2: 142, price: 180000, price_per_m2: 1268, land_area: 6 });

@@ -5,7 +5,7 @@ import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
 import { notJunk } from "../stats/zoneStats.js";
 import { esc, listingUrl, num } from "./format.js";
-import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
 import { isRent, signalsOf, warningLines, type Signal } from "./signals.js";
 
 export type CardRow = {
@@ -154,7 +154,7 @@ export function what(r: CardRow, d: Dict, lang: Lang): string {
 }
 
 export function headline(r: CardRow, d: Dict, lang: Lang): string {
-  return r.zone ? `${what(r, d, lang)}, ${r.zone}` : what(r, d, lang);
+  return r.zone ? `${what(r, d, lang)}, ${zoneName(r.zone, d)}` : what(r, d, lang);
 }
 
 /** "52 m² · etaj 7/9" or "120 m² · teren 6 ari" */
@@ -226,7 +226,7 @@ function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
 }
 
 function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
-  const label = [what(r, d, lang), r.zone, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null].filter(Boolean).join(", ");
+  const label = [what(r, d, lang), zoneName(r.zone, d), r.m2 ? `${num(r.m2)} ${d.card.m2}` : null].filter(Boolean).join(", ");
   // How much cheaper than the listing on the card (not than the zone).
   const pct = r.vs_pct == null ? "" : ` (−${Math.abs(r.vs_pct)}%)`;
   // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².

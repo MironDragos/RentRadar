@@ -15,6 +15,8 @@ export const ro = {
     pickLang: "Limba botului:",
   },
   lang: { ro: "Română", ru: "Русский" },
+  /** Sector names shown to the person; Romanian keeps the database names. */
+  zoneNames: {} as Record<string, string>,
   menu: {
     check: "Verifică un preț",
     search: "Caută acum",

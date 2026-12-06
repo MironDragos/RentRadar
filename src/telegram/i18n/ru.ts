@@ -12,6 +12,18 @@ export const ru: Dict = {
     pickLang: "Язык бота:",
   },
   lang: { ro: "Română", ru: "Русский" },
+  // The names Russian speakers in Chișinău use; the database keeps the Romanian ones.
+  zoneNames: {
+    Centru: "Центр", Botanica: "Ботаника", Buiucani: "Буюканы", Râșcani: "Рышкановка", Ciocana: "Чеканы",
+    Telecentru: "Телецентр", "Poșta Veche": "Старая Почта", Durlești: "Дурлешты", Codru: "Кодру",
+    Dumbrava: "Думбрава", Sculeni: "Скулень", Cricova: "Крикова", Stăuceni: "Ставчены", Ciorescu: "Чореску",
+    Bacioi: "Бачой", Trușeni: "Трушены", Bubuieci: "Бубуечь", Sîngera: "Сынжера", Colonița: "Колоница",
+    Aeroport: "Аэропорт", Grătiești: "Гратиешты", Ghidighici: "Гидигич", Tohatin: "Тохатин",
+    "Vadul lui Vodă": "Вадул-луй-Водэ", Vatra: "Ватра", Budești: "Будешты", Cruzești: "Крузешты",
+    Cheltuitori: "Келтуиторь", "Goianul Nou": "Новые Гояны", Dobrogea: "Добруджа", Buneți: "Бунець",
+    Bîc: "Бык", Goian: "Гояны", Străisteni: "Страйстень", Hulboaca: "Хулбоака", Condrița: "Кондрица",
+    Revaca: "Ревака",
+  } as Record<string, string>,
   menu: {
     check: "Проверить цену",
     search: "Искать сейчас",

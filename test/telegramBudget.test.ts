@@ -45,6 +45,13 @@ describe("budget state", () => {
     expect(sectorLine({ ...x, trend: null, offers: 21 }, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 21 de oferte, 5 cu preț bun");
   });
 
+  it("names sectors in Cyrillic for Russian", () => {
+    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, good: 5, m2: 41, trend: null };
+    expect(sectorLine(x, ru, "ru")).toMatch(/^<b>Чеканы<\/b>/);
+    const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, [x], ru, "ru").kb;
+    expect(kb.inline_keyboard[0]![0]!.text).toBe("Чеканы (5)");
+  });
+
   it("never sends an empty row of buttons", () => {
     const sector = (i: number): Sector => ({ zone: ZONES[i]!, zoneIndex: i, offers: 20, good: 5, m2: 40, trend: null });
     for (const n of [1, 2, 6, 7]) {

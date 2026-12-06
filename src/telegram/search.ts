@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 import { slugify } from "../api/slug.js";
 import { CARD_SQL, DROPS_JOIN, cheapNewSql, reusedPhotosSql, unit, type CardRow } from "./card.js";
 import { esc, num, SITE_URL } from "./format.js";
-import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
 import { isRent } from "./signals.js";
 
 /** r: monthly rent, s: buy a flat, h: buy a house, d: daily rent (site order). */
@@ -171,7 +171,7 @@ const roomsLabel = (n: number, d: Dict, lang: Lang) =>
 
 /** "Chirie lunară · Botanica, Centru · 2 camere · până la 400 €/lună" */
 export function summary(s: SearchState, d: Dict, lang: Lang): string {
-  const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).join(", ") : d.search.allCity];
+  const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).map((z) => zoneName(z, d)).join(", ") : d.search.allCity];
   if (s.svc !== "h") parts.push(s.rooms ? roomsLabel(s.rooms, d, lang) : d.search.anyRooms);
   const max = maxPrice(s);
   parts.push(max ? fmt(d.search.upTo, { price: `${num(max)} ${priceUnit(s.svc, d)}` }) : d.search.anyPrice);
@@ -201,7 +201,7 @@ const check = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
 export function zonesScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
   const kb = new InlineKeyboard();
   ZONES.forEach((z, i) => {
-    kb.text(check(!!(s.zones & (1 << i)), z), encodeSearch("z", { ...s, zones: toggleZone(s.zones, i) }));
+    kb.text(check(!!(s.zones & (1 << i)), zoneName(z, d)!), encodeSearch("z", { ...s, zones: toggleZone(s.zones, i) }));
     if (i % 2 === 1) kb.row();
   });
   kb.text(check(s.zones === 0, d.search.allCityBtn), encodeSearch("z", { ...s, zones: 0 })).row()
@@ -234,7 +234,7 @@ export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
   const floor = r.kind_group === "apartments" && r.floor !== null
     ? (r.total_floors ? fmt(d.search.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.search.floor, { f: r.floor }))
     : null;
-  const label = [r.zone, kind, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null, floor].filter(Boolean).join(", ");
+  const label = [zoneName(r.zone, d), kind, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null, floor].filter(Boolean).join(", ");
   const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
   const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
   return `${r.flagged ? "⚠ " : ""}${i}. ${esc(label)} – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;

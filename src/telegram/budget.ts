@@ -12,7 +12,7 @@ import type { Pool } from "pg";
 import { change30d, SECTOR_MIN } from "../stats/trend.js";
 import { notJunk } from "../stats/zoneStats.js";
 import { esc, num } from "./format.js";
-import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
 import { PRICE_BUCKETS, ZONES, countDeals, type SearchState, type Svc } from "./search.js";
 
 export type BudgetState = { svc: Svc; rooms: number; budget: number };
@@ -133,7 +133,7 @@ export function budgetSummary(s: BudgetState, d: Dict, lang: Lang): string {
 export function sectorLine(x: Sector, d: Dict, lang: Lang): string {
   const trend = trendWord(x.trend, d);
   return [
-    `<b>${esc(x.zone)}</b> — ${fmt(d.budget.size, { m2: num(x.m2) })}`,
+    `<b>${esc(zoneName(x.zone, d)!)}</b> — ${fmt(d.budget.size, { m2: num(x.m2) })}`,
     fmt(d.budget.counts, { n: x.offers, offers: plural(lang, x.offers, d.search.offers), good: x.good }),
     trend,
   ].filter(Boolean).join(" · ");
@@ -181,7 +181,7 @@ export function budgetResult(s: BudgetState, sectors: Sector[], d: Dict, lang: L
   // Two sectors per row; a row is only started when it gets a button (no empty rows).
   shown.forEach((x, i) => {
     if (i > 0 && i % 2 === 0) kb.row();
-    kb.text(`${x.zone} (${x.good})`, `b:z:${s.svc}:${s.rooms}:${s.budget}:${x.zoneIndex}`);
+    kb.text(`${zoneName(x.zone, d)} (${x.good})`, `b:z:${s.svc}:${s.rooms}:${s.budget}:${x.zoneIndex}`);
   });
   kb.row().text(d.budget.change, back);
   return {
