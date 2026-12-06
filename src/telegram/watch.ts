@@ -73,13 +73,16 @@ export function watchesScreen(rows: Watched[], d: Dict, lang: Lang): { text: str
   return { text: `${d.watch.title}\n\n${lines.join("\n")}\n\n${d.watch.listHint}`, kb };
 }
 
-/** The card's buttons plus [♡ Urmărește / ♥ Urmărit] [Cât să oferi?]. Not for estimates or gone ads. */
+/**
+ * The card's buttons: [♡ Urmărește / ♥ Urmărit] [Cât să oferi?] first (spec, section 2),
+ * then [Trimite cuiva] [Analiza completă] / [Anunțul original]. No actions for estimates or gone ads.
+ */
 export function cardButtonsWithWatch(r: CardRow, d: Dict, lang: Lang, watched: boolean): InlineKeyboard {
-  const kb = cardButtons(r, d, lang);
-  if (r.estimate || !r.active) return kb;
-  kb.row().text(watched ? d.watch.added : d.watch.add, `f:${watched ? "-" : "+"}:${r.id}`);
-  if (offerAllowed(r)) kb.text(d.offer.button, `n:${r.id}`);
-  return kb;
+  const links = cardButtons(r, d, lang);
+  if (r.estimate || !r.active) return links;
+  const actions = new InlineKeyboard().text(watched ? d.watch.added : d.watch.add, `f:${watched ? "-" : "+"}:${r.id}`);
+  if (offerAllowed(r)) actions.text(d.offer.button, `n:${r.id}`);
+  return InlineKeyboard.from([...actions.inline_keyboard, ...links.inline_keyboard]);
 }
 
 // ── Nightly check ───────────────────────────────────────────────────────────

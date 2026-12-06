@@ -110,7 +110,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("offer in the bot", () => {
     const ext_ = async (x: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [x])).rows[0].id_extern;
     const b = await botHarness(pool, { id: 42 });
     await b.say(`https://999.md/ro/${await ext_(id)}`);
-    expect(buttons(b.last()).at(-1)).toEqual(["Cât să oferi?", `n:${id}`]);
+    expect(buttons(b.last()).at(1)).toEqual(["Cât să oferi?", `n:${id}`]);
     await b.press(`n:${id}`);
     expect(b.last().text).toContain("<b>Cât să oferi: 490 €/lună – 500 €/lună</b>");
     expect(b.last().text).toContain("• Ieftinit o dată (−40 €)");
