@@ -193,12 +193,19 @@ function typicalLine(r: CardRow, d: Dict, lang: Lang): string | null {
   });
 }
 
+/** How long a listing has been on the market: "47 de zile", from a year on "peste 5 ani". */
+export function marketTime(days: number, d: Dict, lang: Lang): string {
+  if (days < 365) return fmt(d.card.timeDays, { n: days, days: plural(lang, days, d.card.days) });
+  const years = Math.floor(days / 365);
+  return fmt(d.card.timeYears, { n: years, years: plural(lang, years, d.card.years) });
+}
+
 function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
   const out: string[] = [];
   if (!r.active) out.push(d.card.inactive);
   const time: string[] = [];
   if (r.days !== null) {
-    time.push(r.days === 0 ? d.card.postedToday : fmt(d.card.onMarket, { n: r.days, days: plural(lang, r.days, d.card.days) }));
+    time.push(r.days === 0 ? d.card.postedToday : fmt(d.card.onMarket, { time: marketTime(r.days, d, lang) }));
   }
   if (r.drops > 0) {
     const amount = `${num(r.drop_total)} €`;

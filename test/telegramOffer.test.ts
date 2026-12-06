@@ -4,7 +4,7 @@ import type pg from "pg";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
-import type { CardRow } from "../src/telegram/card.js";
+import { cardText, marketTime, type CardRow } from "../src/telegram/card.js";
 import { offerAllowed, offerRange, offerText } from "../src/telegram/offer.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
@@ -57,6 +57,22 @@ describe("offer text", () => {
       "Văd că e pe piață de 45 de zile, iar apartamente asemănătoare din zonă sunt în jur de 450 €/lună. " +
       "Aș putea oferi 420 €/lună. Când l-aș putea vedea?</code>",
     );
+  });
+
+  it("says long times on the market in years", () => {
+    expect(marketTime(2070, ro, "ro")).toBe("peste 5 ani");
+    expect(marketTime(364, ro, "ro")).toBe("364 de zile");
+    expect(marketTime(365, ro, "ro")).toBe("peste 1 an");
+    expect(marketTime(8000, ro, "ro")).toBe("peste 21 de ani");
+    expect(marketTime(365, ru, "ru")).toBe("больше 1 года");
+    expect(marketTime(2070, ru, "ru")).toBe("больше 5 лет");
+    expect(marketTime(46, ru, "ru")).toBe("46 дней");
+    const old = card({ days: 2070 });
+    expect(cardText(old, [], ro, "ro")).toContain("• Pe piață de peste 5 ani");
+    const t = offerText(old, ro, "ro")!;
+    expect(t).toContain("• Pe piață de peste 5 ani");
+    expect(t).toContain("Văd că e pe piață de peste 5 ani, iar");
+    expect(offerText(old, ru, "ru")).toContain("Вижу, что она на рынке уже больше 5 лет, а");
   });
 
   it("doesn't tell the seller their price is already low", () => {
