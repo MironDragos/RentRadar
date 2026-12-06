@@ -104,8 +104,11 @@ describe("bot i18n", () => {
 describe("menu", () => {
   it("has the spec's layout in both languages", () => {
     const rows = (lang: "ro" | "ru") => menuKeyboard(lang).keyboard.map((r) => r.map((b: any) => b.text ?? b));
-    expect(rows("ro")).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"], ["Limba: RU"]]);
-    expect(rows("ru")).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"], ["Язык: RO"]]);
+    expect(rows("ro")).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"]]);
+    expect(rows("ru")).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"]]);
+    // The language is changed with /limba, which help mentions.
+    expect(ro.help).toContain("/limba");
+    expect(ru.help).toContain("/limba");
   });
 
   it("knows each button in either language", () => {
@@ -227,7 +230,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(b.sent()[0]!.payload.text).toBe(ro.start.greeting);
     expect(b.sent()[0]!.payload.reply_markup.inline_keyboard[0][0].text).toBe("Română ✓");
     expect(b.last().text).toBe(ro.start.langPicked);
-    expect(menuRows(b.last())).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"], ["Limba: RU"]]);
+    expect(menuRows(b.last())).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"]]);
     expect((await one("SELECT lang FROM tg_user WHERE chat_id = 42")).lang).toBe("ro");
 
     // A second deep link doesn't replace the first source.

@@ -26,7 +26,8 @@ export const ro = {
     "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare: " +
     "aceeași zonă, același număr de camere și o suprafață apropiată. " +
     "Așa afli dacă o ofertă e bună, corectă sau prea scumpă.\n\n" +
-    "Tot ce poți face e în meniul de jos. Apeși un buton și botul te duce pas cu pas.\n\n" +
+    "Tot ce poți face e în meniul de jos. Apeși un buton și botul te duce pas cu pas. " +
+    "Limba o schimbi cu /limba.\n\n" +
     "Toate ofertele și cum stă piața găsești și pe site: {url}",
   oldButton: "Butonul ăsta e dintr-o versiune mai veche a botului. Folosește meniul de jos.",
   error: "Ceva n-a mers. Încearcă din nou peste câteva secunde.",

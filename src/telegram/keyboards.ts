@@ -5,13 +5,15 @@ import { t, type Lang } from "./i18n/index.js";
 export type MenuAction = "check" | "search" | "budget" | "watched" | "switchLang";
 const ACTIONS: MenuAction[] = ["check", "search", "budget", "watched", "switchLang"];
 
-/** Reply keyboard, always visible: [check, search] / [budget, watched] / [other language]. */
+/**
+ * Reply keyboard, always visible: [check, search] / [budget, watched]. The language
+ * is changed with /limba; the old "Limba: RU" button still works on old keyboards.
+ */
 export function menuKeyboard(lang: Lang): Keyboard {
   const m = t(lang).menu;
   return new Keyboard()
     .text(m.check).text(m.search).row()
-    .text(m.budget).text(m.watched).row()
-    .text(m.switchLang)
+    .text(m.budget).text(m.watched)
     .resized().persistent();
 }
 
