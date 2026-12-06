@@ -83,19 +83,19 @@ describe("bot i18n", () => {
 
   it("uses the owner's greeting", () => {
     expect(fmt(ro.start.greeting, { example: "2 camere Botanica 400" })).toBe(
-      "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
-        "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
+      "RentRadar găsește cele mai avantajoase oferte de locuințe din Chișinău. " +
+        "Compară prețul fiecărei oferte cu apartamente asemănătoare, așa că vezi imediat dacă e bună, corectă sau prea scumpă.\n\n" +
         "Cum îl folosești:\n" +
-        "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
         "• Scrie ce cauți, de exemplu „2 camere Botanica 400”, și îți arăt cele mai bune oferte.\n" +
+        "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
         "• Sau alege din meniul de jos.",
     );
     expect(fmt(ru.start.greeting, { example: "2 комнаты Ботаника 400" })).toBe(
-      "RentRadar сравнивает цену каждого жилья в Кишинёве с похожими квартирами. " +
-        "Так ты видишь, хорошая ли цена, нормальная или завышенная, и находишь самые выгодные предложения на рынке.\n\n" +
+      "RentRadar находит самые выгодные предложения жилья в Кишинёве. " +
+        "Он сравнивает цену каждого предложения с похожими квартирами, так что ты сразу видишь, хорошая ли цена, нормальная или завышенная.\n\n" +
         "Как пользоваться:\n" +
-        "• Пришли ссылку на объявление, и я скажу, хорошая ли цена.\n" +
         "• Напиши, что ищешь, например «2 комнаты Ботаника 400», и я покажу лучшие предложения.\n" +
+        "• Пришли ссылку на объявление, и я скажу, хорошая ли цена.\n" +
         "• Или выбери в меню внизу.",
     );
     // Help and the description no longer say there is nothing to type.
