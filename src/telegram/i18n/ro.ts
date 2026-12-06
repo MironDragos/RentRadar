@@ -12,6 +12,7 @@ export const ro = {
       "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
       "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
     langPicked: "Limba e setată: română. Alege din meniul de jos ce vrei să faci.",
+    pickLang: "Limba botului:",
   },
   lang: { ro: "Română", ru: "Русский" },
   menu: {

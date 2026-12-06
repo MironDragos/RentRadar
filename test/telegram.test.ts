@@ -218,8 +218,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
   it("starts in the person's language, saves the deep-link source, and switches language", async () => {
     const b = await botWith({ id: 42, language_code: "ru" });
     await b.say("/start fb_ads");
-    expect(b.last().text).toBe(ru.start.greeting);
-    expect(b.last().reply_markup.inline_keyboard[0].map((x: any) => [x.text, x.callback_data])).toEqual([
+    // The greeting comes with the menu right away; the language picker is a second, short message.
+    const [greeting, picker] = b.sent().map((c) => c.payload);
+    expect(greeting.text).toBe(ru.start.greeting);
+    expect(menuRows(greeting)).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"]]);
+    expect(picker.text).toBe(ru.start.pickLang);
+    expect(picker.reply_markup.inline_keyboard[0].map((x: any) => [x.text, x.callback_data])).toEqual([
       ["Română", "l:ro"], ["Русский ✓", "l:ru"],
     ]);
     expect(await one("SELECT source, lang FROM tg_user WHERE chat_id = 42")).toEqual({ source: "fb_ads", lang: "ru" });
@@ -227,11 +231,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     b.calls.length = 0;
     await b.press("l:ro");
     expect(b.sent()[0]!.method).toBe("editMessageText");
-    expect(b.sent()[0]!.payload.text).toBe(ro.start.greeting);
+    expect(b.sent()[0]!.payload.text).toBe(ro.start.pickLang);
     expect(b.sent()[0]!.payload.reply_markup.inline_keyboard[0][0].text).toBe("Română ✓");
     expect(b.last().text).toBe(ro.start.langPicked);
     expect(menuRows(b.last())).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"]]);
     expect((await one("SELECT lang FROM tg_user WHERE chat_id = 42")).lang).toBe("ro");
+
+    // /limba shows only the picker.
+    b.calls.length = 0;
+    await b.say("/limba");
+    expect(b.sent().map((c) => c.payload.text)).toEqual([ro.start.pickLang]);
 
     // A second deep link doesn't replace the first source.
     await b.say("/start tiktok");

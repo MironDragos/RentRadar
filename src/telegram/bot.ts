@@ -109,12 +109,17 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     ctx.d = t(lang);
   };
 
+  const langPicker = (ctx: BotContext) => ctx.reply(ctx.d.start.pickLang, { reply_markup: langKeyboard(ctx.lang) });
+
+  // The greeting comes with the menu at once; the language (already guessed from
+  // Telegram) can be changed in a short second message.
   pm.command("start", async (ctx) => {
     await logEvent(db, ctx.chat.id, "start", { source: parseSource(ctx.match || undefined) });
-    await ctx.reply(ctx.d.start.greeting, { reply_markup: langKeyboard(ctx.lang) });
+    await showMenu(ctx, ctx.d.start.greeting);
+    await langPicker(ctx);
   });
 
-  pm.command("limba", (ctx) => ctx.reply(ctx.d.start.greeting, { reply_markup: langKeyboard(ctx.lang) }));
+  pm.command("limba", (ctx) => langPicker(ctx));
 
   pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL })));
 
@@ -301,13 +306,13 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     await ctx.reply(statsText(await ownerStats(db), ctx.d), { parse_mode: "HTML" });
   });
 
-  // Language picked: the greeting turns into that language, then the menu appears.
+  // Language picked: the picker turns into that language, then the menu in it appears.
   pm.callbackQuery(/^l:(ro|ru)$/, async (ctx) => {
     const lang = ctx.match[1];
     if (!isLang(lang)) return;
     await switchTo(ctx, lang);
     await ctx.answerCallbackQuery();
-    await ctx.editMessageText(ctx.d.start.greeting, { reply_markup: langKeyboard(lang) }).catch(() => {
+    await ctx.editMessageText(ctx.d.start.pickLang, { reply_markup: langKeyboard(lang) }).catch(() => {
       // "message is not modified" when the same language is pressed again.
     });
     await showMenu(ctx, ctx.d.start.langPicked);
