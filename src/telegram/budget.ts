@@ -14,7 +14,7 @@ import { change30d, SECTOR_MIN } from "../stats/trend.js";
 import { notJunk } from "../stats/zoneStats.js";
 import { esc, num } from "./format.js";
 import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
-import { PRICE_BUCKETS, STUDIO, ZONES, priceToken, type SearchState, type Svc } from "./search.js";
+import { PRICE_BUCKETS, STUDIO, STUDIO_SQL, ZONES, priceToken, type SearchState, type Svc } from "./search.js";
 
 /** budget: bucket number (1–4); amount: a typed "up to" amount, used instead of the bucket (budget 0). */
 export type BudgetState = { svc: Svc; rooms: number; budget: number; amount?: number };
@@ -75,16 +75,16 @@ const OFFER: Record<Svc, { offer: string; kind: "apartments" | "houses" }> = {
 };
 /**
  * rooms_group values of listing_card / zone_daily_stats; rooms 0 (any) = every apartment group.
- * Studios and rooms in a shared flat are in group "1"; roomsWhere() tells them apart.
+ * Studios and "O cameră" ads are in group "1"; roomsWhere() tells them from 1-room flats.
  */
 const roomsGroups = (s: BudgetState) =>
   s.svc === "h" ? ["all"] : s.rooms === 0 || s.rooms === STUDIO ? ["1", "2", "3", "4+"].slice(0, s.rooms ? 1 : 4)
     : [s.rooms === 4 ? "4+" : String(s.rooms)];
 
-/** A rooms choice means a whole flat with exactly that many rooms (a studio: rooms 0). */
+/** A rooms choice means a flat with exactly that many rooms; a studio also takes "O cameră" ads. */
 const roomsWhere = (s: BudgetState) =>
-  s.svc === "h" || s.rooms === 0 ? "true"
-    : `property_kind = 'apartment' AND ${s.rooms === STUDIO ? "rooms = 0" : s.rooms === 4 ? "rooms >= 4" : `rooms = ${s.rooms}`}`;
+  s.svc === "h" || s.rooms === 0 ? "true" : s.rooms === STUDIO ? STUDIO_SQL()
+    : `property_kind = 'apartment' AND ${s.rooms === 4 ? "rooms >= 4" : `rooms = ${s.rooms}`}`;
 
 export type Sector = {
   zone: string;

@@ -176,14 +176,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     expect(b.last().text).not.toContain("până la 450 €/lună</b>\nUnde");
   });
 
-  it("counts studios and whole flats apart, without rooms in shared flats", async () => {
+  it("counts studios (with «O cameră» ads) and 1-room flats apart", async () => {
     for (let i = 0; i < 6; i++) await rent({ price: 300, zone: "Ciocana", rooms: 0 });
     for (let i = 0; i < 5; i++) await rent({ price: 300, zone: "Ciocana", rooms: 1 });
     for (let i = 0; i < 7; i++) await rent({ price: 300, zone: "Ciocana", rooms: 1, kind: "room" });
     await pool.query("SELECT refresh_listing_card()");
     const offers = async (rooms: number) =>
       (await budgetSectors(pool, { svc: "r", rooms, budget: 4 })).find((x) => x.zone === "Ciocana")?.offers;
-    expect(await offers(STUDIO)).toBe(6);
+    expect(await offers(STUDIO)).toBe(13);
     expect(await offers(1)).toBe(5);
     expect(await offers(0)).toBe(18);
     expect(budgetRooms("r", ro).kb.inline_keyboard[0]).toEqual([{ text: "Garsonieră", callback_data: `b:p:r:${STUDIO}` }]);

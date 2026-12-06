@@ -32,6 +32,8 @@ export type SearchState = {
 
 /** Button-data value for a studio; 0 already means "any rooms". */
 export const STUDIO = 5;
+/** A studio: a flat marked "Garsonieră" (rooms 0) or an "O cameră" ad (property_kind room). */
+export const STUDIO_SQL = (t = "") => `(${t}property_kind = 'room' OR (${t}property_kind = 'apartment' AND ${t}rooms = 0))`;
 
 /**
  * Caută acum shows only listings at least this much under similar ones (%), so
@@ -52,7 +54,7 @@ export const PRICE_BUCKETS: Record<Svc, readonly number[]> = {
 /** Same sets as the site's /cauta?tip=…&proprietate=… */
 const OFFER: Record<Svc, { offer: string; kinds: readonly string[] | null; tip: string }> = {
   r: { offer: "De închiriat lunar", kinds: null, tip: "tip=chirie" },
-  s: { offer: "Vând", kinds: ["apartment"], tip: "tip=vanzare&proprietate=apartament" },
+  s: { offer: "Vând", kinds: ["apartment", "room"], tip: "tip=vanzare&proprietate=apartament" },
   h: { offer: "Vând", kinds: ["house", "duplex", "townhouse"], tip: "tip=vanzare&proprietate=case" },
   d: { offer: "De închiriat pe zi", kinds: null, tip: "tip=zi" },
 };
@@ -104,11 +106,13 @@ export function searchWhere(s: SearchState): { sql: string; params: unknown[] } 
   };
   if (o.kinds) add("c.property_kind = ANY(?)", o.kinds);
   if (s.zones) add("c.zone = ANY(?)", zoneNames(s.zones));
-  // A rooms choice means a whole flat: rooms in a shared flat are left out.
-  if (s.rooms) where.push("c.property_kind = 'apartment'");
-  if (s.rooms === STUDIO) where.push("c.rooms = 0");
-  else if (s.rooms === 4) where.push("c.rooms >= 4");
-  else if (s.rooms) add("c.rooms = ?", s.rooms);
+  // 999.md's "O cameră" ads are mostly garsoniere: they count as studios, never as 1–4 rooms.
+  if (s.rooms === STUDIO) where.push(STUDIO_SQL("c."));
+  else if (s.rooms) {
+    where.push("c.property_kind = 'apartment'");
+    if (s.rooms === 4) where.push("c.rooms >= 4");
+    else add("c.rooms = ?", s.rooms);
+  }
   const max = maxPrice(s);
   if (max) add("c.price <= ?", max);
   return { sql: where.join(" AND "), params };
@@ -209,7 +213,8 @@ const SVC_OF: Record<string, Svc> = { "De închiriat lunar": "r", "De închiriat
 export function searchLike(c: { offer_type: string; kind_group: string; property_kind: string; zone: string | null; rooms: number | null }): SearchState {
   const svc: Svc = SVC_OF[c.offer_type] ?? (c.kind_group === "houses" ? "h" : "s");
   const zone = ZONES.indexOf(c.zone as (typeof ZONES)[number]);
-  const rooms = svc === "h" || c.property_kind !== "apartment" || c.rooms === null ? 0
+  const rooms = svc === "h" ? 0 : c.property_kind === "room" ? STUDIO
+    : c.property_kind !== "apartment" || c.rooms === null ? 0
     : c.rooms === 0 ? STUDIO : Math.min(c.rooms, 4);
   return { svc, zones: zone >= 0 ? 1 << zone : 0, rooms, price: 0, page: 0 };
 }
