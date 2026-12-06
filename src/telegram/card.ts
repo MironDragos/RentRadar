@@ -144,11 +144,15 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
 export const unit = (r: CardRow, d: Dict) =>
   r.offer_type === "De închiriat pe zi" ? d.card.perDay : isRent(r.offer_type) ? d.card.perMonth : "€";
 
+/** A studio, as STUDIO_SQL counts it: an "O cameră" ad or a flat marked "Garsonieră". */
+export const isStudioRow = (r: { property_kind: string; rooms: number | null }) =>
+  r.property_kind === "room" || (r.property_kind === "apartment" && r.rooms === 0);
+
 /** "Apartament cu 2 camere" / "Garsonieră" / "Casă" */
 export function what(r: CardRow, d: Dict, lang: Lang): string {
+  if (isStudioRow(r)) return d.card.studio;
   const kind = d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment;
   if (r.property_kind !== "apartment") return kind;
-  if (r.rooms === 0) return d.card.studio;
   if (!r.rooms) return kind;
   return fmt(d.card.withRooms, { kind, n: r.rooms, rooms: plural(lang, r.rooms, d.card.rooms) });
 }

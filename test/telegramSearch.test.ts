@@ -11,6 +11,7 @@ import {
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
 import { zoneName } from "../src/telegram/i18n/index.js";
+import { findCardById, headline } from "../src/telegram/card.js";
 
 describe("search state in button data", () => {
   it("survives a round trip for every view, within Telegram's 64 bytes", () => {
@@ -159,6 +160,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     expect(roomsScreen(fresh("r"), ru).kb.inline_keyboard[0]![0]!.text).toBe("Гостинка");
     expect(decodeSearch("c:l:r:0:5:0:0")?.state.rooms).toBe(STUDIO);
     expect(summary({ ...fresh("r"), rooms: STUDIO }, ro, "ro")).toContain("garsonieră");
+    // An «O cameră» ad is labelled a studio, in a results line and on its card.
+    const row = (await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows.find((r) => r.id === shared)!;
+    expect(dealLine(1, row, ro, "ro")).toContain("Botanica, garsonieră");
+    expect(dealLine(1, row, ru, "ru")).toContain("гостинка");
+    expect(headline((await findCardById(pool, shared))!, ro, "ro")).toBe("Garsonieră, Botanica");
   });
 
   it("puts flagged listings after clean ones in the same 10-point band; past −30%, the closest first", async () => {

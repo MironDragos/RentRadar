@@ -6,7 +6,7 @@
 import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
 import { slugify } from "../api/slug.js";
-import { CARD_SQL, DROPS_JOIN, cheapNewSql, reusedPhotosSql, unit, type CardRow } from "./card.js";
+import { CARD_SQL, DROPS_JOIN, cheapNewSql, isStudioRow, reusedPhotosSql, unit, type CardRow } from "./card.js";
 import { esc, num, SITE_URL } from "./format.js";
 import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
 import { isRent } from "./signals.js";
@@ -269,9 +269,10 @@ export function priceScreen(s: SearchState, d: Dict): { text: string; kb: Inline
 
 /** "1. Botanica, 2 camere, 54 m², et. 4/9 – 320 €/lună (−27%)"; ⚠ in front when a signal is on. */
 export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
-  const kind = r.kind_group === "houses" || r.property_kind !== "apartment"
-    ? (d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment).toLowerCase()
-    : r.rooms === 0 ? d.card.studio.toLowerCase() : r.rooms ? roomsLabel(r.rooms, d, lang) : null;
+  const kind = isStudioRow(r) ? d.card.studio.toLowerCase()
+    : r.kind_group === "houses" || r.property_kind !== "apartment"
+      ? (d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment).toLowerCase()
+      : r.rooms ? roomsLabel(r.rooms, d, lang) : null;
   const floor = r.kind_group === "apartments" && r.floor !== null
     ? (r.total_floors ? fmt(d.search.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.search.floor, { f: r.floor }))
     : null;
