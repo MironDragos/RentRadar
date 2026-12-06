@@ -8,11 +8,11 @@ export const ro = {
   start: {
     /** The owner's text (2026-12-06). Its example must open a search with results (test/telegram.test.ts). */
     greeting:
-      "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
-      "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
+      "RentRadar găsește cele mai avantajoase oferte de locuințe din Chișinău. " +
+      "Compară prețul fiecărei oferte cu apartamente asemănătoare, așa că vezi imediat dacă e bună, corectă sau prea scumpă.\n\n" +
       "Cum îl folosești:\n" +
-      "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
       "• Scrie ce cauți, de exemplu „{example}”, și îți arăt cele mai bune oferte.\n" +
+      "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
       "• Sau alege din meniul de jos.",
     example: "2 camere Botanica 400",
     langPicked: "Limba e setată: română. Alege din meniul de jos ce vrei să faci.",
@@ -51,9 +51,9 @@ export const ro = {
   ],
   /** Shown in an empty chat, before Start (max 512 chars). */
   description:
-    "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
-    "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
-    "Apasă Start, apoi trimite link-ul unui anunț sau scrie ce cauți.",
+    "RentRadar găsește cele mai avantajoase oferte de locuințe din Chișinău. " +
+    "Compară prețul fiecărei oferte cu apartamente asemănătoare, așa că vezi imediat dacă e bună, corectă sau prea scumpă.\n\n" +
+    "Apasă Start, apoi scrie ce cauți sau trimite link-ul unui anunț.",
   /** Profile and shared links (max 120 chars). */
   shortDescription: "Vezi dacă o locuință din Chișinău are un preț bun, corect sau prea mare și găsește cele mai bune oferte.",
   announce:
