@@ -5,7 +5,7 @@ import { Api } from "grammy";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
-import { MAX_WATCHES, cardButtonsWithWatch, checkWatches } from "../src/telegram/watch.js";
+import { MAX_WATCHES, cardButtonsWithWatch, checkWatches, watchesScreen } from "../src/telegram/watch.js";
 import { liveCheckWith, type Check, type Verify } from "../src/telegram/verify.js";
 import type { Listing } from "../src/types/listing.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -42,6 +42,14 @@ describe("card buttons", () => {
     ]);
     expect(rows(cardButtonsWithWatch({ ...base, estimate: true }, ro, "ro", false))).toEqual([["Trimite cuiva"], ["Anunțul original"]]);
     expect(rows(cardButtonsWithWatch({ ...base, offer_type: "De închiriat pe zi" }, ro, "ro", true))[0]).toEqual(["♥ Urmărit"]);
+  });
+
+  it("lists followed flats without empty button rows, and the empty list without buttons", () => {
+    expect(watchesScreen([], ro, "ro").kb).toBeUndefined();
+    for (const n of [1, 2]) {
+      const list = Array.from({ length: n }, (_, i) => ({ ...base, id: i + 1, price_at_watch: 50000 }));
+      expect(rows(watchesScreen(list, ro, "ro").kb)).toEqual(list.map((_, i) => [`${i + 1}`, `Scoate ${i + 1}`]));
+    }
   });
 });
 

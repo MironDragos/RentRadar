@@ -65,10 +65,12 @@ export function watchedLine(i: number, r: Watched, d: Dict, lang: Lang): string 
   return `${i}. <a href="${listingUrl(r.id)}">${esc(headline(r, d, lang))}</a> – ${money(r, r.price, d)} (${since})${verdict}${gone}`;
 }
 
-export function watchesScreen(rows: Watched[], d: Dict, lang: Lang): { text: string; kb: InlineKeyboard } {
-  const kb = new InlineKeyboard();
-  if (!rows.length) return { text: d.watch.empty, kb };
-  rows.forEach((r, i) => kb.text(`${i + 1}`, `o:${r.id}`).text(`${d.watch.remove} ${i + 1}`, `f:x:${r.id}`).row());
+/** The "Urmărite" list; the empty list has no buttons at all. */
+export function watchesScreen(rows: Watched[], d: Dict, lang: Lang): { text: string; kb?: InlineKeyboard } {
+  if (!rows.length) return { text: d.watch.empty };
+  const kb = InlineKeyboard.from(rows.map((r, i) => [
+    InlineKeyboard.text(`${i + 1}`, `o:${r.id}`), InlineKeyboard.text(`${d.watch.remove} ${i + 1}`, `f:x:${r.id}`),
+  ]));
   const lines = rows.map((r, i) => watchedLine(i + 1, r, d, lang));
   return { text: `${d.watch.title}\n\n${lines.join("\n")}\n\n${d.watch.listHint}`, kb };
 }
