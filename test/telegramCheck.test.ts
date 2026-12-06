@@ -50,6 +50,13 @@ describe("warning signals", () => {
     expect(signalsOf(sig({ offer_type: "Vând", sim_diff_pct: -40, days: 0 }))).toEqual([]);
   });
 
+  it("counts an ad we only checked live as new", () => {
+    expect(signalsOf(sig({ sim_diff_pct: -35, days: null, estimate: true }))).toEqual(["cheap_new"]);
+    expect(signalsOf(sig({ sim_diff_pct: -35, days: null }))).toEqual([]);
+    expect(signalsOf(sig({ sim_diff_pct: -35, days: 10 }))).toEqual([]);
+    expect(signalsOf(sig({ offer_type: "Vând", sim_diff_pct: -35, days: null, estimate: true }))).toEqual([]);
+  });
+
   it("orders signals by how serious they are", () => {
     expect(signalsOf(sig({ sim_diff_pct: -35, days: 1, reused_photos: true }))).toEqual(["reused_photos", "cheap_new"]);
   });
@@ -91,6 +98,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     for (let i = 0; i < 9; i++) await ad({ price: 50000 });
   };
   const refresh = () => pool.query("SELECT refresh_listing_card()");
+  const tenDaysAgo = () => new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
   const extOf = async (id: number) => (await pool.query("SELECT id_extern FROM listing WHERE id = $1", [id])).rows[0].id_extern;
   const text = async (id: number, lang: "ro" | "ru" = "ro") => {
     const card = (await findCard(pool, await extOf(id)))!;
@@ -259,6 +267,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     expect(p.link_preview_options.url).toContain("new.jpg");
     const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'check'");
     expect(ev.rows).toEqual([{ payload: { in_db: false, verdict: "under", warnings: [] } }]);
+  });
+
+  it("warns about a live-checked rent far under similar flats, but not an older one from the database", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const old = await ad({ offer: "De închiriat lunar", price: 325, first_date: tenDaysAgo() });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 }, { scrape: live({ offer_type: "De închiriat lunar", price: 325, price_original: 325 }) });
+    await b.say("https://999.md/ro/77777777");
+    expect(b.last().text).toContain(`⚠ ${ro.signals.cheap_new}`);
+    expect(b.last().text).not.toContain("Pe piață");
+    await b.say(`https://999.md/ro/${await extOf(old)}`);
+    expect(b.last().text).toContain("Preț bun");
+    expect(b.last().text).not.toContain(ro.signals.cheap_new);
+    const ev = await pool.query("SELECT payload->'warnings' AS w FROM tg_event WHERE kind = 'check' ORDER BY id");
+    expect(ev.rows.map((r) => r.w)).toEqual([["cheap_new"], []]);
   });
 
   it("gives the same numbers as the nightly comparison", async () => {
