@@ -19,7 +19,9 @@ export type EventKind =
   | "announce"
   | "example"
   | "budget_ask"
-  | "text_search";
+  | "text_search"
+  | "owner_intent"
+  | "similar_search";
 
 /**
  * Creates the user or updates them on every update: seen now, active again
@@ -29,7 +31,7 @@ export type EventKind =
 export async function touchUser(
   db: Pool,
   u: { chat_id: number; username?: string; first_name?: string; language_code?: string; source?: string | null },
-): Promise<{ lang: Lang; isNew: boolean }> {
+): Promise<{ lang: Lang; isNew: boolean; langChosen: boolean; roStreak: number }> {
   const r = await db.query(
     `INSERT INTO tg_user (chat_id, username, first_name, lang, source, last_seen_at)
      VALUES ($1, $2, $3, $4, $5, now())
@@ -38,15 +40,25 @@ export async function touchUser(
        active = true, last_seen_at = now(),
        lang = coalesce(tg_user.lang, EXCLUDED.lang),
        source = coalesce(tg_user.source, EXCLUDED.source)
-     RETURNING lang, (xmax = 0) AS is_new`,
+     RETURNING lang, (xmax = 0) AS is_new, lang_chosen, ro_streak`,
     [u.chat_id, u.username ?? null, u.first_name ?? null, langFromTelegram(u.language_code), u.source ?? null],
   );
   const row = r.rows[0];
-  return { lang: isLang(row.lang) ? row.lang : "ro", isNew: row.is_new };
+  return {
+    lang: isLang(row.lang) ? row.lang : "ro", isNew: row.is_new, langChosen: row.lang_chosen, roStreak: row.ro_streak,
+  };
 }
 
-export async function setLang(db: Pool, chatId: number | string, lang: Lang): Promise<void> {
-  await db.query("UPDATE tg_user SET lang = $2 WHERE chat_id = $1", [chatId, lang]);
+/** chosen: the person picked it (a language button); the bot then never switches by itself. */
+export async function setLang(db: Pool, chatId: number | string, lang: Lang, chosen: boolean): Promise<void> {
+  await db.query(
+    "UPDATE tg_user SET lang = $2, lang_chosen = lang_chosen OR $3, ro_streak = 0 WHERE chat_id = $1",
+    [chatId, lang, chosen],
+  );
+}
+
+export async function setRoStreak(db: Pool, chatId: number | string, n: number): Promise<void> {
+  await db.query("UPDATE tg_user SET ro_streak = $2 WHERE chat_id = $1", [chatId, n]);
 }
 
 /** The person blocked the bot or deleted the chat: stop writing to them. */

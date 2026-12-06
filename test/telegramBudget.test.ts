@@ -11,16 +11,17 @@ import {
 import { STUDIO, ZONES } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
+import { fmt } from "../src/telegram/i18n/index.js";
 
 describe("budget state", () => {
   it("decodes every step and refuses garbage", () => {
     expect(decodeBudget("b:s")).toEqual({ step: "s" });
     expect(decodeBudget("b:r:s")).toEqual({ step: "r", svc: "s" });
     expect(decodeBudget("b:p:r:2")).toEqual({ step: "p", svc: "r", rooms: 2 });
-    expect(decodeBudget("b:x:r:1:2")).toEqual({ step: "x", state: { svc: "r", rooms: 1, budget: 2 } });
-    expect(decodeBudget("b:z:r:1:2:4")).toEqual({ step: "z", state: { svc: "r", rooms: 1, budget: 2 }, zone: 4 });
+    expect(decodeBudget("b:x:r:1:4")).toEqual({ step: "x", state: { svc: "r", rooms: 1, budget: 4 } });
+    expect(decodeBudget("b:z:r:1:4:4")).toEqual({ step: "z", state: { svc: "r", rooms: 1, budget: 4 }, zone: 4 });
     expect(decodeBudget(encodeBudget("x", { svc: "h", rooms: 0, budget: 4 }))).toEqual({ step: "x", state: { svc: "h", rooms: 0, budget: 4 } });
-    for (const bad of ["b:x:r:1:0", "b:x:r:1:5", "b:z:r:1:2:7", "b:x:q:1:2", "b:r:x", "b:x:r:1:2:3", "b"]) {
+    for (const bad of ["b:x:r:1:0", "b:x:r:1:7", "b:z:r:1:4:7", "b:x:q:1:2", "b:r:x", "b:x:r:1:4:3", "b"]) {
       expect(decodeBudget(bad), bad).toBeNull();
     }
   });
@@ -39,7 +40,7 @@ describe("budget state", () => {
     expect(budgetSummary(st, ro, "ro")).toBe("Chirie lunară · oricâte camere · până la 450 €/lună");
     // A bigger budget from a typed amount: the next bucket above it.
     const none = budgetResult(st, [], ro, "ro").kb.inline_keyboard.flat().map((b: any) => b.callback_data);
-    expect(none[0]).toBe("b:x:r:0:3"); // 500 €
+    expect(none[0]).toBe("b:x:r:0:5"); // 500 €
     expect(parseAmount("450")).toBe(450);
     expect(parseAmount("75 000 €")).toBe(75000);
     expect(parseAmount("75k")).toBe(75000);
@@ -52,12 +53,15 @@ describe("budget state", () => {
   it("asks for rooms with an 'any' choice, and invites a typed amount", () => {
     const kb = budgetRooms("r", ro).kb.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
     expect(kb).toContainEqual(["Oricâte", "b:p:r:0"]);
-    expect(budgetPrices("r", 0, ro).text).toBe(ro.budget.pickBudgetTyped);
+    expect(budgetPrices("r", 0, ro).text).toBe("Care e bugetul? Alege mai jos sau scrie suma, de exemplu 350.");
+    expect(budgetPrices("d", 0, ro).text).toContain("de exemplu 40.");
+    expect(budgetPrices("s", 2, ru).text).toBe("Какой бюджет? Выбери ниже или напиши сумму, например 65000.");
+    expect(budgetPrices("r", 0, ro).kb.inline_keyboard.map((row) => row.length)).toEqual([2, 2, 2, 1]);
   });
 
   it("opens the sector in search with the same service, rooms and price bucket", () => {
-    expect(sectorSearch({ svc: "r", rooms: 1, budget: 2 }, ZONES.indexOf("Ciocana"))).toEqual({
-      svc: "r", zones: 1 << ZONES.indexOf("Ciocana"), rooms: 1, price: 2, page: 0,
+    expect(sectorSearch({ svc: "r", rooms: 1, budget: 4 }, ZONES.indexOf("Ciocana"))).toEqual({
+      svc: "r", zones: 1 << ZONES.indexOf("Ciocana"), rooms: 1, price: 4, page: 0,
     });
   });
 
@@ -79,22 +83,22 @@ describe("budget state", () => {
   it("names sectors in Cyrillic for Russian", () => {
     const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, m2: 41, trend: null };
     expect(sectorLine(x, ru, "ru")).toMatch(/^<b>Чеканы<\/b>/);
-    const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, [x], ru, "ru").kb;
+    const kb = budgetResult({ svc: "r", rooms: 1, budget: 4 }, [x], ru, "ru").kb;
     expect(kb.inline_keyboard[0]![0]!.text).toBe("Чеканы");
   });
 
   it("never sends an empty row of buttons", () => {
     const sector = (i: number): Sector => ({ zone: ZONES[i]!, zoneIndex: i, offers: 20, m2: 40, trend: null });
     for (const n of [1, 2, 6, 7]) {
-      const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, Array.from({ length: n }, (_, i) => sector(i)), ro, "ro").kb;
+      const kb = budgetResult({ svc: "r", rooms: 1, budget: 4 }, Array.from({ length: n }, (_, i) => sector(i)), ro, "ro").kb;
       expect(kb.inline_keyboard.every((row) => row.length > 0), `${n} sectors`).toBe(true);
     }
   });
 
   it("offers a bigger budget when nothing qualifies, except at the top bucket", () => {
     const kb = (s: any) => s.kb.inline_keyboard.flat().map((b: any) => [b.text, b.callback_data]);
-    expect(kb(budgetResult({ svc: "r", rooms: 1, budget: 2 }, [], ro, "ro"))).toEqual([
-      ["Mărește bugetul", "b:x:r:1:3"], ["← Schimbă bugetul", "b:p:r:1"],
+    expect(kb(budgetResult({ svc: "r", rooms: 1, budget: 4 }, [], ro, "ro"))).toEqual([
+      ["Mărește bugetul", "b:x:r:1:5"], ["← Schimbă bugetul", "b:p:r:1"],
     ]);
     expect(kb(budgetResult({ svc: "h", rooms: 0, budget: 4 }, [], ro, "ro"))).toEqual([["← Schimbă bugetul", "b:p:h:0"]]);
   });
@@ -141,7 +145,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     await stat(daysAgo(0), "Râșcani", 400);
     for (let i = 0; i < 5; i++) await rent({ price: 390, zone: "Râșcani" });
     await pool.query("SELECT refresh_listing_card()");
-    const s = await budgetSectors(pool, { svc: "r", rooms: 1, budget: 2 }); // up to 400 €
+    const s = await budgetSectors(pool, { svc: "r", rooms: 1, budget: 4 }); // up to 400 €
     expect(s.map(({ zone, offers, m2, trend }) => ({ zone, offers, m2, trend }))).toEqual([
       { zone: "Ciocana", offers: 12, m2: 40, trend: 5 },
       { zone: "Botanica", offers: 6, m2: 33, trend: 0.8 },
@@ -156,7 +160,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     await pool.query("SELECT refresh_listing_card()");
     const b = await botHarness(pool, { id: 42 });
     await b.press("b:p:r:0");
-    expect(b.last().text).toBe(ro.budget.pickBudgetTyped);
+    expect(b.last().text).toBe(fmt(ro.budget.pickBudgetTyped, { ex: "350" }));
     await b.say("450");
     expect(b.sent().at(-1)!.method).toBe("sendMessage");
     expect(b.last().text).toContain("<b>Chirie lunară · oricâte camere · până la 450 €/lună</b>");
@@ -178,13 +182,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     for (let i = 0; i < 7; i++) await rent({ price: 300, zone: "Ciocana", rooms: 1, kind: "room" });
     await pool.query("SELECT refresh_listing_card()");
     const offers = async (rooms: number) =>
-      (await budgetSectors(pool, { svc: "r", rooms, budget: 2 })).find((x) => x.zone === "Ciocana")?.offers;
+      (await budgetSectors(pool, { svc: "r", rooms, budget: 4 })).find((x) => x.zone === "Ciocana")?.offers;
     expect(await offers(STUDIO)).toBe(6);
     expect(await offers(1)).toBe(5);
     expect(await offers(0)).toBe(18);
     expect(budgetRooms("r", ro).kb.inline_keyboard[0]).toEqual([{ text: "Garsonieră", callback_data: `b:p:r:${STUDIO}` }]);
-    expect(decodeBudget(`b:x:r:${STUDIO}:2`)).toEqual({ step: "x", state: { svc: "r", rooms: STUDIO, budget: 2 } });
-    expect(budgetSummary({ svc: "r", rooms: STUDIO, budget: 2 }, ro, "ro")).toBe("Chirie lunară · Garsonieră · până la 400 €/lună");
+    expect(decodeBudget(`b:x:r:${STUDIO}:4`)).toEqual({ step: "x", state: { svc: "r", rooms: STUDIO, budget: 4 } });
+    expect(budgetSummary({ svc: "r", rooms: STUDIO, budget: 4 }, ro, "ro")).toBe("Chirie lunară · Garsonieră · până la 400 €/lună");
   });
 
   it("goes service → rooms → budget → sectors → a sector's offers", async () => {
@@ -200,13 +204,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     await b.press("b:r:r");
     expect(b.last().text).toBe(ro.search.pickRooms);
     await b.press("b:p:r:1");
-    expect(kb(b.last())[1]).toEqual(["până la 400 €/lună", "b:x:r:1:2"]);
-    await b.press("b:x:r:1:2");
+    expect(kb(b.last())[3]).toEqual(["până la 400 €/lună", "b:x:r:1:4"]);
+    await b.press("b:x:r:1:4");
     expect(b.last().text).toContain("<b>Chirie lunară · 1 cameră · până la 400 €/lună</b>");
     expect(b.last().text).toContain("<b>Ciocana</b> — 40 m² în medie · 11 oferte");
-    expect(kb(b.last())[0]).toEqual(["Ciocana", `b:z:r:1:2:${ZONES.indexOf("Ciocana")}`]);
+    expect(kb(b.last())[0]).toEqual(["Ciocana", `b:z:r:1:4:${ZONES.indexOf("Ciocana")}`]);
 
-    await b.press(`b:z:r:1:2:${ZONES.indexOf("Ciocana")}`);
+    await b.press(`b:z:r:1:4:${ZONES.indexOf("Ciocana")}`);
     expect(b.sent().at(-1)!.method).toBe("sendMessage");
     expect(b.last().text).toContain("<b>Chirie lunară · Ciocana · 1 cameră · până la 400 €/lună</b>");
     expect(b.last().text).toContain(ro.search.found);
@@ -215,8 +219,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind LIKE 'budget%' ORDER BY id");
     expect(ev.rows).toEqual([
       { kind: "budget_ask", payload: { svc: "r", rooms: 1 } },
-      { kind: "budget", payload: { svc: "r", rooms: 1, budget: 2, sectors: ["Ciocana"] } },
-      { kind: "budget_open_zone", payload: { svc: "r", rooms: 1, budget: 2, zone: ZONES.indexOf("Ciocana") } },
+      { kind: "budget", payload: { svc: "r", rooms: 1, budget: 4, sectors: ["Ciocana"] } },
+      { kind: "budget_open_zone", payload: { svc: "r", rooms: 1, budget: 4, zone: ZONES.indexOf("Ciocana") } },
     ]);
   });
 });

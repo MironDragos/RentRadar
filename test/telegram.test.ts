@@ -73,17 +73,36 @@ describe("bot i18n", () => {
 
   it("never names the source site in a text", () => {
     const all = (o: any): string[] => (typeof o === "string" ? [o] : Object.values(o).flatMap(all));
-    for (const d of [ro, ru]) for (const s of all(d)) expect(s).not.toMatch(/999/);
+    // Except the answer to a link from elsewhere (owner decision, 2026-12-06).
+    const { badLink: _ro, ...roCheck } = ro.check;
+    const { badLink: _ru, ...ruCheck } = ru.check;
+    for (const d of [{ ...ro, check: roCheck }, { ...ru, check: ruCheck }]) for (const s of all(d)) expect(s).not.toMatch(/999/);
+    expect(ro.check.badLink).toBe("Deocamdată verific doar anunțurile de pe 999.md. Trimite-mi un link de acolo.");
+    expect(ru.check.badLink).toBe("Пока я проверяю только объявления с 999.md. Пришли ссылку оттуда.");
   });
 
   it("uses the owner's greeting", () => {
-    expect(ro.start.greeting).toBe(
+    expect(fmt(ro.start.greeting, { example: "2 camere Botanica 400" })).toBe(
       "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
         "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
-        "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
-        "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
+        "Cum îl folosești:\n" +
+        "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
+        "• Scrie ce cauți, de exemplu „2 camere Botanica 400”, și îți arăt cele mai bune oferte.\n" +
+        "• Sau alege din meniul de jos.",
     );
-    expect(ru.start.greeting).toContain("ничего не нужно печатать");
+    expect(fmt(ru.start.greeting, { example: "2 комнаты Ботаника 400" })).toBe(
+      "RentRadar сравнивает цену каждого жилья в Кишинёве с похожими квартирами. " +
+        "Так ты видишь, хорошая ли цена, нормальная или завышенная, и находишь самые выгодные предложения на рынке.\n\n" +
+        "Как пользоваться:\n" +
+        "• Пришли ссылку на объявление, и я скажу, хорошая ли цена.\n" +
+        "• Напиши, что ищешь, например «2 комнаты Ботаника 400», и я покажу лучшие предложения.\n" +
+        "• Или выбери в меню внизу.",
+    );
+    // Help and the description no longer say there is nothing to type.
+    for (const d of [ro, ru]) {
+      expect(d.help).toContain("{example}");
+      expect(`${d.description} ${d.help}`).not.toMatch(/fără comenzi|nimic de scris|ничего не нужно печатать|только кнопк/);
+    }
   });
 
   it("fits Telegram's limits for descriptions and commands", () => {
@@ -105,7 +124,7 @@ describe("menu", () => {
   it("has the spec's layout in both languages", () => {
     const rows = (lang: "ro" | "ru") => menuKeyboard(lang).keyboard.map((r) => r.map((b: any) => b.text ?? b));
     expect(rows("ro")).toEqual([["Verifică un preț", "Caută acum"], ["Bugetul meu", "Urmărite"]]);
-    expect(rows("ru")).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"]]);
+    expect(rows("ru")).toEqual([["Проверить цену", "Найти выгодные"], ["Мой бюджет", "Отслеживаемые"]]);
     // The language is changed with /limba, which help mentions.
     expect(ro.help).toContain("/limba");
     expect(ru.help).toContain("/limba");
@@ -113,7 +132,8 @@ describe("menu", () => {
 
   it("knows each button in either language", () => {
     expect(menuAction("Caută acum")).toBe("search");
-    expect(menuAction("Искать сейчас")).toBe("search");
+    expect(menuAction("Искать сейчас")).toBe("search"); // the old label, still on some keyboards
+    expect(menuAction("Найти выгодные")).toBe("search");
     expect(menuAction("Язык: RO")).toBe("switchLang");
     expect(menuAction("Мой бюджет")).toBe("budget");
     expect(menuAction("salut")).toBeNull();
@@ -160,9 +180,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
   const one = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0];
 
   it("creates a user once, keeping the first source and language", async () => {
-    expect(await touchUser(pool, { chat_id: 1, language_code: "uk", source: "fb" })).toEqual({ lang: "ru", isNew: true });
+    expect(await touchUser(pool, { chat_id: 1, language_code: "uk", source: "fb" })).toMatchObject({ lang: "ru", isNew: true, langChosen: false, roStreak: 0 });
     await pool.query("UPDATE tg_user SET active = false WHERE chat_id = 1");
-    expect(await touchUser(pool, { chat_id: 1, language_code: "ro", source: "ig" })).toEqual({ lang: "ru", isNew: false });
+    expect(await touchUser(pool, { chat_id: 1, language_code: "ro", source: "ig" })).toMatchObject({ lang: "ru", isNew: false });
     expect(await one("SELECT source, lang, active, last_seen_at IS NOT NULL AS seen FROM tg_user")).toEqual({
       source: "fb", lang: "ru", active: true, seen: true,
     });
@@ -170,7 +190,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
 
   it("gives Romanian to v1 users who never chose a language", async () => {
     await pool.query("INSERT INTO tg_user (chat_id) VALUES (5)");
-    expect(await touchUser(pool, { chat_id: 5, language_code: "ru" })).toEqual({ lang: "ru", isNew: false });
+    expect(await touchUser(pool, { chat_id: 5, language_code: "ru" })).toMatchObject({ lang: "ru", isNew: false });
     // A v1 row has lang NULL until now; touchUser fills it from Telegram once.
     expect((await one("SELECT lang FROM tg_user WHERE chat_id = 5")).lang).toBe("ru");
   });
@@ -220,8 +240,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await b.say("/start fb_ads");
     // The greeting comes with the menu right away; the language picker is a second, short message.
     const [greeting, picker] = b.sent().map((c) => c.payload);
-    expect(greeting.text).toBe(ru.start.greeting);
-    expect(menuRows(greeting)).toEqual([["Проверить цену", "Искать сейчас"], ["Мой бюджет", "Отслеживаемые"]]);
+    expect(greeting.text).toBe(fmt(ru.start.greeting, { example: ru.start.example }));
+    expect(menuRows(greeting)).toEqual([["Проверить цену", "Найти выгодные"], ["Мой бюджет", "Отслеживаемые"]]);
     expect(picker.text).toBe(ru.start.pickLang);
     expect(picker.reply_markup.inline_keyboard[0].map((x: any) => [x.text, x.callback_data])).toEqual([
       ["Română", "l:ro"], ["Русский ✓", "l:ru"],

@@ -43,7 +43,7 @@ export const ZONES = ["Centru", "Botanica", "Buiucani", "Râșcani", "Ciocana", 
 
 /** "Up to" prices per service (€, €/month, €/day). */
 export const PRICE_BUCKETS: Record<Svc, readonly number[]> = {
-  r: [300, 400, 500, 700],
+  r: [200, 250, 300, 400, 500, 700],
   s: [50_000, 75_000, 100_000, 150_000],
   h: [75_000, 100_000, 150_000, 250_000],
   d: [25, 35, 50, 75],
@@ -69,11 +69,12 @@ export function encodeSearch(view: View, s: SearchState): string {
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-4]|a\d{2,8}):(\d{1,4})$/.exec(data);
+  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{2,8}):(\d{1,4})$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
   const svc = m[2] as Svc;
+  if (!m[5]!.startsWith("a") && Number(m[5]) > PRICE_BUCKETS[svc].length) return null;
   return {
     view: m[1] as View,
     state: {
@@ -200,6 +201,17 @@ export function summary(s: SearchState, d: Dict, lang: Lang): string {
   const max = maxPrice(s);
   parts.push(max ? fmt(d.search.upTo, { price: `${num(max)} ${priceUnit(s.svc, d)}` }) : d.search.anyPrice);
   return parts.join(" · ");
+}
+
+const SVC_OF: Record<string, Svc> = { "De închiriat lunar": "r", "De închiriat pe zi": "d" };
+
+/** "Asemănătoare" for an ad that is gone: a search with its service, sector and rooms. */
+export function searchLike(c: { offer_type: string; kind_group: string; property_kind: string; zone: string | null; rooms: number | null }): SearchState {
+  const svc: Svc = SVC_OF[c.offer_type] ?? (c.kind_group === "houses" ? "h" : "s");
+  const zone = ZONES.indexOf(c.zone as (typeof ZONES)[number]);
+  const rooms = svc === "h" || c.property_kind !== "apartment" || c.rooms === null ? 0
+    : c.rooms === 0 ? STUDIO : Math.min(c.rooms, 4);
+  return { svc, zones: zone >= 0 ? 1 << zone : 0, rooms, price: 0, page: 0 };
 }
 
 export function servicePicker(d: Dict): { text: string; kb: InlineKeyboard } {
