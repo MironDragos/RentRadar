@@ -22,6 +22,7 @@ import {
   countDeals, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
 } from "./search.js";
 import { searchFromText } from "./intent.js";
+import { timeBot, timedPool, timeUpdate } from "./timing.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
 import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
@@ -59,9 +60,13 @@ export function botInfoFromEnv(): BotConfig<Context>["botInfo"] {
   return undefined;
 }
 
-export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<BotContext> {
+export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot<BotContext> {
+  // BOT_TIMING=1: log each query, API call and update with its duration.
+  const db = timedPool(pool);
   const botInfo = botInfoFromEnv();
   const bot = new Bot<BotContext>(token, botInfo ? { botInfo } : {});
+  timeBot(bot);
+  bot.use((ctx, next) => timeUpdate(ctx.update.update_id, next));
 
   // Errors are logged here instead of being thrown. With a webhook, a thrown
   // error would make the route answer 500 and Telegram would resend the same
