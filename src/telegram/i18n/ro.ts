@@ -216,6 +216,8 @@ export const ro = {
   budget: {
     pickService: "Pentru ce e bugetul?",
     pickBudget: "Care e bugetul?",
+    pickBudgetTyped: "Care e bugetul? Alege mai jos sau scrie suma, de exemplu 450.",
+    badAmount: "Scrie suma în euro, de exemplu 450.",
     intro: "Unde găsești oferte cu bugetul ăsta, pe sectoare.",
     trendNote: "Tendința arată cum s-au schimbat prețurile în ultimele 30 de zile.",
     size: "{m2} m² în medie",

@@ -17,7 +17,8 @@ export type EventKind =
   | "budget"
   | "budget_open_zone"
   | "announce"
-  | "example";
+  | "example"
+  | "budget_ask";
 
 /**
  * Creates the user or updates them on every update: seen now, active again
@@ -73,4 +74,18 @@ export async function liveChecksLastHour(db: Pool, chatId: number | string): Pro
     [chatId],
   );
   return r.rows[0].n;
+}
+
+/**
+ * The budget question this person was asked in the last 30 minutes (service and rooms),
+ * so a number they type next is read as their budget. The webhook keeps no other state.
+ */
+export async function lastBudgetAsk(db: Pool, chatId: number | string): Promise<{ svc: string; rooms: number } | null> {
+  const r = await db.query(
+    `SELECT payload FROM tg_event
+     WHERE chat_id = $1 AND kind = 'budget_ask' AND created_at > now() - interval '30 minutes'
+     ORDER BY id DESC LIMIT 1`,
+    [chatId],
+  );
+  return r.rows[0]?.payload ?? null;
 }

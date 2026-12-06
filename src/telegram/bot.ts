@@ -14,7 +14,8 @@ import type { CardRow } from "./card.js";
 import { findCardById } from "./card.js";
 import { offerAllowed, offerRange, offerText } from "./offer.js";
 import {
-  budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetServices, decodeBudget, sectorSearch,
+  AMOUNT_RANGE, budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetServices, decodeBudget, parseAmount,
+  sectorSearch, type BudgetState,
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
@@ -22,7 +23,7 @@ import {
 } from "./search.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
-import { liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
+import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
 
 /** Every handler knows the person's language and its dictionary. */
 export type BotContext = Context & { lang: Lang; d: Dict };
@@ -299,7 +300,10 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     await ctx.answerCallbackQuery();
     if (q.step === "s") return editScreen(ctx, budgetServices(ctx.d));
     if (q.step === "r") return editScreen(ctx, budgetRooms(q.svc, ctx.d));
-    if (q.step === "p") return editScreen(ctx, budgetPrices(q.svc, q.rooms, ctx.d));
+    if (q.step === "p") {
+      await logEvent(db, ctx.chat.id, "budget_ask", { svc: q.svc, rooms: q.rooms });
+      return editScreen(ctx, budgetPrices(q.svc, q.rooms, ctx.d));
+    }
     if (q.step === "x") {
       const sectors = await budgetSectors(db, q.state);
       await logEvent(db, ctx.chat.id, "budget", { ...q.state, sectors: sectors.slice(0, 7).map((x) => x.zone) });
@@ -333,9 +337,29 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     await showMenu(ctx, ctx.d.start.langPicked);
   });
 
+  /** A number typed right after the budget question: that budget's sectors, as a new message. */
+  const typedBudget = async (ctx: BotContext & { chat: { id: number } }, amount: number) => {
+    const ask = await lastBudgetAsk(db, ctx.chat.id);
+    if (!ask || !["r", "s", "h", "d"].includes(ask.svc)) return false;
+    const svc = ask.svc as BudgetState["svc"];
+    const [min, max] = AMOUNT_RANGE[svc];
+    if (amount < min || amount > max) {
+      await ctx.reply(ctx.d.budget.badAmount);
+      return true;
+    }
+    const state: BudgetState = { svc, rooms: svc === "h" ? 0 : ask.rooms, budget: 0, amount };
+    const sectors = await budgetSectors(db, state);
+    await logEvent(db, ctx.chat.id, "budget", { ...state, sectors: sectors.slice(0, 7).map((x) => x.zone) });
+    const screen = budgetResult(state, sectors, ctx.d, ctx.lang);
+    await ctx.reply(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
+    return true;
+  };
+
   pm.on("message:text", async (ctx) => {
     const text = ctx.message.text;
     if (adIdFromText(text) || looksLikeLink(text)) return onLink(ctx, text);
+    const amount = parseAmount(text);
+    if (amount !== null && await typedBudget(ctx, amount)) return;
     const action = menuAction(text);
     if (action === "switchLang") {
       await switchTo(ctx, ctx.lang === "ro" ? "ru" : "ro");

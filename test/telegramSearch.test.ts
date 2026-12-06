@@ -5,7 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, ZONES, dealLine, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, ZONES, dealLine, priceScreen, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -49,6 +49,21 @@ describe("search state in button data", () => {
     expect(siteSearchUrl({ svc: "s", zones: 0b1000010, rooms: 2, price: 3, page: 0 })).toBe(
       "https://rent-radar-front.vercel.app/cauta?tip=vanzare&proprietate=apartament&sub_pret=1&sort=valoare&zona=botanica,posta-veche&camere=2&pret_max=100000",
     );
+  });
+});
+
+describe("an exact price in the search", () => {
+  it("travels in the button data and shows in the summary", () => {
+    const st = { ...fresh("r"), amount: 450 };
+    expect(encodeSearch("l", st)).toBe("c:l:r:0:0:a450:0");
+    expect(decodeSearch("c:l:r:0:0:a450:0")).toEqual({ view: "l", state: st });
+    expect(summary(st, ro, "ro")).toBe("Chirie lunară · tot Chișinăul · oricâte camere · până la 450 €/lună");
+    expect(siteSearchUrl(st)).toContain("pret_max=450");
+    // Picking a bucket or "any price" drops the typed amount.
+    const kb = priceScreen(st, ro).kb.inline_keyboard.flat().map((b: any) => b.callback_data);
+    expect(kb[0]).toBe("c:k:r:0:0:1:0");
+    expect(kb.at(-1)).toBe("c:k:r:0:0:0:0");
+    expect(encodeSearch("l", { svc: "s", zones: 127, rooms: 4, price: 0, amount: 99999999, page: 999 }).length).toBeLessThanOrEqual(64);
   });
 });
 
