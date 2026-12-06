@@ -232,6 +232,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     ]);
   });
 
+  it("shows an example card to people who don't have a link yet", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const deal = await ad({ offer: "De închiriat lunar", price: 420 });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("Verifică un preț");
+    expect(b.last().text).toBe(ro.check.askLink);
+    expect(b.last().reply_markup.inline_keyboard).toEqual([[{ text: ro.check.example, callback_data: "ex" }]]);
+    await b.press("ex");
+    expect(b.last().text).toMatch(new RegExp(`^<i>${ro.check.exampleNote}</i>\n\n<b>Apartament cu 2 camere, Botanica</b>`));
+    expect(b.last().text).toContain("🟢 Preț bun");
+    expect(b.last().reply_markup.inline_keyboard[0][0].callback_data).toBe(`f:+:${deal}`);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'example'");
+    expect(ev.rows).toEqual([{ payload: { id: deal } }]);
+  });
+
   it("asks for a link, refuses other links, and says when an ad is gone", async () => {
     const gone: Scrape = async () => { throw new Error("HTTP_404"); };
     const b = await botHarness(pool, { id: 42 }, { scrape: gone });

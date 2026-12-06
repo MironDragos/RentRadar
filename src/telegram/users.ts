@@ -16,7 +16,8 @@ export type EventKind =
   | "offer"
   | "budget"
   | "budget_open_zone"
-  | "announce";
+  | "announce"
+  | "example";
 
 /**
  * Creates the user or updates them on every update: seen now, active again

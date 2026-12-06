@@ -1,7 +1,7 @@
 // The RentRadar Telegram bot (v2): handlers only. Used by both the local poller
 // (poll.ts) and the webhook route on the API (webhook.ts).
 // See docs/superpowers/specs/2026-12-05-telegram-bot-v2-design.md.
-import { Bot, type BotConfig, type Context, type InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, type BotConfig, type Context } from "grammy";
 import type { Pool } from "pg";
 import { cardText, cheaperSimilar, findCard } from "./card.js";
 import { coverPhoto, SITE_URL } from "./format.js";
@@ -18,7 +18,7 @@ import {
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
-  countDeals, decodeSearch, findDeals, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
+  countDeals, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
 } from "./search.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
@@ -177,7 +177,22 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
     return showMenu(ctx, ctx.d.check.badLink);
   };
 
-  pm.command("verifica", (ctx) => (ctx.match ? onLink(ctx, ctx.match) : showMenu(ctx, ctx.d.check.askLink)));
+  /** "Send me the link", with an example card for people who don't have one yet. */
+  const askLink = (ctx: BotContext) =>
+    ctx.reply(ctx.d.check.askLink, { reply_markup: new InlineKeyboard().text(ctx.d.check.example, "ex"), ...noPreview });
+
+  pm.command("verifica", (ctx) => (ctx.match ? onLink(ctx, ctx.match) : askLink(ctx)));
+
+  // The example: today's best monthly rent, as a real card.
+  pm.callbackQuery("ex", async (ctx) => {
+    const top = (await findDeals(db, fresh("r"))).rows.find((r) => !r.flagged);
+    const card = top && await findCardById(db, top.id);
+    if (!card) return ctx.answerCallbackQuery({ text: ctx.d.search.none });
+    await ctx.answerCallbackQuery();
+    await logEvent(db, ctx.chat.id, "example", { id: card.id });
+    const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
+    await ctx.reply(`<i>${ctx.d.check.exampleNote}</i>\n\n${m.text}`, m.opts);
+  });
 
   // ── Caută acum ──
   const startSearch = (ctx: BotContext) => {
@@ -326,7 +341,7 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
       await switchTo(ctx, ctx.lang === "ro" ? "ru" : "ro");
       return showMenu(ctx, ctx.d.start.langPicked);
     }
-    if (action === "check") return showMenu(ctx, ctx.d.check.askLink);
+    if (action === "check") return askLink(ctx);
     if (action === "search") return startSearch(ctx);
     if (action === "watched") return showWatches(ctx);
     if (action === "budget") return startBudget(ctx);

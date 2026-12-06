@@ -62,6 +62,8 @@ export const ro = {
     gone: "Anunțul nu mai e publicat.",
     notCovered: "Pot verifica doar locuințe din Chișinău.",
     unavailable: "Nu am putut deschide anunțul acum. Încearcă din nou peste câteva minute.",
+    example: "Arată un exemplu",
+    exampleNote: "Exemplu: așa arată verificarea unui anunț. Trimite link-ul tău și îl verific la fel.",
     tooMany: "Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.",
   },
   card: {
