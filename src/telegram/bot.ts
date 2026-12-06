@@ -4,7 +4,7 @@
 import { Bot, InlineKeyboard, type BotConfig, type Context } from "grammy";
 import type { Pool } from "pg";
 import { cardText, cheaperSimilar, findCard } from "./card.js";
-import { coverPhoto, SITE_URL } from "./format.js";
+import { coverPhoto, esc, SITE_URL } from "./format.js";
 import { fmt, isLang, t, type Dict, type Lang } from "./i18n/index.js";
 import { langKeyboard, menuAction, menuKeyboard } from "./keyboards.js";
 import { adIdFromText, looksLikeLink } from "./link.js";
@@ -12,20 +12,22 @@ import { signalsOf } from "./signals.js";
 import { liveEstimate, type Scrape } from "./estimate.js";
 import type { CardRow } from "./card.js";
 import { findCardById } from "./card.js";
-import { offerAllowed, offerRange, offerText } from "./offer.js";
+import { offerAllowed, offerMessage, offerRange, offerText } from "./offer.js";
 import {
-  AMOUNT_RANGE, budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetServices, decodeBudget, parseAmount,
+  AMOUNT_RANGE, BUDGET_EXAMPLE, budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetServices, decodeBudget, parseAmount,
   sectorSearch, type BudgetState,
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
-  countDeals, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
+  decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, searchLike, servicePicker,
+  zonesScreen, type SearchState,
 } from "./search.js";
-import { searchFromText } from "./intent.js";
+import { ownerIntent, readSearch } from "./intent.js";
+import { nextLang } from "./lang.js";
 import { timeBot, timedPool, timeUpdate } from "./timing.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
-import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
+import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, setRoStreak, touchUser } from "./users.js";
 
 /** Every handler knows the person's language and its dictionary. */
 export type BotContext = Context & { lang: Lang; d: Dict };
@@ -94,23 +96,39 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   // /start also carries the deep-link source (only the first one is kept).
   pm.use(async (ctx, next) => {
     const startPayload = /^\/start(?:@\w+)?\s+(\S+)/.exec(ctx.message?.text ?? "")?.[1];
-    const { lang } = await touchUser(db, {
+    const user = await touchUser(db, {
       chat_id: ctx.chat.id,
       username: ctx.from?.username,
       first_name: ctx.from?.first_name,
       language_code: ctx.from?.language_code,
       source: parseSource(startPayload),
     });
-    ctx.lang = lang;
-    ctx.d = t(lang);
+    ctx.lang = user.lang;
+    ctx.d = t(user.lang);
+    // Typed text (not a command or a link): answer in the language it is written in,
+    // unless the person chose a language. The switch is said once, with the new menu.
+    const text = ctx.message?.text;
+    if (text && !text.startsWith("/") && !looksLikeLink(text) && !adIdFromText(text) && !menuAction(text)) {
+      const n = nextLang({ lang: user.lang, chosen: user.langChosen, roStreak: user.roStreak }, text);
+      if (n.switchTo) {
+        await setLang(db, ctx.chat.id, n.switchTo, false);
+        await logEvent(db, ctx.chat.id, "lang", { lang: n.switchTo, auto: true });
+        ctx.lang = n.switchTo;
+        ctx.d = t(n.switchTo);
+        await showMenu(ctx, ctx.d.start.autoSwitched);
+      } else if (n.roStreak !== user.roStreak) {
+        await setRoStreak(db, ctx.chat.id, n.roStreak);
+      }
+    }
     await next();
   });
 
   const showMenu = (ctx: BotContext, text: string) =>
     ctx.reply(text, { reply_markup: menuKeyboard(ctx.lang), ...noPreview });
 
+  /** The person chose a language: from now on the bot doesn't switch by itself. */
   const switchTo = async (ctx: BotContext & { chat: { id: number } }, lang: Lang) => {
-    await setLang(db, ctx.chat.id, lang);
+    await setLang(db, ctx.chat.id, lang, true);
     await logEvent(db, ctx.chat.id, "lang", { lang });
     ctx.lang = lang;
     ctx.d = t(lang);
@@ -122,13 +140,13 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   // Telegram) can be changed in a short second message.
   pm.command("start", async (ctx) => {
     await logEvent(db, ctx.chat.id, "start", { source: parseSource(ctx.match || undefined) });
-    await showMenu(ctx, ctx.d.start.greeting);
+    await showMenu(ctx, fmt(ctx.d.start.greeting, { example: ctx.d.start.example }));
     await langPicker(ctx);
   });
 
   pm.command("limba", (ctx) => langPicker(ctx));
 
-  pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL })));
+  pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL, example: ctx.d.start.example })));
 
   // The price check: a 999.md ad link -> the verdict card.
   /** The card as message options: HTML, buttons, cover photo as a large preview above the text. */
@@ -169,7 +187,9 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     const res = await liveEstimate(db, idExtern, opts.scrape);
     if (res.kind !== "card") {
       await logEvent(db, ctx.chat.id, "check", { in_db: false, outcome: res.kind, verdict: null, warnings: [] });
-      await ctx.api.editMessageText(ctx.chat.id, wait.message_id, ctx.d.check[res.kind]);
+      // Gone: not a dead end, a new search is one tap away.
+      const kb = res.kind === "gone" ? { reply_markup: new InlineKeyboard().text(ctx.d.check.searchNow, "s") } : {};
+      await ctx.api.editMessageText(ctx.chat.id, wait.message_id, ctx.d.check[res.kind], kb);
       return;
     }
     await logCheck(ctx.chat.id, res.card, false);
@@ -207,6 +227,30 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     return ctx.reply(p.text, { reply_markup: p.kb });
   };
   pm.command("cauta", startSearch);
+  pm.callbackQuery("s", async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await startSearch(ctx);
+  });
+
+  /** Search results as a new message (the message with the button stays). */
+  const replyResults = async (ctx: BotContext & { chat: { id: number } }, state: SearchState) => {
+    const res = await findDeals(db, state);
+    await logEvent(db, ctx.chat.id, "search", {
+      svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: 0, results: res.total,
+    });
+    const screen = resultsScreen(state, res, ctx.d, ctx.lang);
+    await ctx.reply(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
+  };
+
+  // "Asemănătoare" on an ad that is gone: offers with its service, sector and rooms.
+  pm.callbackQuery(/^a:(\d{1,9})$/, async (ctx) => {
+    const card = await findCardById(db, Number(ctx.match[1]));
+    if (!card) return ctx.answerCallbackQuery({ text: ctx.d.oldButton });
+    await ctx.answerCallbackQuery();
+    const state = searchLike(card);
+    await logEvent(db, ctx.chat.id, "similar_search", { id: card.id });
+    await replyResults(ctx, state);
+  });
 
   /** Edits the search message; "message is not modified" (same button twice) is fine. */
   const editScreen = (ctx: BotContext, screen: { text: string; kb: InlineKeyboard }) =>
@@ -227,7 +271,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (view === "z") return editScreen(ctx, zonesScreen(state, ctx.d));
     if (view === "r") return editScreen(ctx, roomsScreen(state, ctx.d));
     if (view === "p") return editScreen(ctx, priceScreen(state, ctx.d));
-    if (view === "k") return editScreen(ctx, searchCard(state, await countDeals(db, state), ctx.d, ctx.lang));
+    if (view === "k") return editScreen(ctx, searchCard(state, ctx.d, ctx.lang));
     const res = await findDeals(db, state);
     await logEvent(db, ctx.chat.id, "search", {
       svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: state.page, results: res.total,
@@ -253,7 +297,18 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     await ctx.answerCallbackQuery();
     const range = offerRange(card)!;
     await logEvent(db, ctx.chat.id, "offer", { id: card.id, verdict: card.verdict, low: range.low, high: range.high });
-    await ctx.reply(text, { parse_mode: "HTML", ...noPreview });
+    const other = new InlineKeyboard().text(ctx.d.offer.otherLang, `m:${card.id}`);
+    await ctx.reply(text, { parse_mode: "HTML", reply_markup: other, ...noPreview });
+  });
+
+  // The seller message in the other language (many sellers in Chișinău write in the other one).
+  pm.callbackQuery(/^m:(\d{1,9})$/, async (ctx) => {
+    const card = await findCardById(db, Number(ctx.match[1]));
+    const otherLang: Lang = ctx.lang === "ro" ? "ru" : "ro";
+    const msg = card && offerAllowed(card) ? offerMessage(card, t(otherLang), otherLang) : null;
+    if (!msg) return ctx.answerCallbackQuery({ text: ctx.d.card.inactive });
+    await ctx.answerCallbackQuery();
+    await ctx.reply(`<code>${esc(msg)}</code>`, { parse_mode: "HTML", ...noPreview });
   });
 
   // ── Urmărește ──
@@ -315,15 +370,9 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
       await logEvent(db, ctx.chat.id, "budget", { ...q.state, sectors: sectors.slice(0, 7).map((x) => x.zone) });
       return editScreen(ctx, budgetResult(q.state, sectors, ctx.d, ctx.lang));
     }
-    // A sector: its good-price listings, as a new message (the overview stays above).
-    const search = sectorSearch(q.state, q.zone);
+    // A sector: its best offers, as a new message (the overview stays above).
     await logEvent(db, ctx.chat.id, "budget_open_zone", { ...q.state, zone: q.zone });
-    const res = await findDeals(db, search);
-    await logEvent(db, ctx.chat.id, "search", {
-      svc: search.svc, zones: search.zones, rooms: search.rooms, price: search.price, page: 0, results: res.total,
-    });
-    const screen = resultsScreen(search, res, ctx.d, ctx.lang);
-    await ctx.reply(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
+    await replyResults(ctx, sectorSearch(q.state, q.zone));
   });
 
   pm.command("stats", async (ctx) => {
@@ -350,7 +399,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     const svc = ask.svc as BudgetState["svc"];
     const [min, max] = AMOUNT_RANGE[svc];
     if (amount < min || amount > max) {
-      await ctx.reply(ctx.d.budget.badAmount);
+      await ctx.reply(fmt(ctx.d.budget.badAmount, { ex: BUDGET_EXAMPLE[svc] }));
       return true;
     }
     const state: BudgetState = { svc, rooms: svc === "h" ? 0 : ask.rooms, budget: 0, amount };
@@ -375,11 +424,20 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (action === "search") return startSearch(ctx);
     if (action === "watched") return showWatches(ctx);
     if (action === "budget") return startBudget(ctx);
-    // "2 camere Botanica 400": the search card with those filters, one tap from the offers.
-    const typed = searchFromText(text);
+    // An owner ("dau în chirie", "сдаю"): not a search. A fixed answer until owners get their own feature.
+    if (ownerIntent(text)) {
+      await logEvent(db, ctx.chat.id, "owner_intent", {});
+      return showMenu(ctx, ctx.d.owner);
+    }
+    // "2 camere Botanica 400": the offers at once; with less ("2 camere Botanica") the search card.
+    const typed = readSearch(text);
     if (typed) {
-      await logEvent(db, ctx.chat.id, "text_search", { svc: typed.svc, zones: typed.zones, rooms: typed.rooms, amount: typed.amount ?? null });
-      const card = searchCard(typed, await countDeals(db, typed), ctx.d, ctx.lang);
+      const s = typed.state;
+      await logEvent(db, ctx.chat.id, "text_search", {
+        svc: s.svc, zones: s.zones, rooms: s.rooms, amount: s.amount ?? null, direct: typed.full,
+      });
+      if (typed.full) return replyResults(ctx, s);
+      const card = searchCard(s, ctx.d, ctx.lang);
       return ctx.reply(card.text, { parse_mode: "HTML", reply_markup: card.kb, ...noPreview });
     }
     return showMenu(ctx, ctx.d.menu.hint);

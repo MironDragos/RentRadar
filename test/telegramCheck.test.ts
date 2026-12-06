@@ -136,7 +136,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     const card = (await findCard(pool, await extOf(copy)))!;
     expect(card).toMatchObject({ id: first, was_copy: true, repost_count: 1 });
     const t = cardText(card, [], ro, "ro");
-    expect(t).toContain("Link-ul tău e o copie");
+    expect(t).toContain("Apartamentul a mai fost postat. Îți arăt primul anunț.");
     expect(t).toContain("• Același apartament e postat de 2 ori");
   });
 
@@ -173,7 +173,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     expect((await cheaperSimilar(pool, card)).map((x) => [x.id, x.vs_pct])).toEqual([[best, -14], [close, -6], [next, -20]]);
     const t = await text(target);
     expect(t).toContain(`Asemănătoare și mai ieftine decât acesta:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${best}">`);
-    expect(t).toContain("43 000 € · 860 €/m² (−14%)");
+    // The difference in money: €/m² for sales (the card's flat is 1 000 €/m²).
+    expect(t).toContain("43 000 € · 860 €/m² (cu 140 €/m² mai ieftin)");
   });
 
   it("warns when a rent's photos are in an unrelated ad, not in a copy of the same flat", async () => {
@@ -234,7 +235,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
 
   it("shows an example card to people who don't have a link yet", async () => {
     for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
-    const deal = await ad({ offer: "De închiriat lunar", price: 420 });
+    const deal = await ad({ offer: "De închiriat lunar", price: 380 }); // −24%: the example is a real deal
     await refresh();
     const b = await botHarness(pool, { id: 42 });
     await b.say("Verifică un preț");

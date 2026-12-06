@@ -14,7 +14,7 @@ import { change30d, SECTOR_MIN } from "../stats/trend.js";
 import { notJunk } from "../stats/zoneStats.js";
 import { esc, num } from "./format.js";
 import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
-import { PRICE_BUCKETS, ZONES, countDeals, priceToken, type SearchState, type Svc } from "./search.js";
+import { PRICE_BUCKETS, STUDIO, ZONES, priceToken, type SearchState, type Svc } from "./search.js";
 
 /** budget: bucket number (1–4); amount: a typed "up to" amount, used instead of the bucket (budget 0). */
 export type BudgetState = { svc: Svc; rooms: number; budget: number; amount?: number };
@@ -29,11 +29,12 @@ export function decodeBudget(data: string): BudgetQuery | null {
   if (data === "b:s") return { step: "s" };
   let m = /^b:r:([rshd])$/.exec(data);
   if (m) return { step: "r", svc: m[1] as Svc };
-  m = /^b:p:([rshd]):([0-4])$/.exec(data);
+  m = /^b:p:([rshd]):([0-5])$/.exec(data);
   if (m) return { step: "p", svc: m[1] as Svc, rooms: Number(m[2]) };
-  m = /^b:([xz]):([rshd]):([0-4]):([1-4]|a\d{2,8})(?::(\d))?$/.exec(data);
+  m = /^b:([xz]):([rshd]):([0-5]):([1-6]|a\d{2,8})(?::(\d))?$/.exec(data);
   if (!m) return null;
   const typed = m[4]!.startsWith("a");
+  if (!typed && Number(m[4]) > PRICE_BUCKETS[m[2] as Svc].length) return null;
   const state: BudgetState = {
     svc: m[2] as Svc, rooms: m[2] === "h" ? 0 : Number(m[3]),
     ...(typed ? { budget: 0, amount: Number(m[4]!.slice(1)) } : { budget: Number(m[4]) }),
@@ -72,16 +73,23 @@ const OFFER: Record<Svc, { offer: string; kind: "apartments" | "houses" }> = {
   h: { offer: "Vând", kind: "houses" },
   d: { offer: "De închiriat pe zi", kind: "apartments" },
 };
-/** rooms_group values of listing_card / zone_daily_stats; rooms 0 (any) = every apartment group. */
+/**
+ * rooms_group values of listing_card / zone_daily_stats; rooms 0 (any) = every apartment group.
+ * Studios and rooms in a shared flat are in group "1"; roomsWhere() tells them apart.
+ */
 const roomsGroups = (s: BudgetState) =>
-  s.svc === "h" ? ["all"] : s.rooms === 0 ? ["1", "2", "3", "4+"] : [s.rooms >= 4 ? "4+" : String(s.rooms)];
+  s.svc === "h" ? ["all"] : s.rooms === 0 || s.rooms === STUDIO ? ["1", "2", "3", "4+"].slice(0, s.rooms ? 1 : 4)
+    : [s.rooms === 4 ? "4+" : String(s.rooms)];
+
+/** A rooms choice means a whole flat with exactly that many rooms (a studio: rooms 0). */
+const roomsWhere = (s: BudgetState) =>
+  s.svc === "h" || s.rooms === 0 ? "true"
+    : `property_kind = 'apartment' AND ${s.rooms === STUDIO ? "rooms = 0" : s.rooms === 4 ? "rooms >= 4" : `rooms = ${s.rooms}`}`;
 
 export type Sector = {
   zone: string;
   zoneIndex: number;
   offers: number;
-  /** Good-price listings, counted like Caută acum (one per apartment). */
-  good: number;
   m2: number;
   /** % change of the sector's average over 30 days; null without enough history. */
   trend: number | null;
@@ -98,7 +106,7 @@ export async function budgetSectors(db: Pool, s: BudgetState): Promise<Sector[]>
      FROM listing_card
      WHERE canonical_id IS NULL AND active AND city = 'Chișinău' AND zone = ANY($1)
        AND offer_type = $2 AND kind_group = $3 AND rooms_group = ANY($4) AND price <= $5
-       AND ${notJunk("price_per_m2")}
+       AND ${notJunk("price_per_m2")} AND ${roomsWhere(s)}
      GROUP BY zone HAVING count(*) >= ${SECTOR_MIN}`,
     [ZONES, o.offer, o.kind, rg, budgetMax(s)],
   )).rows;
@@ -117,7 +125,7 @@ export async function budgetSectors(db: Pool, s: BudgetState): Promise<Sector[]>
     [rows.map((r) => r.zone), o.offer, o.kind, rg],
   )).rows;
 
-  const sectors = await Promise.all(rows.map(async (r): Promise<Sector> => {
+  const sectors = rows.map((r): Sector => {
     const zoneIndex = ZONES.indexOf(r.zone);
     // Days counted on far fewer listings than today (back-filled estimates from
     // before rents were fully covered) would make a fake trend: leave them out.
@@ -128,11 +136,10 @@ export async function budgetSectors(db: Pool, s: BudgetState): Promise<Sector[]>
       .map((h) => ({ date: h.date, avgM2: h.v }));
     return {
       zone: r.zone, zoneIndex, offers: r.offers, m2: r.m2,
-      good: await countDeals(db, sectorSearch(s, zoneIndex)),
       trend: change30d(series),
     };
-  }));
-  return sectors.sort((a, b) => b.good - a.good || b.offers - a.offers || a.zoneIndex - b.zoneIndex);
+  });
+  return sectors.sort((a, b) => b.offers - a.offers || a.zoneIndex - b.zoneIndex);
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────
@@ -150,18 +157,18 @@ export function trendWord(pct: number | null, d: Dict): string | null {
 export function budgetSummary(s: BudgetState, d: Dict, lang: Lang): string {
   const parts = [d.search.svc[s.svc]];
   if (s.svc !== "h") {
-    parts.push(s.rooms === 0 ? d.search.anyRooms : s.rooms >= 4 ? d.search.rooms4 : `${s.rooms} ${plural(lang, s.rooms, d.card.rooms)}`);
+    parts.push(s.rooms === 0 ? d.search.anyRooms : s.rooms === STUDIO ? d.card.studio : s.rooms >= 4 ? d.search.rooms4 : `${s.rooms} ${plural(lang, s.rooms, d.card.rooms)}`);
   }
   parts.push(fmt(d.search.upTo, { price: `${num(budgetMax(s))} ${unit(s.svc, d)}` }));
   return parts.join(" · ");
 }
 
-/** "Ciocana — 41 m² în medie · 14 oferte, 5 cu preț bun · prețuri stabile" */
+/** "Ciocana — 41 m² în medie · 14 oferte · prețuri stabile" */
 export function sectorLine(x: Sector, d: Dict, lang: Lang): string {
   const trend = trendWord(x.trend, d);
   return [
     `<b>${esc(zoneName(x.zone, d)!)}</b> — ${fmt(d.budget.size, { m2: num(x.m2) })}`,
-    fmt(d.budget.counts, { n: x.offers, offers: plural(lang, x.offers, d.search.offers), good: x.good }),
+    fmt(d.budget.counts, { n: x.offers, offers: plural(lang, x.offers, d.search.offers) }),
     trend,
   ].filter(Boolean).join(" · ");
 }
@@ -177,10 +184,13 @@ export function budgetServices(d: Dict): Screen {
 }
 
 export function budgetRooms(svc: Svc, d: Dict): Screen {
-  const kb = new InlineKeyboard();
+  const kb = new InlineKeyboard().text(d.card.studio, `b:p:${svc}:${STUDIO}`).row();
   for (const n of [1, 2, 3, 4]) kb.text(n === 4 ? "4+" : String(n), `b:p:${svc}:${n}`);
   return { text: d.search.pickRooms, kb: kb.row().text(d.search.any, `b:p:${svc}:0`).row().text(d.search.prev, "b:s") };
 }
+
+/** The example amount in the budget question, per service. */
+export const BUDGET_EXAMPLE: Record<Svc, string> = { r: "350", d: "40", s: "65000", h: "65000" };
 
 export function budgetPrices(svc: Svc, rooms: number, d: Dict): Screen {
   const kb = new InlineKeyboard();
@@ -188,7 +198,7 @@ export function budgetPrices(svc: Svc, rooms: number, d: Dict): Screen {
     kb.text(fmt(d.search.upTo, { price: `${num(p)} ${unit(svc, d)}` }), encodeBudget("x", { svc, rooms, budget: i + 1 }));
     if (i % 2 === 1) kb.row();
   });
-  return { text: d.budget.pickBudgetTyped, kb: kb.text(d.search.prev, svc === "h" ? "b:s" : `b:r:${svc}`) };
+  return { text: fmt(d.budget.pickBudgetTyped, { ex: BUDGET_EXAMPLE[svc] }), kb: kb.text(d.search.prev, svc === "h" ? "b:s" : `b:r:${svc}`) };
 }
 
 const MAX_SECTORS = 7;
@@ -210,7 +220,7 @@ export function budgetResult(s: BudgetState, sectors: Sector[], d: Dict, lang: L
   // Two sectors per row; a row is only started when it gets a button (no empty rows).
   shown.forEach((x, i) => {
     if (i > 0 && i % 2 === 0) kb.row();
-    kb.text(`${zoneName(x.zone, d)} (${x.good})`, `b:z:${s.svc}:${s.rooms}:${priceToken(s.budget, s.amount)}:${x.zoneIndex}`);
+    kb.text(zoneName(x.zone, d)!, `b:z:${s.svc}:${s.rooms}:${priceToken(s.budget, s.amount)}:${x.zoneIndex}`);
   });
   kb.row().text(d.budget.change, back);
   return {

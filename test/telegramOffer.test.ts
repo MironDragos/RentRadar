@@ -100,7 +100,10 @@ describe("offer text", () => {
     const under = card({ offer_type: "Vând", verdict: "under", price: 32500, m2: 20, sim_median: 2433, days: 4 });
     const t = offerText(under, ro, "ro")!;
     expect(msgOf(t)).toBe("Bună ziua! Mă interesează apartamentul: https://999.md/ro/12345678. Aș putea oferi 31 500 €. Când l-aș putea vedea?");
-    expect(t).toContain("• Prețul obișnuit al celor asemănătoare din zonă: 48 500 €"); // the person still sees it
+    // The person still sees it; sales in both units (€/m² is what is compared).
+    expect(t).toContain("• Prețul obișnuit al celor asemănătoare din zonă: 2 433 €/m² (≈ 48 500 € pentru 20 m²)");
+    expect(t).toContain("• Prețul cerut: 1 625 €/m² (≈ 32 500 € pentru 20 m²)");
+    expect(offerText(under, ru, "ru")).toContain("2 433 €/м² (≈ 48 500 € за 20 м²)");
     const long = offerText({ ...under, days: 40 }, ru, "ru")!;
     expect(msgOf(long)).toBe("Здравствуйте! Меня интересует квартира: https://999.md/ro/12345678. Вижу, что она на рынке уже 40 дней. Могу предложить 31 500 €. Когда можно посмотреть?");
     const house = offerText(card({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, m2: 350,

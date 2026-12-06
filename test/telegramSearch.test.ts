@@ -5,7 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, ZONES, dealLine, priceScreen, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, STUDIO, ZONES, dealLine, priceScreen, roomsScreen, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -23,7 +23,7 @@ describe("search state in button data", () => {
   });
 
   it("refuses garbage and drops rooms for houses", () => {
-    for (const bad of ["c:k:x:0:0:0:0", "c:k:r:128:0:0:0", "c:q:r:0:0:0:0", "c:k:r:0:5:0:0", "c:s", "x"]) {
+    for (const bad of ["c:k:x:0:0:0:0", "c:k:r:128:0:0:0", "c:q:r:0:0:0:0", "c:k:r:0:6:0:0", "c:s", "x"]) {
       expect(decodeSearch(bad), bad).toBeNull();
     }
     expect(decodeSearch("c:k:h:0:3:1:0")!.state.rooms).toBe(0);
@@ -34,14 +34,14 @@ describe("search state in button data", () => {
     m = toggleZone(m, ZONES.indexOf("Centru"));
     expect(m).toBe(3);
     expect(toggleZone(m, 0)).toBe(2);
-    expect(summary({ ...fresh("r"), zones: 3, rooms: 2, price: 2 }, ro, "ro")).toBe("Chirie lunară · Centru, Botanica · 2 camere · până la 400 €/lună");
+    expect(summary({ ...fresh("r"), zones: 3, rooms: 2, price: 4 }, ro, "ro")).toBe("Chirie lunară · Centru, Botanica · 2 camere · până la 400 €/lună");
     expect(summary(fresh("h"), ro, "ro")).toBe("Cumpărare casă · tot Chișinăul · orice preț");
     expect(summary({ ...fresh("d"), rooms: 4 }, ru, "ru")).toBe("Аренда посуточно · весь Кишинёв · 4+ комнат · любая цена");
   });
 
   it("uses the spec's price buckets", () => {
     expect(PRICE_BUCKETS).toEqual({
-      r: [300, 400, 500, 700], s: [50000, 75000, 100000, 150000], h: [75000, 100000, 150000, 250000], d: [25, 35, 50, 75],
+      r: [200, 250, 300, 400, 500, 700], s: [50000, 75000, 100000, 150000], h: [75000, 100000, 150000, 250000], d: [25, 35, 50, 75],
     });
   });
 
@@ -61,7 +61,9 @@ describe("an exact price in the search", () => {
     expect(siteSearchUrl(st)).toContain("pret_max=450");
     // Picking a bucket or "any price" drops the typed amount.
     const kb = priceScreen(st, ro).kb.inline_keyboard.flat().map((b: any) => b.callback_data);
-    expect(kb[0]).toBe("c:k:r:0:0:1:0");
+    expect(kb[0]).toBe("c:k:r:0:0:1:0"); // 200 €
+    expect(kb.slice(0, 6)).toEqual([1, 2, 3, 4, 5, 6].map((i) => `c:k:r:0:0:${i}:0`));
+    expect(priceScreen(st, ro).kb.inline_keyboard.map((row) => row.length)).toEqual([2, 2, 2, 1]);
     expect(kb.at(-1)).toBe("c:k:r:0:0:0:0");
     expect(encodeSearch("l", { svc: "s", zones: 127, rooms: 4, price: 0, amount: 99999999, page: 999 }).length).toBeLessThanOrEqual(64);
   });
@@ -119,24 +121,44 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
   };
   const refresh = () => pool.query("SELECT refresh_listing_card()");
 
-  it("finds good prices with filters, one per apartment: down to −30% first, deeper ones after", async () => {
+  it("finds offers at least 20% under similar ones, one per apartment: down to −30% first, deeper ones after", async () => {
     await market();
     await market("Centru");
     const a = await rent({ price: 400 }); // −20%
     const b = await rent({ price: 300 }); // −40%
     await rent({ price: 300, floor: (await pool.query("SELECT floor FROM listing WHERE id=$1", [b])).rows[0].floor }); // copy of b
-    const c = await rent({ price: 420, zone: "Centru" }); // −16%
+    const c = await rent({ price: 390, zone: "Centru" }); // −22%
+    await rent({ price: 420, zone: "Centru" }); // −16%: a good verdict on the card, but under 20%
     await rent({ price: 480 }); // fair
     await rent({ price: 150 }); // −70%: suspicious, no verdict
     await refresh();
     const all = await findDeals(pool, fresh("r"));
-    expect(all.rows.map((r) => r.id)).toEqual([a, c, b]);
+    expect(all.rows.map((r) => r.id)).toEqual([c, a, b]);
     expect(all.total).toBe(3);
     const bot = await findDeals(pool, { ...fresh("r"), zones: 1 << ZONES.indexOf("Botanica") });
     expect(bot.rows.map((r) => r.id)).toEqual([a, b]);
-    expect((await findDeals(pool, { ...fresh("r"), price: 1 })).rows.map((r) => r.id)).toEqual([b]); // ≤ 300
+    expect((await findDeals(pool, { ...fresh("r"), price: 3 })).rows.map((r) => r.id)).toEqual([b]); // ≤ 300
     expect((await findDeals(pool, { ...fresh("r"), rooms: 3 })).total).toBe(0);
     expect((await findDeals(pool, fresh("s"))).total).toBe(0);
+  });
+
+  it("finds studios on their own, and leaves rooms in shared flats out of the rooms filters", async () => {
+    await market("Botanica", 0); // 9 studios at 500
+    await market("Botanica", 1); // 9 one-room flats at 500
+    const studio = await rent({ price: 380, rooms: 0 }); // −24%
+    const oneRoom = await rent({ price: 380, rooms: 1 });
+    for (let i = 0; i < 9; i++) await rent({ price: 500, rooms: 1, kind: "room" });
+    const shared = await rent({ price: 380, rooms: 1, kind: "room" });
+    await refresh();
+    expect((await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows.map((r) => r.id)).toEqual([studio]);
+    expect((await findDeals(pool, { ...fresh("r"), rooms: 1 })).rows.map((r) => r.id)).toEqual([oneRoom]);
+    expect((await findDeals(pool, fresh("r"))).rows.map((r) => r.id).sort()).toEqual([studio, oneRoom, shared].sort());
+    const kb = roomsScreen(fresh("r"), ro).kb.inline_keyboard;
+    expect(kb[0]).toEqual([{ text: "Garsonieră", callback_data: "c:k:r:0:5:0:0" }]);
+    expect(kb[1]!.map((b) => b.text)).toEqual(["1", "2", "3", "4+"]);
+    expect(roomsScreen(fresh("r"), ru).kb.inline_keyboard[0]![0]!.text).toBe("Гостинка");
+    expect(decodeSearch("c:l:r:0:5:0:0")?.state.rooms).toBe(STUDIO);
+    expect(summary({ ...fresh("r"), rooms: STUDIO }, ro, "ro")).toContain("garsonieră");
   });
 
   it("puts flagged listings after clean ones in the same 10-point band; past −30%, the closest first", async () => {
@@ -180,7 +202,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
 
     await b.press("c:k:r:0:0:0:0");
     expect(b.last().text).toContain("<b>Chirie lunară · tot Chișinăul · oricâte camere · orice preț</b>");
-    expect(kb(b.last())).toContainEqual(["Arată ofertele (6)", "c:l:r:0:0:0:0"]);
+    expect(kb(b.last())).toContainEqual(["Arată cele mai bune oferte", "c:l:r:0:0:0:0"]);
 
     await b.press("c:z:r:0:0:0:0");
     expect(kb(b.last())).toContainEqual(["Botanica", "c:z:r:2:0:0:0"]);
@@ -190,7 +212,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await b.press("c:l:r:2:0:0:0");
     const page0 = b.last();
     expect(b.sent().at(-1)!.method).toBe("editMessageText");
-    expect(page0.text).toMatch(/6 oferte cu preț bun, cele mai avantajoase primele:\n\n1\. Botanica, 2 camere, 50 m², et\. \d+ – 350 €\/lună \(−30%\)/);
+    expect(page0.text).toMatch(/Cele mai bune oferte acum, cea mai mare reducere prima:\n\n1\. Botanica, 2 camere, 50 m², et\. \d+ – 350 €\/lună \(−30%\)/);
     expect(kb(page0).map((x: any) => x[0])).toEqual(["1", "2", "3", "4", "5", "← Filtre", "Mai multe →", "Vezi toate pe site"]);
 
     await b.press("c:l:r:2:0:0:1");
@@ -210,15 +232,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     ]);
   });
 
-  it("opens a prefilled search from typed text", async () => {
+  it("shows the offers at once for a full typed search, the search card for less", async () => {
     await market();
+    const deal = await rent({ price: 380 }); // −24%
+    await refresh();
     const b = await botHarness(pool, { id: 42 });
     await b.say("2 camere Botanica 400");
-    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>/);
+    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>\nCele mai bune oferte acum/);
+    expect(b.last().reply_markup.inline_keyboard[0]).toContainEqual({ text: "1", callback_data: `o:${deal}` });
+    await b.say("2 camere Botanica"); // no price, no service word: the card, to pick the rest
+    expect(b.last().text).toContain(ro.search.intro);
     const kb = b.last().reply_markup.inline_keyboard.flat().map((x: any) => x.callback_data);
-    expect(kb).toContain(`c:l:r:${1 << ZONES.indexOf("Botanica")}:2:a400:0`);
-    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'text_search'");
-    expect(ev.rows).toEqual([{ payload: { svc: "r", zones: 1 << ZONES.indexOf("Botanica"), rooms: 2, amount: 400 } }]);
+    expect(kb).toContain(`c:l:r:${1 << ZONES.indexOf("Botanica")}:2:0:0`);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'text_search' ORDER BY id");
+    expect(ev.rows.map((r) => r.payload)).toEqual([
+      { svc: "r", zones: 1 << ZONES.indexOf("Botanica"), rooms: 2, amount: 400, direct: true },
+      { svc: "r", zones: 1 << ZONES.indexOf("Botanica"), rooms: 2, amount: null, direct: false },
+    ]);
+  });
+
+  it("the greeting's example opens that search, with offers", async () => {
+    await market();
+    await rent({ price: 380 });
+    await refresh();
+    for (const lang of ["ro", "ru"] as const) {
+      const d = lang === "ro" ? ro : ru;
+      const b = await botHarness(pool, { id: lang === "ro" ? 42 : 43, language_code: lang });
+      await b.say("/start");
+      expect(b.sent()[0]!.payload.text).toContain(d.start.example);
+      await b.say(d.start.example);
+      const text = b.last().text;
+      expect(text, lang).toContain(d.search.found);
+      expect(text).toContain(`${zoneName("Botanica", d)}`);
+      expect(text).toMatch(/1\. /);
+    }
   });
 
   it("offers to widen the search when nothing matches", async () => {
@@ -226,9 +273,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await rent({ price: 400 });
     await refresh();
     const b = await botHarness(pool, { id: 42 });
-    await b.press("c:l:r:1:0:1:0"); // Centru, up to 300
+    await b.press("c:l:r:1:0:3:0"); // Centru, up to 300
     expect(b.last().text).toContain(ro.search.none);
     const kb = b.last().reply_markup.inline_keyboard.flat().map((x: any) => [x.text, x.callback_data]);
-    expect(kb).toEqual([["Tot orașul", "c:l:r:0:0:1:0"], ["Orice preț", "c:l:r:1:0:0:0"], ["← Filtre", "c:k:r:1:0:1:0"]]);
+    expect(kb).toEqual([["Tot orașul", "c:l:r:0:0:3:0"], ["Orice preț", "c:l:r:1:0:0:0"], ["← Filtre", "c:k:r:1:0:3:0"]]);
   });
 });

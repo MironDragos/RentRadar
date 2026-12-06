@@ -94,3 +94,32 @@ describe("parseAdView on malformed input never throws", () => {
     expect(parseAdView(a).ok).toBe(false);
   });
 });
+
+describe("studios", () => {
+  /** The ad with a "Compartimentare" control set to the given option (999.md feature 246). */
+  const withLayout = (name: string, value: number, translated: string) => {
+    const a = fixture(name);
+    const car = a.groups.find((g: any) => g.title === "Caracteristici");
+    car.controls = car.controls.filter((c: any) => c.title !== "Compartimentare");
+    car.controls.push({ title: "Compartimentare", feature: { id: 246, type: "FEATURE_OPTIONS", value: { translated, value } } });
+    return a;
+  };
+
+  it("saves a 1-room ad marked Garsonieră as a studio (rooms 0)", () => {
+    const r = parseAdView(withLayout("rent-monthly-centru", 946, "Garsonieră"));
+    expect(r.ok && r.listing).toMatchObject({ rooms: 0, property_kind: "apartment" });
+    // Russian pages say Гостинка; the option id is the same.
+    const ru = parseAdView(withLayout("rent-monthly-centru", 946, "Гостинка"));
+    expect(ru.ok && ru.listing.rooms).toBe(0);
+  });
+
+  it("keeps other layouts, and rooms in a shared flat, as they are", () => {
+    const r = parseAdView(withLayout("rent-monthly-centru", 915, "Individuală"));
+    expect(r.ok && r.listing.rooms).toBe(1);
+    const room = parseAdView(fixture("room-botanica"));
+    expect(room.ok && room.listing).toMatchObject({ rooms: 1, property_kind: "room" });
+    // A studio label on a bigger flat is a mistake in the ad: rooms stay as given.
+    const big = parseAdView(withLayout("sale-eur-botanica", 946, "Garsonieră"));
+    expect(big.ok && big.listing.rooms).toBe(3);
+  });
+});

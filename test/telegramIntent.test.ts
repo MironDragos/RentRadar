@@ -1,7 +1,7 @@
 // Typed text → a prefilled "Caută acum".
 import { describe, it, expect } from "vitest";
 import { searchFromText } from "../src/telegram/intent.js";
-import { ZONES } from "../src/telegram/search.js";
+import { STUDIO, ZONES } from "../src/telegram/search.js";
 
 const z = (...names: string[]) => names.reduce((m, n) => m | (1 << ZONES.indexOf(n as any)), 0);
 
@@ -14,6 +14,13 @@ describe("search from typed text", () => {
       .toEqual({ svc: "r", zones: z("Botanica"), rooms: 2, price: 0, amount: 450, page: 0 });
     expect(searchFromText("купить 3-комнатную квартиру Центр 90 тыс"))
       .toEqual({ svc: "s", zones: z("Centru"), rooms: 3, price: 0, amount: 90000, page: 0 });
+  });
+
+  it("reads studios: garsonieră, гостинка, студия", () => {
+    for (const t of ["garsonieră Botanica 300", "garsoniera botanica 300", "гостинка Ботаника 300", "студия на Ботанике до 300"]) {
+      expect(searchFromText(t), t).toMatchObject({ svc: "r", rooms: STUDIO, zones: 1 << ZONES.indexOf("Botanica"), amount: 300 });
+    }
+    expect(searchFromText("cumpăr garsonieră Ciocana 35000")).toMatchObject({ svc: "s", rooms: STUDIO, amount: 35000 });
   });
 
   it("tells services apart", () => {

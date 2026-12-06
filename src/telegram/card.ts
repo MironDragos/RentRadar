@@ -225,13 +225,24 @@ function factLines(r: CardRow, d: Dict, lang: Lang): string[] {
   return out.map((x) => `• ${x}`);
 }
 
-function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
+/** An alternative this far under similar ones gets ⚠ (same line as "cheap_new" and the search list). */
+export const ALT_WARN_PCT = -30;
+
+/**
+ * "1. Apartament cu 2 camere, Botanica, 50 m² – 300 €/lună (cu 50 € mai ieftin)". The difference is
+ * against the listing on the card: the price for rents, the €/m² for sales (a bigger flat can cost
+ * more in total and still be cheaper per m²).
+ */
+function similarLine(i: number, r: CardRow, base: CardRow, d: Dict, lang: Lang): string {
   const label = [what(r, d, lang), zoneName(r.zone, d), r.m2 ? `${num(r.m2)} ${d.card.m2}` : null].filter(Boolean).join(", ");
-  // How much cheaper than the listing on the card (not than the zone).
-  const pct = r.vs_pct == null ? "" : ` (−${Math.abs(r.vs_pct)}%)`;
-  // Sales are compared per m², so a bigger flat can cost more in total and still be cheaper: show the €/m².
-  const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
-  return `${i + 1}. <a href="${listingUrl(r.id)}">${esc(label)}</a> – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;
+  const rent = isRent(r.offer_type);
+  const perM2 = !rent && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
+  const diff = rent ? base.price - r.price
+    : base.price_per_m2 && r.price_per_m2 ? base.price_per_m2 - r.price_per_m2 : null;
+  const by = diff !== null && diff > 0
+    ? ` (${fmt(d.card.cheaperBy, { diff: `${num(Math.round(diff))} ${rent ? "€" : d.card.perM2}` })})` : "";
+  const warn = r.sim_diff_pct !== null && r.sim_diff_pct <= ALT_WARN_PCT ? "⚠ " : "";
+  return `${warn}${i + 1}. <a href="${listingUrl(r.id)}">${esc(label)}</a> – ${num(r.price)} ${unit(r, d)}${perM2}${by}`;
 }
 
 /** Colour marks for a quick read: good, fair, too expensive. */
@@ -251,7 +262,7 @@ export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): s
   blocks.push([verdict ? `<b>${mark ? `${mark} ` : ""}${verdict}</b>` : null, typical].filter((x): x is string => !!x));
   blocks.push(warningLines(r, d));
   blocks.push(factLines(r, d, lang));
-  if (similar.length) blocks.push([d.card.cheaper, ...similar.map((s, i) => similarLine(i, s, d, lang))]);
+  if (similar.length) blocks.push([d.card.cheaper, ...similar.map((s, i) => similarLine(i, s, r, d, lang))]);
   return blocks.filter((b) => b.length).map((b) => b.join("\n")).join("\n\n");
 }
 

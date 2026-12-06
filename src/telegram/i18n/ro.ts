@@ -6,13 +6,19 @@
  */
 export const ro = {
   start: {
+    /** The owner's text (2026-12-06). Its example must open a search with results (test/telegram.test.ts). */
     greeting:
       "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
       "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
-      "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
-      "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
+      "Cum îl folosești:\n" +
+      "• Trimite link-ul unui anunț și îți spun dacă prețul e bun.\n" +
+      "• Scrie ce cauți, de exemplu „{example}”, și îți arăt cele mai bune oferte.\n" +
+      "• Sau alege din meniul de jos.",
+    example: "2 camere Botanica 400",
     langPicked: "Limba e setată: română. Alege din meniul de jos ce vrei să faci.",
     pickLang: "Limba botului:",
+    /** Sent once, when the bot switches by itself to the language the person writes in. */
+    autoSwitched: "Am trecut pe română. Schimbi limba: /limba",
   },
   lang: { ro: "Română", ru: "Русский" },
   /** Sector names shown to the person; Romanian keeps the database names. */
@@ -29,7 +35,7 @@ export const ro = {
     "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare: " +
     "aceeași zonă, același număr de camere și o suprafață apropiată. " +
     "Așa afli dacă o ofertă e bună, corectă sau prea scumpă.\n\n" +
-    "Tot ce poți face e în meniul de jos. Apeși un buton și botul te duce pas cu pas. " +
+    "Trimite link-ul unui anunț, scrie ce cauți (de exemplu „{example}”) sau alege din meniul de jos. " +
     "Limba o schimbi cu /limba.\n\n" +
     "Toate ofertele și cum stă piața găsești și pe site: {url}",
   oldButton: "Butonul ăsta e dintr-o versiune mai veche a botului. Folosește meniul de jos.",
@@ -47,7 +53,7 @@ export const ro = {
   description:
     "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare. " +
     "Așa vezi dacă o ofertă e bună, corectă sau prea scumpă, și găsești cele mai avantajoase oferte de pe piață.\n\n" +
-    "Apasă Start: totul merge din butoane, pas cu pas.",
+    "Apasă Start, apoi trimite link-ul unui anunț sau scrie ce cauți.",
   /** Profile and shared links (max 120 chars). */
   shortDescription: "Vezi dacă o locuință din Chișinău are un preț bun, corect sau prea mare și găsește cele mai bune oferte.",
   announce:
@@ -57,7 +63,8 @@ export const ro = {
   check: {
     askLink:
       "Trimite-mi link-ul anunțului. Îl compar cu apartamente asemănătoare și îți spun dacă prețul e bun, corect sau prea mare.",
-    badLink: "Nu recunosc link-ul. Trimite link-ul unui anunț de locuință din Chișinău.",
+    // The only bot text that names 999.md (owner decision, 2026-12-06).
+    badLink: "Deocamdată verific doar anunțurile de pe 999.md. Trimite-mi un link de acolo.",
     checking: "Verific anunțul…",
     gone: "Anunțul nu mai e publicat.",
     notCovered: "Pot verifica doar locuințe din Chișinău.",
@@ -65,6 +72,8 @@ export const ro = {
     example: "Arată un exemplu",
     exampleNote: "Exemplu: așa arată verificarea unui anunț. Trimite link-ul tău și îl verific la fel.",
     tooMany: "Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.",
+    searchNow: "Caută acum",
+    similar: "Asemănătoare",
   },
   card: {
     kind: { apartment: "Apartament", room: "Cameră", house: "Casă", duplex: "Duplex", townhouse: "Townhouse" },
@@ -97,11 +106,12 @@ export const ro = {
     droppedN: "ieftinit de {n} {times} (−{amount})",
     times: ["dată", "ori", "de ori"] as readonly [string, string, string],
     copies: "Același apartament e postat de {n} {times}",
-    wasCopy: "Link-ul tău e o copie: îți arăt primul anunț al aceluiași apartament.",
+    wasCopy: "Apartamentul a mai fost postat. Îți arăt primul anunț.",
     groundFloor: "Etajul 1: de obicei cu 10–15% mai ieftin",
     topFloor: "Ultimul etaj: de obicei cu 10–15% mai ieftin",
     inactive: "Anunțul nu mai e publicat.",
     cheaper: "Asemănătoare și mai ieftine decât acesta:",
+    cheaperBy: "cu {diff} mai ieftin",
     estimate: "Estimare: anunțul e nou și nu e încă în baza noastră.",
     share: "Trimite cuiva",
     full: "Analiza completă",
@@ -127,8 +137,8 @@ export const ro = {
     zones: "Zone",
     rooms: "Camere",
     price: "Preț",
-    show: "Arată ofertele ({n})",
-    otherService: "Altceva",
+    show: "Arată cele mai bune oferte",
+    otherService: "Alt tip de anunț",
     pickZones: "Alege zonele. Poți alege mai multe.",
     allCityBtn: "Tot orașul",
     done: "Gata",
@@ -136,7 +146,7 @@ export const ro = {
     any: "Oricâte",
     pickPrice: "Până la cât?",
     anyPriceBtn: "Orice preț",
-    found: "{n} {offers} cu preț bun, cele mai avantajoase primele:",
+    found: "Cele mai bune oferte acum, cea mai mare reducere prima:",
     offers: ["ofertă", "oferte", "de oferte"] as readonly [string, string, string],
     openHint: "Apasă pe număr ca să vezi oferta.",
     flagged: "⚠ = verifică-l cu atenție: vezi de ce pe cardul ofertei.",
@@ -182,9 +192,12 @@ export const ro = {
     },
     why: "De ce:",
     asked: "Prețul cerut: {price}",
+    /** Sales: "1 292 €/m² (≈ 71 000 € pentru 55 m²)". */
+    perM2Total: "{ppm} (≈ {total} pentru {m2})",
     typical: "Prețul obișnuit al celor asemănătoare {where}: {price}",
     where: { zone: "din zonă", "2km": "din apropiere", city: "din oraș" },
     msgIntro: "Mesaj gata de trimis proprietarului (apasă pe el ca să-l copiezi):",
+    otherLang: "Același mesaj în rusă",
     msg: {
       apartments:
         "Bună ziua! Mă interesează apartamentul: {link}. Apartamente asemănătoare {where} sunt în jur de {median}. " +
@@ -216,20 +229,23 @@ export const ro = {
   budget: {
     pickService: "Pentru ce e bugetul?",
     pickBudget: "Care e bugetul?",
-    pickBudgetTyped: "Care e bugetul? Alege mai jos sau scrie suma, de exemplu 450.",
-    badAmount: "Scrie suma în euro, de exemplu 450.",
+    pickBudgetTyped: "Care e bugetul? Alege mai jos sau scrie suma, de exemplu {ex}.",
+    badAmount: "Scrie suma în euro, de exemplu {ex}.",
     intro: "Unde găsești oferte cu bugetul ăsta, pe sectoare.",
     trendNote: "Tendința arată cum s-au schimbat prețurile în ultimele 30 de zile.",
     size: "{m2} m² în medie",
-    counts: "{n} {offers}, {good} cu preț bun",
+    counts: "{n} {offers}",
     stable: "prețuri stabile",
     up: "+{pct}%, se scumpește",
     down: "−{pct}%, se ieftinește",
-    hint: "Apasă pe un sector ca să vezi ofertele cu preț bun de acolo.",
+    hint: "Apasă pe un sector ca să vezi cele mai bune oferte de acolo.",
     none: "Cu bugetul ăsta nu sunt destule oferte acum.",
     more: "Mărește bugetul",
     change: "← Schimbă bugetul",
   },
+  owner:
+    "Pentru proprietari încă lucrez la o funcție separată. Până atunci: trimite-mi link-ul anunțului tău " +
+    "și îți arăt cum stă prețul față de apartamente asemănătoare.",
   stats: {
     title: "Statistici bot",
     users: "Utilizatori: {total} · noi în 7 zile: {new7} · activi în 7 zile: {active7}",

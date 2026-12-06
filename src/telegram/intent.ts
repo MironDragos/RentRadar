@@ -2,7 +2,7 @@
 // до 450 евро". Reads the service, rooms, sectors and an "up to" price; anything the text
 // doesn't say stays "any". Text with none of these is not a search (null).
 import { AMOUNT_RANGE } from "./budget.js";
-import { ZONES, type SearchState, type Svc } from "./search.js";
+import { STUDIO, ZONES, type SearchState, type Svc } from "./search.js";
 
 /** Lowercase, Romanian diacritics off (ă â î ș ț), "ё" as "е". */
 const norm = (s: string) =>
@@ -23,6 +23,7 @@ const ZONE_WORDS: readonly (readonly [string, RegExp])[] = [
 ];
 
 const ROOM_WORDS: readonly (readonly [number, RegExp])[] = [
+  [STUDIO, new RegExp(`${START}(garsonier|гостинк|студи)`)],
   [1, new RegExp(`${START}(o camera|o odaie|однушк|однокомнат|одна комнат|одну комнат)`)],
   [2, new RegExp(`${START}(doua camere|двушк|двухкомнат|две комнат)`)],
   [3, new RegExp(`${START}(trei camere|трешк|трехкомнат|три комнат)`)],
@@ -33,7 +34,27 @@ const HOUSE = new RegExp(`${START}(casa|case|дом|дома|коттедж)(?![
 const BUY = new RegExp(`${START}(cumpar|vand|vanzare|купить|куплю|покупк|продаж)`);
 const RENT = new RegExp(`${START}(chiri|inchiri|arend|снять|сниму|сдам|аренд)`);
 
+/**
+ * An owner, not a searcher: "dau în chirie", "vreau să vând", "cât să cer", "apartamentul meu",
+ * "сдаю", "сдать", "сдам", "продаю", "продать", "сколько просить", "моя квартира".
+ */
+const OWNER = new RegExp(
+  `${START}(dau in chirie|vreau sa vand|cat sa cer|apartamentul meu|сдаю|сдать|сдам|продаю|продать|сколько просить|моя квартира)`,
+);
+
+export function ownerIntent(text: string): boolean {
+  return OWNER.test(norm(text));
+}
+
 export function searchFromText(text: string): SearchState | null {
+  return readSearch(text)?.state ?? null;
+}
+
+/**
+ * The search a text asks for. full: it says what kind of offer (a service word, or a
+ * price that tells rent from sale) and at least one filter, so the offers can be shown at once.
+ */
+export function readSearch(text: string): { state: SearchState; full: boolean } | null {
   let s = norm(text);
 
   // Rooms first, and take them out, so "2 camere" is not read as a price.
@@ -68,7 +89,7 @@ export function searchFromText(text: string): SearchState | null {
 
   const [min, max] = AMOUNT_RANGE[service];
   const fits = amount !== null && amount >= min && amount <= max;
-  return {
+  const state: SearchState = {
     svc: service,
     zones,
     rooms: service === "h" ? 0 : rooms,
@@ -76,4 +97,6 @@ export function searchFromText(text: string): SearchState | null {
     amount: fits ? amount : undefined,
     page: 0,
   };
+  const filters = !!(zones || state.rooms || state.amount);
+  return { state, full: (svc !== null || fits) && filters };
 }
