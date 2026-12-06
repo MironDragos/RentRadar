@@ -234,6 +234,9 @@ function similarLine(i: number, r: CardRow, d: Dict, lang: Lang): string {
   return `${i + 1}. <a href="${listingUrl(r.id)}">${esc(label)}</a> – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;
 }
 
+/** Colour marks for a quick read: good, fair, too expensive. */
+export const VERDICT_MARK: Record<string, string> = { under: "🟢", fair: "🟡", over: "🔴" };
+
 /** The whole card (Telegram HTML), headline → price → verdict → warnings → facts → cheaper similar. */
 export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): string {
   const signals = signalsOf(r);
@@ -244,7 +247,8 @@ export function cardText(r: CardRow, similar: CardRow[], d: Dict, lang: Lang): s
   blocks.push(head);
   const verdict = verdictLine(r, d, signals);
   const typical = typicalLine(r, d, lang);
-  blocks.push([verdict ? `<b>${verdict}</b>` : null, typical].filter((x): x is string => !!x));
+  const mark = r.verdict && verdict ? VERDICT_MARK[r.verdict] : null;
+  blocks.push([verdict ? `<b>${mark ? `${mark} ` : ""}${verdict}</b>` : null, typical].filter((x): x is string => !!x));
   blocks.push(warningLines(r, d));
   blocks.push(factLines(r, d, lang));
   if (similar.length) blocks.push([d.card.cheaper, ...similar.map((s, i) => similarLine(i, s, d, lang))]);

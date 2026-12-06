@@ -120,7 +120,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     await refresh();
     const t = await text(id);
     expect(t).toContain("<b>Apartament cu 2 camere, Botanica</b>\n50 m² · etaj 4/9\n<b>40 000 € · 800 €/m²</b>");
-    expect(t).toContain("<b>Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
+    expect(t).toContain("<b>🟢 Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
     expect(t).toMatch(/• Pe piață de \d+ de zile · ieftinit de 2 ori \(−5 000 €\)/);
     expect(t).not.toContain("avans"); // a sale
     const ru_ = await text(id, "ru");

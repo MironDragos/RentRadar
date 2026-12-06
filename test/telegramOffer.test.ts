@@ -6,6 +6,7 @@ import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import { cardText, marketTime, type CardRow } from "../src/telegram/card.js";
 import { dealLine } from "../src/telegram/search.js";
+import { watchedLine } from "../src/telegram/watch.js";
 import { offerAllowed, offerRange, offerText } from "../src/telegram/offer.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
@@ -58,6 +59,14 @@ describe("offer text", () => {
       "Văd că e pe piață de 45 de zile, iar apartamente asemănătoare din zonă sunt în jur de 450 €/lună. " +
       "Aș putea oferi 420 €/lună. Când l-aș putea vedea?</code>",
     );
+  });
+
+  it("marks the verdict with a colour", () => {
+    expect(cardText(card({ verdict: "under", price: 380, sim_diff_pct: -16 }), [], ro, "ro")).toContain("<b>🟢 Preț bun: cu 16% mai ieftin");
+    expect(cardText(card({ verdict: "fair" }), [], ro, "ro")).toContain("<b>🟡 Preț corect");
+    expect(cardText(card({ verdict: "over", price: 520, sim_diff_pct: 16 }), [], ru, "ru")).toMatch(/<b>🔴 /);
+    expect(cardText(card({ verdict: null, sim_median: null, sim_n: null, sim_scope: null }), [], ro, "ro")).not.toMatch(/🟢|🟡|🔴/);
+    expect(watchedLine(1, { ...card({ verdict: "under" }), price_at_watch: 450 }, ro, "ro")).toContain("· 🟢 Preț bun");
   });
 
   it("writes the m² unit in the person's alphabet", () => {

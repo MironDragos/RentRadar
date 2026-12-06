@@ -185,7 +185,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     const id = kb(b.last())[0][1].slice(2);
     await b.press(`o:${id}`);
     expect(b.sent().at(-1)!.method).toBe("sendMessage");
-    expect(b.last().text).toMatch(/<b>Preț bun: cu \d+% mai ieftin/);
+    expect(b.last().text).toMatch(/<b>🟢 Preț bun: cu \d+% mai ieftin/);
 
     const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind IN ('search','open_listing') ORDER BY id");
     expect(ev.rows).toEqual([
