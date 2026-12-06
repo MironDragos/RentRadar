@@ -142,7 +142,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     expect((await findDeals(pool, fresh("s"))).total).toBe(0);
   });
 
-  it("finds studios on their own, and leaves rooms in shared flats out of the rooms filters", async () => {
+  it("finds studios with «O cameră» ads, and leaves those out of the 1–4 rooms filters", async () => {
     await market("Botanica", 0); // 9 studios at 500
     await market("Botanica", 1); // 9 one-room flats at 500
     const studio = await rent({ price: 380, rooms: 0 }); // −24%
@@ -150,7 +150,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     for (let i = 0; i < 9; i++) await rent({ price: 500, rooms: 1, kind: "room" });
     const shared = await rent({ price: 380, rooms: 1, kind: "room" });
     await refresh();
-    expect((await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows.map((r) => r.id)).toEqual([studio]);
+    expect((await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows.map((r) => r.id)).toEqual([studio, shared].sort((a, b) => a - b));
     expect((await findDeals(pool, { ...fresh("r"), rooms: 1 })).rows.map((r) => r.id)).toEqual([oneRoom]);
     expect((await findDeals(pool, fresh("r"))).rows.map((r) => r.id).sort()).toEqual([studio, oneRoom, shared].sort());
     const kb = roomsScreen(fresh("r"), ro).kb.inline_keyboard;
