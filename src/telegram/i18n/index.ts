@@ -18,6 +18,12 @@ export function langFromTelegram(code: string | undefined): Lang {
   return base === "ru" || base === "uk" || base === "be" ? "ru" : "ro";
 }
 
+/** A sector's name as the person reads it: Cyrillic in Russian when we know it, else as it is. */
+export function zoneName(zone: string | null, d: Dict): string | null {
+  if (!zone) return null;
+  return d.zoneNames[zone] ?? zone;
+}
+
 /** Fills {name} placeholders: fmt("{n} anunțuri", { n: 3 }). */
 export function fmt(s: string, vars: Record<string, string | number>): string {
   return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));

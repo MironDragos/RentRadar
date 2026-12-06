@@ -12,8 +12,11 @@ export const ro = {
       "În meniul de jos găsești tot ce poți face, fie că închiriezi, cumperi sau doar vrei să știi cum stă piața. " +
       "Fiecare buton te duce pas cu pas, fără comenzi de scris.",
     langPicked: "Limba e setată: română. Alege din meniul de jos ce vrei să faci.",
+    pickLang: "Limba botului:",
   },
   lang: { ro: "Română", ru: "Русский" },
+  /** Sector names shown to the person; Romanian keeps the database names. */
+  zoneNames: {} as Record<string, string>,
   menu: {
     check: "Verifică un preț",
     search: "Caută acum",
@@ -26,7 +29,8 @@ export const ro = {
     "RentRadar compară prețul fiecărei locuințe din Chișinău cu apartamente asemănătoare: " +
     "aceeași zonă, același număr de camere și o suprafață apropiată. " +
     "Așa afli dacă o ofertă e bună, corectă sau prea scumpă.\n\n" +
-    "Tot ce poți face e în meniul de jos. Apeși un buton și botul te duce pas cu pas.\n\n" +
+    "Tot ce poți face e în meniul de jos. Apeși un buton și botul te duce pas cu pas. " +
+    "Limba o schimbi cu /limba.\n\n" +
     "Toate ofertele și cum stă piața găsești și pe site: {url}",
   oldButton: "Butonul ăsta e dintr-o versiune mai veche a botului. Folosește meniul de jos.",
   error: "Ceva n-a mers. Încearcă din nou peste câteva secunde.",
@@ -58,6 +62,8 @@ export const ro = {
     gone: "Anunțul nu mai e publicat.",
     notCovered: "Pot verifica doar locuințe din Chișinău.",
     unavailable: "Nu am putut deschide anunțul acum. Încearcă din nou peste câteva minute.",
+    example: "Arată un exemplu",
+    exampleNote: "Exemplu: așa arată verificarea unui anunț. Trimite link-ul tău și îl verific la fel.",
     tooMany: "Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.",
   },
   card: {
@@ -210,6 +216,8 @@ export const ro = {
   budget: {
     pickService: "Pentru ce e bugetul?",
     pickBudget: "Care e bugetul?",
+    pickBudgetTyped: "Care e bugetul? Alege mai jos sau scrie suma, de exemplu 450.",
+    badAmount: "Scrie suma în euro, de exemplu 450.",
     intro: "Unde găsești oferte cu bugetul ăsta, pe sectoare.",
     trendNote: "Tendința arată cum s-au schimbat prețurile în ultimele 30 de zile.",
     size: "{m2} m² în medie",

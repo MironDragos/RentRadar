@@ -2,7 +2,7 @@
 // or when it is no longer published. Table tg_watch (019_tg_watch.sql).
 import { InlineKeyboard, type Api } from "grammy";
 import type { Pool } from "pg";
-import { cardButtons, cardText, findCardById, headline, type CardRow } from "./card.js";
+import { VERDICT_MARK, cardButtons, cardText, findCardById, headline, type CardRow } from "./card.js";
 import { coverPhoto, esc, listingUrl, num } from "./format.js";
 import { fmt, t, type Dict, type Lang } from "./i18n/index.js";
 import { isBlocked, withRetry } from "./send.js";
@@ -60,7 +60,7 @@ export function watchedLine(i: number, r: Watched, d: Dict, lang: Lang): string 
   const diff = r.price - r.price_at_watch;
   const since = Math.abs(diff) < 1 ? d.watch.same
     : fmt(d.watch.since, { diff: `${diff < 0 ? "−" : "+"}${num(Math.abs(diff))} €` });
-  const verdict = r.verdict ? ` · ${d.watch.verdict[r.verdict]}` : "";
+  const verdict = r.verdict ? ` · ${VERDICT_MARK[r.verdict]} ${d.watch.verdict[r.verdict]}` : "";
   const gone = r.active ? "" : ` · ${d.watch.notSeen}`;
   return `${i}. <a href="${listingUrl(r.id)}">${esc(headline(r, d, lang))}</a> – ${money(r, r.price, d)} (${since})${verdict}${gone}`;
 }

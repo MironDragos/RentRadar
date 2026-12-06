@@ -73,7 +73,7 @@ describe("warning signals", () => {
 
   it("has the spec's text for too many live checks", () => {
     expect(ro.check.tooMany).toBe("Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.");
-    expect(ru.check.tooMany).toBe("Вы проверили много новых объявлений за последний час. Попробуйте чуть позже.");
+    expect(ru.check.tooMany).toBe("Слишком много проверок новых объявлений за последний час. Попробуй чуть позже.");
   });
 
   it("uses the spec's wording", () => {
@@ -120,7 +120,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     await refresh();
     const t = await text(id);
     expect(t).toContain("<b>Apartament cu 2 camere, Botanica</b>\n50 m² · etaj 4/9\n<b>40 000 € · 800 €/m²</b>");
-    expect(t).toContain("<b>Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
+    expect(t).toContain("<b>🟢 Preț bun: cu 20% mai ieftin decât apartamentele asemănătoare</b>\nPrețul obișnuit: 1 000 €/m² (9 anunțuri din aceeași zonă)");
     expect(t).toMatch(/• Pe piață de \d+ de zile · ieftinit de 2 ori \(−5 000 €\)/);
     expect(t).not.toContain("avans"); // a sale
     const ru_ = await text(id, "ru");
@@ -230,6 +230,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
       { kind: "check", payload: { in_db: true, verdict: "under", warnings: ["cheap_new"] } },
       { kind: "warning_shown", payload: { signals: ["cheap_new"] } },
     ]);
+  });
+
+  it("shows an example card to people who don't have a link yet", async () => {
+    for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
+    const deal = await ad({ offer: "De închiriat lunar", price: 420 });
+    await refresh();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("Verifică un preț");
+    expect(b.last().text).toBe(ro.check.askLink);
+    expect(b.last().reply_markup.inline_keyboard).toEqual([[{ text: ro.check.example, callback_data: "ex" }]]);
+    await b.press("ex");
+    expect(b.last().text).toMatch(new RegExp(`^<i>${ro.check.exampleNote}</i>\n\n<b>Apartament cu 2 camere, Botanica</b>`));
+    expect(b.last().text).toContain("🟢 Preț bun");
+    expect(b.last().reply_markup.inline_keyboard[0][0].callback_data).toBe(`f:+:${deal}`);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'example'");
+    expect(ev.rows).toEqual([{ payload: { id: deal } }]);
   });
 
   it("asks for a link, refuses other links, and says when an ad is gone", async () => {

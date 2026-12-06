@@ -1,13 +1,14 @@
 // "Caută acum": the best deals right now, with filters. One message that edits
 // itself; the whole state travels in the button data:
 //   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>
+// <price> is a bucket number (0 = any) or a typed amount, "a450".
 // Every button carries the state it leads to, so nothing is stored per chat.
 import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
 import { slugify } from "../api/slug.js";
 import { CARD_SQL, DROPS_JOIN, cheapNewSql, reusedPhotosSql, unit, type CardRow } from "./card.js";
 import { esc, num, SITE_URL } from "./format.js";
-import { fmt, plural, type Dict, type Lang } from "./i18n/index.js";
+import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
 import { isRent } from "./signals.js";
 
 /** r: monthly rent, s: buy a flat, h: buy a house, d: daily rent (site order). */
@@ -24,6 +25,8 @@ export type SearchState = {
   rooms: number;
   /** Index into PRICE_BUCKETS[svc] + 1; 0 = any price. */
   price: number;
+  /** A typed "up to" amount (€, €/month, €/day); replaces the bucket when set. */
+  amount?: number;
   page: number;
 };
 
@@ -49,25 +52,33 @@ export const PAGE_SIZE = 5;
 
 export const fresh = (svc: Svc): SearchState => ({ svc, zones: 0, rooms: 0, price: 0, page: 0 });
 
+/** The price part of button data: a bucket number, or "a<amount>" for a typed amount. */
+export const priceToken = (price: number, amount?: number) => (amount ? `a${amount}` : String(price));
+
 export function encodeSearch(view: View, s: SearchState): string {
-  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${s.price}:${s.page}`;
+  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount)}:${s.page}`;
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-4]):([0-4]):(\d{1,4})$/.exec(data);
+  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-4]):([0-4]|a\d{2,8}):(\d{1,4})$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
   const svc = m[2] as Svc;
   return {
     view: m[1] as View,
-    state: { svc, zones, rooms: svc === "h" ? 0 : Number(m[4]), price: Number(m[5]), page: Number(m[6]) },
+    state: {
+      svc, zones, rooms: svc === "h" ? 0 : Number(m[4]),
+      ...(m[5]!.startsWith("a") ? { price: 0, amount: Number(m[5]!.slice(1)) } : { price: Number(m[5]) }),
+      page: Number(m[6]),
+    },
   };
 }
 
 export const toggleZone = (mask: number, i: number) => mask ^ (1 << i);
 export const zoneNames = (mask: number) => ZONES.filter((_, i) => mask & (1 << i));
-export const maxPrice = (s: SearchState) => (s.price ? PRICE_BUCKETS[s.svc][s.price - 1] ?? null : null);
+export const maxPrice = (s: SearchState) =>
+  s.amount ? s.amount : s.price ? PRICE_BUCKETS[s.svc][s.price - 1] ?? null : null;
 
 /** The deals: a good price (verdict under), active, one row per apartment, in Chișinău. */
 export function searchWhere(s: SearchState): { sql: string; params: unknown[] } {
@@ -171,7 +182,7 @@ const roomsLabel = (n: number, d: Dict, lang: Lang) =>
 
 /** "Chirie lunară · Botanica, Centru · 2 camere · până la 400 €/lună" */
 export function summary(s: SearchState, d: Dict, lang: Lang): string {
-  const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).join(", ") : d.search.allCity];
+  const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).map((z) => zoneName(z, d)).join(", ") : d.search.allCity];
   if (s.svc !== "h") parts.push(s.rooms ? roomsLabel(s.rooms, d, lang) : d.search.anyRooms);
   const max = maxPrice(s);
   parts.push(max ? fmt(d.search.upTo, { price: `${num(max)} ${priceUnit(s.svc, d)}` }) : d.search.anyPrice);
@@ -201,7 +212,7 @@ const check = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
 export function zonesScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
   const kb = new InlineKeyboard();
   ZONES.forEach((z, i) => {
-    kb.text(check(!!(s.zones & (1 << i)), z), encodeSearch("z", { ...s, zones: toggleZone(s.zones, i) }));
+    kb.text(check(!!(s.zones & (1 << i)), zoneName(z, d)!), encodeSearch("z", { ...s, zones: toggleZone(s.zones, i) }));
     if (i % 2 === 1) kb.row();
   });
   kb.text(check(s.zones === 0, d.search.allCityBtn), encodeSearch("z", { ...s, zones: 0 })).row()
@@ -219,10 +230,10 @@ export function roomsScreen(s: SearchState, d: Dict): { text: string; kb: Inline
 export function priceScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
   const kb = new InlineKeyboard();
   PRICE_BUCKETS[s.svc].forEach((p, i) => {
-    kb.text(check(s.price === i + 1, fmt(d.search.upTo, { price: `${num(p)} ${priceUnit(s.svc, d)}` })), encodeSearch("k", { ...s, price: i + 1 }));
+    kb.text(check(!s.amount && s.price === i + 1, fmt(d.search.upTo, { price: `${num(p)} ${priceUnit(s.svc, d)}` })), encodeSearch("k", { ...s, price: i + 1, amount: undefined }));
     if (i % 2 === 1) kb.row();
   });
-  kb.text(check(s.price === 0, d.search.anyPriceBtn), encodeSearch("k", { ...s, price: 0 }));
+  kb.text(check(!maxPrice(s), d.search.anyPriceBtn), encodeSearch("k", { ...s, price: 0, amount: undefined }));
   return { text: d.search.pickPrice, kb };
 }
 
@@ -234,7 +245,7 @@ export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
   const floor = r.kind_group === "apartments" && r.floor !== null
     ? (r.total_floors ? fmt(d.search.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.search.floor, { f: r.floor }))
     : null;
-  const label = [r.zone, kind, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null, floor].filter(Boolean).join(", ");
+  const label = [zoneName(r.zone, d), kind, r.m2 ? `${num(r.m2)} ${d.card.m2}` : null, floor].filter(Boolean).join(", ");
   const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
   const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
   return `${r.flagged ? "⚠ " : ""}${i}. ${esc(label)} – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;
@@ -247,7 +258,7 @@ export function resultsScreen(
   const kb = new InlineKeyboard();
   if (!res.rows.length) {
     if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...s, zones: 0, page: 0 }));
-    if (s.price) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, page: 0 }));
+    if (maxPrice(s)) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, amount: undefined, page: 0 }));
     kb.row().text(d.search.filters, encodeSearch("k", { ...s, page: 0 }));
     return { text: `${head}\n\n${d.search.none}`, kb };
   }

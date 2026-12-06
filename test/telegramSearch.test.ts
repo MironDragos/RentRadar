@@ -5,11 +5,12 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, ZONES, dealLine, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, ZONES, dealLine, priceScreen, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
+import { zoneName } from "../src/telegram/i18n/index.js";
 
 describe("search state in button data", () => {
   it("survives a round trip for every view, within Telegram's 64 bytes", () => {
@@ -51,6 +52,34 @@ describe("search state in button data", () => {
   });
 });
 
+describe("an exact price in the search", () => {
+  it("travels in the button data and shows in the summary", () => {
+    const st = { ...fresh("r"), amount: 450 };
+    expect(encodeSearch("l", st)).toBe("c:l:r:0:0:a450:0");
+    expect(decodeSearch("c:l:r:0:0:a450:0")).toEqual({ view: "l", state: st });
+    expect(summary(st, ro, "ro")).toBe("Chirie lunară · tot Chișinăul · oricâte camere · până la 450 €/lună");
+    expect(siteSearchUrl(st)).toContain("pret_max=450");
+    // Picking a bucket or "any price" drops the typed amount.
+    const kb = priceScreen(st, ro).kb.inline_keyboard.flat().map((b: any) => b.callback_data);
+    expect(kb[0]).toBe("c:k:r:0:0:1:0");
+    expect(kb.at(-1)).toBe("c:k:r:0:0:0:0");
+    expect(encodeSearch("l", { svc: "s", zones: 127, rooms: 4, price: 0, amount: 99999999, page: 999 }).length).toBeLessThanOrEqual(64);
+  });
+});
+
+describe("zone names", () => {
+  it("are in Cyrillic for Russian everywhere a zone is shown, and unchanged in Romanian", () => {
+    expect(zoneName("Botanica", ru)).toBe("Ботаника");
+    expect(zoneName("Poșta Veche", ru)).toBe("Старая Почта");
+    expect(zoneName("Undeva Nou", ru)).toBe("Undeva Nou"); // unknown: as it is
+    expect(zoneName("Botanica", ro)).toBe("Botanica");
+    expect(zoneName(null, ru)).toBeNull();
+    const st = { ...fresh("r"), zones: 0b11 };
+    expect(summary(st, ru, "ru")).toContain("Центр, Ботаника");
+    expect(zonesScreen(st, ru).kb.inline_keyboard[0]!.map((b) => b.text)).toEqual(["✓ Центр", "✓ Ботаника"]);
+  });
+});
+
 describe("result lines", () => {
   const deal = (r: Record<string, unknown>) => ({
     id: 1, offer_type: "De închiriat lunar", property_kind: "apartment", kind_group: "apartments", zone: "Botanica",
@@ -62,7 +91,7 @@ describe("result lines", () => {
   it("tells apart flats that differ only in floor", () => {
     expect(dealLine(1, deal({}), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m², et. 4/9 – 700 €/lună (−30%)");
     expect(dealLine(2, deal({ floor: 7, total_floors: null }), ro, "ro")).toBe("2. Botanica, 3 camere, 80 m², et. 7 – 700 €/lună (−30%)");
-    expect(dealLine(1, deal({}), ru, "ru")).toContain(", эт. 4/9 –");
+    expect(dealLine(1, deal({}), ru, "ru")).toBe("1. Ботаника, 3 комнаты, 80 м², эт. 4/9 – 700 €/мес. (−30%)");
     expect(dealLine(1, deal({ floor: null }), ro, "ro")).toBe("1. Botanica, 3 camere, 80 m² – 700 €/lună (−30%)");
     const house = deal({ offer_type: "Vând", property_kind: "house", kind_group: "houses", rooms: null, floor: null, total_floors: null,
       m2: 142, price: 180000, price_per_m2: 1268, land_area: 6 });
@@ -171,7 +200,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     const id = kb(b.last())[0][1].slice(2);
     await b.press(`o:${id}`);
     expect(b.sent().at(-1)!.method).toBe("sendMessage");
-    expect(b.last().text).toMatch(/<b>Preț bun: cu \d+% mai ieftin/);
+    expect(b.last().text).toMatch(/<b>🟢 Preț bun: cu \d+% mai ieftin/);
 
     const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind IN ('search','open_listing') ORDER BY id");
     expect(ev.rows).toEqual([
@@ -179,6 +208,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
       { kind: "search", payload: { svc: "r", zones: 2, rooms: 0, price: 0, page: 1, results: 6 } },
       { kind: "open_listing", payload: { id: Number(id) } },
     ]);
+  });
+
+  it("opens a prefilled search from typed text", async () => {
+    await market();
+    const b = await botHarness(pool, { id: 42 });
+    await b.say("2 camere Botanica 400");
+    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>/);
+    const kb = b.last().reply_markup.inline_keyboard.flat().map((x: any) => x.callback_data);
+    expect(kb).toContain(`c:l:r:${1 << ZONES.indexOf("Botanica")}:2:a400:0`);
+    const ev = await pool.query("SELECT payload FROM tg_event WHERE kind = 'text_search'");
+    expect(ev.rows).toEqual([{ payload: { svc: "r", zones: 1 << ZONES.indexOf("Botanica"), rooms: 2, amount: 400 } }]);
   });
 
   it("offers to widen the search when nothing matches", async () => {

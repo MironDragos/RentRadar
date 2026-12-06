@@ -1,0 +1,37 @@
+// Typed text → a prefilled "Caută acum".
+import { describe, it, expect } from "vitest";
+import { searchFromText } from "../src/telegram/intent.js";
+import { ZONES } from "../src/telegram/search.js";
+
+const z = (...names: string[]) => names.reduce((m, n) => m | (1 << ZONES.indexOf(n as any)), 0);
+
+describe("search from typed text", () => {
+  it("reads rooms, sectors and a price, in Romanian or Russian", () => {
+    expect(searchFromText("2 camere Botanica 400")).toEqual({ svc: "r", zones: z("Botanica"), rooms: 2, price: 0, amount: 400, page: 0 });
+    expect(searchFromText("caut chirie 1 cameră pe Râșcani sau Ciocana până la 350€"))
+      .toEqual({ svc: "r", zones: z("Râșcani", "Ciocana"), rooms: 1, price: 0, amount: 350, page: 0 });
+    expect(searchFromText("снять двушку на Ботанике до 450 евро"))
+      .toEqual({ svc: "r", zones: z("Botanica"), rooms: 2, price: 0, amount: 450, page: 0 });
+    expect(searchFromText("купить 3-комнатную квартиру Центр 90 тыс"))
+      .toEqual({ svc: "s", zones: z("Centru"), rooms: 3, price: 0, amount: 90000, page: 0 });
+  });
+
+  it("tells services apart", () => {
+    expect(searchFromText("apartament 2 camere 75000")!.svc).toBe("s"); // a sale-sized price
+    expect(searchFromText("cumpăr casă Durlești 120 mii")).toMatchObject({ svc: "h", rooms: 0, amount: 120000 });
+    expect(searchFromText("квартира посуточно Центр")).toMatchObject({ svc: "d", zones: z("Centru") });
+    expect(searchFromText("Telecentru")).toMatchObject({ svc: "r", zones: z("Telecentru") }); // not Centru
+    expect(searchFromText("Телецентр")).toMatchObject({ zones: z("Telecentru") });
+    expect(searchFromText("Poșta Veche 2 camere")).toMatchObject({ zones: z("Poșta Veche"), rooms: 2 });
+  });
+
+  it("doesn't read a size as a price, and ignores prices that make no sense", () => {
+    expect(searchFromText("2 camere 55 m2 Botanica")).toMatchObject({ rooms: 2, amount: undefined });
+    expect(searchFromText("chirie 2 camere 3")).toMatchObject({ rooms: 2, amount: undefined });
+    expect(searchFromText("5 camere")).toMatchObject({ rooms: 4 });
+  });
+
+  it("leaves ordinary messages alone", () => {
+    for (const t of ["salut", "ceva oarecare", "mulțumesc!", "привет", "ok"]) expect(searchFromText(t), t).toBeNull();
+  });
+});
