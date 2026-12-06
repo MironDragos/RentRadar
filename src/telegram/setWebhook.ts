@@ -29,4 +29,7 @@ for (const code of [undefined, "ro", "ru"] as const) {
   await api.setMyShortDescription(d.shortDescription, opts);
 }
 console.log("Webhook:", await api.getWebhookInfo());
+// The bot's own account: with it on Vercel, cold starts skip the getMe call.
+console.log("Set this as TELEGRAM_BOT_INFO on Vercel:");
+console.log(JSON.stringify(await api.getMe()));
 process.exit(0);
