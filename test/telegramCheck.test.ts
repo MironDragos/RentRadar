@@ -1,9 +1,10 @@
 // Bot v2, phase 2: "Verifică un preț" for ads in the database, warning signals, sharing.
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
 import type pg from "pg";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { addDrop, seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
+import { LIVE_CHECKS_PER_HOUR } from "../src/telegram/bot.js";
 import { adIdFromText } from "../src/telegram/link.js";
 import { signalsOf, warningLines, type SignalInput } from "../src/telegram/signals.js";
 import { cardButtons, cardText, cheaperSimilar, findCard } from "../src/telegram/card.js";
@@ -68,6 +69,11 @@ describe("warning signals", () => {
       "Никогда не плати аванс до просмотра.",
     ]);
     expect(warningLines(sig({ offer_type: "Vând" }), ro)).toEqual([]);
+  });
+
+  it("has the spec's text for too many live checks", () => {
+    expect(ro.check.tooMany).toBe("Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.");
+    expect(ru.check.tooMany).toBe("Вы проверили много новых объявлений за последний час. Попробуйте чуть позже.");
   });
 
   it("uses the spec's wording", () => {
@@ -317,6 +323,72 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     await b.say(`https://999.md/ro/${await extOf(id)}`);
     expect(b.last().link_preview_options).toEqual({
       url: "https://i.simpalsmedia.com/999.md/BoardImages/900x900/abc123.jpg", prefer_large_media: true, show_above_text: true,
+    });
+  });
+
+  describe("live check limit", () => {
+    const env = { ...process.env };
+    afterEach(() => { process.env = { ...env }; });
+
+    /** n live checks by chat 42, `ago` long ago (a Postgres interval). */
+    const liveChecks = (n: number, ago = "5 minutes") =>
+      pool.query(
+        `INSERT INTO tg_event (chat_id, kind, payload, created_at)
+         SELECT 42, 'check', '{"in_db": false, "verdict": null, "warnings": []}', now() - $2::interval FROM generate_series(1, $1)`,
+        [n, ago],
+      );
+    /** A live page, counting how often it was read. */
+    const counted = () => {
+      const read = { n: 0 };
+      const scrape: Scrape = async (link) => { read.n++; return live({})(link); };
+      return { read, scrape };
+    };
+
+    it(`stops at ${LIVE_CHECKS_PER_HOUR} new ads an hour, but never for ads we have`, async () => {
+      await market();
+      const id = await ad({ price: 40000 });
+      await refresh();
+      await liveChecks(LIVE_CHECKS_PER_HOUR);
+      await pool.query(
+        `INSERT INTO tg_event (chat_id, kind, payload) SELECT 42, 'check', '{"in_db": true}' FROM generate_series(1, 30)`);
+      const { read, scrape } = counted();
+      const b = await botHarness(pool, { id: 42 }, { scrape });
+      await b.say("https://999.md/ro/77777777");
+      expect(b.last().text).toBe(ro.check.tooMany);
+      expect(b.last().reply_markup.keyboard).toBeDefined(); // with the menu
+      expect(read.n).toBe(0);
+      await b.say(`https://999.md/ro/${await extOf(id)}`);
+      expect(b.last().text).toContain("Preț bun");
+      // Another person isn't limited by chat 42's checks.
+      const other = await botHarness(pool, { id: 43 }, { scrape });
+      await other.say("https://999.md/ro/77777777");
+      expect(other.last().text).toContain("Estimare");
+      expect(read.n).toBe(1);
+    });
+
+    it("counts only the last hour", async () => {
+      await market();
+      await refresh();
+      await liveChecks(LIVE_CHECKS_PER_HOUR - 1);
+      await liveChecks(5, "61 minutes");
+      const { read, scrape } = counted();
+      const b = await botHarness(pool, { id: 42 }, { scrape });
+      await b.say("https://999.md/ro/77777777");
+      expect(read.n).toBe(1);
+      await b.say("https://999.md/ro/77777777"); // that was the 20th
+      expect(b.last().text).toBe(ro.check.tooMany);
+      expect(read.n).toBe(1);
+    });
+
+    it("doesn't limit the owner", async () => {
+      process.env.ADMIN_CHAT_ID = "42";
+      await market();
+      await refresh();
+      await liveChecks(LIVE_CHECKS_PER_HOUR + 5);
+      const { read, scrape } = counted();
+      const b = await botHarness(pool, { id: 42 }, { scrape });
+      await b.say("https://999.md/ro/77777777");
+      expect(read.n).toBe(1);
     });
   });
 });

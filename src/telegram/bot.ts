@@ -22,12 +22,18 @@ import {
 } from "./search.js";
 import { parseSource } from "./source.js";
 import { isAdmin, ownerStats, statsText } from "./stats.js";
-import { logEvent, setLang, touchUser } from "./users.js";
+import { liveChecksLastHour, logEvent, setLang, touchUser } from "./users.js";
 
 /** Every handler knows the person's language and its dictionary. */
 export type BotContext = Context & { lang: Lang; d: Dict };
 
 const noPreview = { link_preview_options: { is_disabled: true } } as const;
+
+/**
+ * Live reads of ads we don't have, per person per hour. Each one is a request
+ * from our server to 999.md; too many and it slows us down for everyone.
+ */
+export const LIVE_CHECKS_PER_HOUR = 20;
 
 export type BotOptions = {
   /** Reads an ad live from 999.md (tests pass a fake). */
@@ -126,6 +132,9 @@ export function createBot(db: Pool, token: string, opts: BotOptions = {}): Bot<B
       return;
     }
     // Not in our database: read it live (a second or two), answering "Verific…" first.
+    if (!isAdmin(ctx.chat.id) && await liveChecksLastHour(db, ctx.chat.id) >= LIVE_CHECKS_PER_HOUR) {
+      return showMenu(ctx, ctx.d.check.tooMany);
+    }
     const wait = await ctx.reply(ctx.d.check.checking);
     const res = await liveEstimate(db, idExtern, opts.scrape);
     if (res.kind !== "card") {
