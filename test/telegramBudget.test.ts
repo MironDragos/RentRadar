@@ -8,7 +8,7 @@ import {
   budgetMax, budgetPrices, budgetResult, budgetRooms, budgetSectors, budgetSummary, decodeBudget, encodeBudget,
   parseAmount, sectorLine, sectorSearch, trendWord, type Sector,
 } from "../src/telegram/budget.js";
-import { ZONES } from "../src/telegram/search.js";
+import { STUDIO, ZONES } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 import { ru } from "../src/telegram/i18n/ru.js";
 
@@ -71,20 +71,20 @@ describe("budget state", () => {
   });
 
   it("writes one line per sector", () => {
-    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, good: 5, m2: 41, trend: 0.5 };
-    expect(sectorLine(x, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 14 oferte, 5 cu preț bun · prețuri stabile");
-    expect(sectorLine({ ...x, trend: null, offers: 21 }, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 21 de oferte, 5 cu preț bun");
+    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, m2: 41, trend: 0.5 };
+    expect(sectorLine(x, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 14 oferte · prețuri stabile");
+    expect(sectorLine({ ...x, trend: null, offers: 21 }, ro, "ro")).toBe("<b>Ciocana</b> — 41 m² în medie · 21 de oferte");
   });
 
   it("names sectors in Cyrillic for Russian", () => {
-    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, good: 5, m2: 41, trend: null };
+    const x: Sector = { zone: "Ciocana", zoneIndex: 4, offers: 14, m2: 41, trend: null };
     expect(sectorLine(x, ru, "ru")).toMatch(/^<b>Чеканы<\/b>/);
     const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, [x], ru, "ru").kb;
-    expect(kb.inline_keyboard[0]![0]!.text).toBe("Чеканы (5)");
+    expect(kb.inline_keyboard[0]![0]!.text).toBe("Чеканы");
   });
 
   it("never sends an empty row of buttons", () => {
-    const sector = (i: number): Sector => ({ zone: ZONES[i]!, zoneIndex: i, offers: 20, good: 5, m2: 40, trend: null });
+    const sector = (i: number): Sector => ({ zone: ZONES[i]!, zoneIndex: i, offers: 20, m2: 40, trend: null });
     for (const n of [1, 2, 6, 7]) {
       const kb = budgetResult({ svc: "r", rooms: 1, budget: 2 }, Array.from({ length: n }, (_, i) => sector(i)), ro, "ro").kb;
       expect(kb.inline_keyboard.every((row) => row.length > 0), `${n} sectors`).toBe(true);
@@ -142,10 +142,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     for (let i = 0; i < 5; i++) await rent({ price: 390, zone: "Râșcani" });
     await pool.query("SELECT refresh_listing_card()");
     const s = await budgetSectors(pool, { svc: "r", rooms: 1, budget: 2 }); // up to 400 €
-    expect(s.map(({ zone, offers, good, m2, trend }) => ({ zone, offers, good, m2, trend }))).toEqual([
-      { zone: "Ciocana", offers: 12, good: 3, m2: 40, trend: 5 },
-      { zone: "Botanica", offers: 6, good: 0, m2: 33, trend: 0.8 },
-      { zone: "Râșcani", offers: 5, good: 0, m2: 40, trend: null },
+    expect(s.map(({ zone, offers, m2, trend }) => ({ zone, offers, m2, trend }))).toEqual([
+      { zone: "Ciocana", offers: 12, m2: 40, trend: 5 },
+      { zone: "Botanica", offers: 6, m2: 33, trend: 0.8 },
+      { zone: "Râșcani", offers: 5, m2: 40, trend: null },
     ]);
   });
 
@@ -172,6 +172,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     expect(b.last().text).not.toContain("până la 450 €/lună</b>\nUnde");
   });
 
+  it("counts studios and whole flats apart, without rooms in shared flats", async () => {
+    for (let i = 0; i < 6; i++) await rent({ price: 300, zone: "Ciocana", rooms: 0 });
+    for (let i = 0; i < 5; i++) await rent({ price: 300, zone: "Ciocana", rooms: 1 });
+    for (let i = 0; i < 7; i++) await rent({ price: 300, zone: "Ciocana", rooms: 1, kind: "room" });
+    await pool.query("SELECT refresh_listing_card()");
+    const offers = async (rooms: number) =>
+      (await budgetSectors(pool, { svc: "r", rooms, budget: 2 })).find((x) => x.zone === "Ciocana")?.offers;
+    expect(await offers(STUDIO)).toBe(6);
+    expect(await offers(1)).toBe(5);
+    expect(await offers(0)).toBe(18);
+    expect(budgetRooms("r", ro).kb.inline_keyboard[0]).toEqual([{ text: "Garsonieră", callback_data: `b:p:r:${STUDIO}` }]);
+    expect(decodeBudget(`b:x:r:${STUDIO}:2`)).toEqual({ step: "x", state: { svc: "r", rooms: STUDIO, budget: 2 } });
+    expect(budgetSummary({ svc: "r", rooms: STUDIO, budget: 2 }, ro, "ro")).toBe("Chirie lunară · Garsonieră · până la 400 €/lună");
+  });
+
   it("goes service → rooms → budget → sectors → a sector's offers", async () => {
     for (let i = 0; i < 9; i++) await rent({ price: 400, zone: "Ciocana" });
     for (const p of [300, 320]) await rent({ price: p, zone: "Ciocana" });
@@ -188,13 +203,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("budget with the database", () =
     expect(kb(b.last())[1]).toEqual(["până la 400 €/lună", "b:x:r:1:2"]);
     await b.press("b:x:r:1:2");
     expect(b.last().text).toContain("<b>Chirie lunară · 1 cameră · până la 400 €/lună</b>");
-    expect(b.last().text).toContain("<b>Ciocana</b> — 40 m² în medie · 11 oferte, 2 cu preț bun");
-    expect(kb(b.last())[0]).toEqual(["Ciocana (2)", `b:z:r:1:2:${ZONES.indexOf("Ciocana")}`]);
+    expect(b.last().text).toContain("<b>Ciocana</b> — 40 m² în medie · 11 oferte");
+    expect(kb(b.last())[0]).toEqual(["Ciocana", `b:z:r:1:2:${ZONES.indexOf("Ciocana")}`]);
 
     await b.press(`b:z:r:1:2:${ZONES.indexOf("Ciocana")}`);
     expect(b.sent().at(-1)!.method).toBe("sendMessage");
     expect(b.last().text).toContain("<b>Chirie lunară · Ciocana · 1 cameră · până la 400 €/lună</b>");
-    expect(b.last().text).toContain("2 oferte cu preț bun");
+    expect(b.last().text).toContain(ro.search.found);
+    expect(b.last().text).toMatch(/1\. Ciocana.*\n2\. Ciocana/);
 
     const ev = await pool.query("SELECT kind, payload FROM tg_event WHERE kind LIKE 'budget%' ORDER BY id");
     expect(ev.rows).toEqual([

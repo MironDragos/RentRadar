@@ -234,7 +234,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
 
   it("shows an example card to people who don't have a link yet", async () => {
     for (let i = 0; i < 9; i++) await ad({ offer: "De închiriat lunar", price: 500 });
-    const deal = await ad({ offer: "De închiriat lunar", price: 420 });
+    const deal = await ad({ offer: "De închiriat lunar", price: 380 }); // −24%: the example is a real deal
     await refresh();
     const b = await botHarness(pool, { id: 42 });
     await b.say("Verifică un preț");

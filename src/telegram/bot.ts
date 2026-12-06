@@ -19,7 +19,7 @@ import {
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
-  countDeals, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
+  decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, servicePicker, zonesScreen,
 } from "./search.js";
 import { searchFromText } from "./intent.js";
 import { timeBot, timedPool, timeUpdate } from "./timing.js";
@@ -227,7 +227,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (view === "z") return editScreen(ctx, zonesScreen(state, ctx.d));
     if (view === "r") return editScreen(ctx, roomsScreen(state, ctx.d));
     if (view === "p") return editScreen(ctx, priceScreen(state, ctx.d));
-    if (view === "k") return editScreen(ctx, searchCard(state, await countDeals(db, state), ctx.d, ctx.lang));
+    if (view === "k") return editScreen(ctx, searchCard(state, ctx.d, ctx.lang));
     const res = await findDeals(db, state);
     await logEvent(db, ctx.chat.id, "search", {
       svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: state.page, results: res.total,
@@ -379,7 +379,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     const typed = searchFromText(text);
     if (typed) {
       await logEvent(db, ctx.chat.id, "text_search", { svc: typed.svc, zones: typed.zones, rooms: typed.rooms, amount: typed.amount ?? null });
-      const card = searchCard(typed, await countDeals(db, typed), ctx.d, ctx.lang);
+      const card = searchCard(typed, ctx.d, ctx.lang);
       return ctx.reply(card.text, { parse_mode: "HTML", reply_markup: card.kb, ...noPreview });
     }
     return showMenu(ctx, ctx.d.menu.hint);

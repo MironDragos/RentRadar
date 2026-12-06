@@ -2,7 +2,7 @@
 // до 450 евро". Reads the service, rooms, sectors and an "up to" price; anything the text
 // doesn't say stays "any". Text with none of these is not a search (null).
 import { AMOUNT_RANGE } from "./budget.js";
-import { ZONES, type SearchState, type Svc } from "./search.js";
+import { STUDIO, ZONES, type SearchState, type Svc } from "./search.js";
 
 /** Lowercase, Romanian diacritics off (ă â î ș ț), "ё" as "е". */
 const norm = (s: string) =>
@@ -23,6 +23,7 @@ const ZONE_WORDS: readonly (readonly [string, RegExp])[] = [
 ];
 
 const ROOM_WORDS: readonly (readonly [number, RegExp])[] = [
+  [STUDIO, new RegExp(`${START}(garsonier|гостинк|студи)`)],
   [1, new RegExp(`${START}(o camera|o odaie|однушк|однокомнат|одна комнат|одну комнат)`)],
   [2, new RegExp(`${START}(doua camere|двушк|двухкомнат|две комнат)`)],
   [3, new RegExp(`${START}(trei camere|трешк|трехкомнат|три комнат)`)],

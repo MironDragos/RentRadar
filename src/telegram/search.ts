@@ -21,7 +21,7 @@ export type SearchState = {
   svc: Svc;
   /** Bitmask over ZONES; 0 = all of Chișinău. */
   zones: number;
-  /** 0 = any, 1–3, 4 = 4 or more. */
+  /** 0 = any, 1–3, 4 = 4 or more, STUDIO (5) = studio (rooms 0 in the database). */
   rooms: number;
   /** Index into PRICE_BUCKETS[svc] + 1; 0 = any price. */
   price: number;
@@ -29,6 +29,15 @@ export type SearchState = {
   amount?: number;
   page: number;
 };
+
+/** Button-data value for a studio; 0 already means "any rooms". */
+export const STUDIO = 5;
+
+/**
+ * Caută acum shows only listings at least this much under similar ones (%), so
+ * "good" stays rare. The card's verdict keeps the site's 10% rule.
+ */
+export const DEAL_MIN_PCT = 20;
 
 export const ZONES = ["Centru", "Botanica", "Buiucani", "Râșcani", "Ciocana", "Telecentru", "Poșta Veche"] as const;
 
@@ -60,7 +69,7 @@ export function encodeSearch(view: View, s: SearchState): string {
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-4]):([0-4]|a\d{2,8}):(\d{1,4})$/.exec(data);
+  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-4]|a\d{2,8}):(\d{1,4})$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
@@ -86,6 +95,7 @@ export function searchWhere(s: SearchState): { sql: string; params: unknown[] } 
   const params: unknown[] = [o.offer];
   const where = [
     "c.verdict = 'under'", "c.active", "c.canonical_id IS NULL", "c.city = 'Chișinău'", "c.offer_type = $1",
+    `c.sim_diff_pct <= -${DEAL_MIN_PCT}`,
   ];
   const add = (sql: string, v: unknown) => {
     params.push(v);
@@ -93,7 +103,10 @@ export function searchWhere(s: SearchState): { sql: string; params: unknown[] } 
   };
   if (o.kinds) add("c.property_kind = ANY(?)", o.kinds);
   if (s.zones) add("c.zone = ANY(?)", zoneNames(s.zones));
-  if (s.rooms === 4) where.push("c.rooms >= 4");
+  // A rooms choice means a whole flat: rooms in a shared flat are left out.
+  if (s.rooms) where.push("c.property_kind = 'apartment'");
+  if (s.rooms === STUDIO) where.push("c.rooms = 0");
+  else if (s.rooms === 4) where.push("c.rooms >= 4");
   else if (s.rooms) add("c.rooms = ?", s.rooms);
   const max = maxPrice(s);
   if (max) add("c.price <= ?", max);
@@ -168,7 +181,7 @@ export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[
 export function siteSearchUrl(s: SearchState): string {
   const q = [OFFER[s.svc].tip, "sub_pret=1", "sort=valoare"];
   if (s.zones) q.push(`zona=${zoneNames(s.zones).map(slugify).join(",")}`);
-  if (s.rooms) q.push(`camere=${s.rooms}`);
+  if (s.rooms && s.rooms !== STUDIO) q.push(`camere=${s.rooms}`);
   const max = maxPrice(s);
   if (max) q.push(`pret_max=${max}`);
   return `${SITE_URL}/cauta?${q.join("&")}`;
@@ -178,7 +191,7 @@ export function siteSearchUrl(s: SearchState): string {
 
 const priceUnit = (svc: Svc, d: Dict) => (svc === "r" ? d.card.perMonth : svc === "d" ? d.card.perDay : "€");
 const roomsLabel = (n: number, d: Dict, lang: Lang) =>
-  n >= 4 ? d.search.rooms4 : `${n} ${plural(lang, n, d.card.rooms)}`;
+  n === STUDIO ? d.card.studio.toLowerCase() : n >= 4 ? d.search.rooms4 : `${n} ${plural(lang, n, d.card.rooms)}`;
 
 /** "Chirie lunară · Botanica, Centru · 2 camere · până la 400 €/lună" */
 export function summary(s: SearchState, d: Dict, lang: Lang): string {
@@ -197,12 +210,12 @@ export function servicePicker(d: Dict): { text: string; kb: InlineKeyboard } {
   };
 }
 
-export function searchCard(s: SearchState, count: number, d: Dict, lang: Lang): { text: string; kb: InlineKeyboard } {
+export function searchCard(s: SearchState, d: Dict, lang: Lang): { text: string; kb: InlineKeyboard } {
   const at = { ...s, page: 0 };
   const kb = new InlineKeyboard().text(d.search.zones, encodeSearch("z", at));
   if (s.svc !== "h") kb.text(d.search.rooms, encodeSearch("r", at));
   kb.text(d.search.price, encodeSearch("p", at)).row()
-    .text(fmt(d.search.show, { n: count }), encodeSearch("l", at)).row()
+    .text(d.search.show, encodeSearch("l", at)).row()
     .text(d.search.otherService, "c:s");
   return { text: `<b>${esc(summary(s, d, lang))}</b>\n\n${d.search.intro}`, kb };
 }
@@ -221,7 +234,7 @@ export function zonesScreen(s: SearchState, d: Dict): { text: string; kb: Inline
 }
 
 export function roomsScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
-  const kb = new InlineKeyboard();
+  const kb = new InlineKeyboard().text(check(s.rooms === STUDIO, d.card.studio), encodeSearch("k", { ...s, rooms: STUDIO })).row();
   for (const n of [1, 2, 3, 4]) kb.text(check(s.rooms === n, n === 4 ? "4+" : String(n)), encodeSearch("k", { ...s, rooms: n }));
   kb.row().text(check(s.rooms === 0, d.search.any), encodeSearch("k", { ...s, rooms: 0 }));
   return { text: d.search.pickRooms, kb };
@@ -270,7 +283,6 @@ export function resultsScreen(
   else kb.text(d.search.filters, encodeSearch("k", s));
   if (first - 1 + res.rows.length < res.total) kb.text(d.search.more, encodeSearch("l", { ...s, page: s.page + 1 }));
   kb.row().url(d.search.site, siteSearchUrl(s));
-  const found = fmt(d.search.found, { n: num(res.total), offers: plural(lang, res.total, d.search.offers) });
   const warn = res.rows.some((r) => r.flagged) ? `\n\n${d.search.flagged}` : "";
-  return { text: `${head}\n${found}\n\n${lines.join("\n")}\n\n${d.search.openHint}${warn}`, kb };
+  return { text: `${head}\n${d.search.found}\n\n${lines.join("\n")}\n\n${d.search.openHint}${warn}`, kb };
 }
