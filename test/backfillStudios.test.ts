@@ -38,6 +38,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("studio backfill", () => {
       if (link.endsWith("2002")) throw new Error("RATE_LIMITED");
       return { ok: true, listing: { rooms: 0 } } as any;
     });
-    expect(s).toMatchObject({ read: 1, studios: 1, rateLimited: true, after: 1 });
+    const second = (await pool.query("SELECT id FROM listing WHERE id_extern = '2002'")).rows[0].id;
+    expect(s).toMatchObject({ read: 1, studios: 1, rateLimited: true, after: 1, resumeFrom: second });
+    // Resuming from there reads only what is left.
+    const seen: string[] = [];
+    await backfillStudios(pool, { apply: false, fromId: s.resumeFrom! }, async (link) => { seen.push(link); return { ok: true, listing: { rooms: 1 } } as any; });
+    expect(seen).toEqual(["https://999.md/ro/2002"]);
   });
 });
