@@ -73,7 +73,7 @@ describe("warning signals", () => {
 
   it("has the spec's text for too many live checks", () => {
     expect(ro.check.tooMany).toBe("Ai verificat multe anunțuri noi în ultima oră. Mai încearcă puțin mai târziu.");
-    expect(ru.check.tooMany).toBe("Вы проверили много новых объявлений за последний час. Попробуйте чуть позже.");
+    expect(ru.check.tooMany).toBe("Слишком много проверок новых объявлений за последний час. Попробуй чуть позже.");
   });
 
   it("uses the spec's wording", () => {
