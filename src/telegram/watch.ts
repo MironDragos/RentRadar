@@ -107,15 +107,21 @@ async function current(db: Pool, id: number): Promise<{ id: number; price: numbe
   return self.rows[0] ?? null;
 }
 
-export type WatchSummary = { checked: number; dropped: number; gone: number; moved: number; blocked: number };
+export type WatchSummary = {
+  checked: number; dropped: number; gone: number; moved: number; blocked: number;
+  /** Messages that failed for another reason, and watches whose check threw: tried again next night. */
+  failed: number;
+};
 
 /**
  * After the nightly refresh_listing_card: a real price drop → message with the
  * card; gone (and 999.md confirms) → message, watch deleted; 999.md not
  * answering → try again tomorrow. Typo drops (under half) are ignored.
+ * One failing watch never stops the others; its state is only updated once the
+ * message went out, so it is tried again the next night.
  */
 export async function checkWatches(db: Pool, api: Api, verify: Verify): Promise<WatchSummary> {
-  const sum: WatchSummary = { checked: 0, dropped: 0, gone: 0, moved: 0, blocked: 0 };
+  const sum: WatchSummary = { checked: 0, dropped: 0, gone: 0, moved: 0, blocked: 0, failed: 0 };
   const watches = (await db.query(
     // chat_id is BIGINT (a string in node-postgres); Telegram ids fit in a JS number.
     `SELECT w.chat_id::float8 AS chat_id, w.listing_id, w.last_notified_price::float AS last, u.lang
@@ -123,20 +129,26 @@ export async function checkWatches(db: Pool, api: Api, verify: Verify): Promise<
   )).rows;
   const blocked = new Set<number>();
 
-  const send = async (chatId: number, text: string, opts: object = {}) => {
-    if (blocked.has(chatId)) return;
+  /** True when the message went out. Logs only the chat, the method and Telegram's description. */
+  const send = async (chatId: number, text: string, opts: object = {}): Promise<boolean> => {
+    if (blocked.has(chatId)) return false;
     try {
       await withRetry(() => api.sendMessage(chatId, text, { parse_mode: "HTML", ...opts }));
-    } catch (err) {
-      if (!isBlocked(err)) throw err;
-      blocked.add(chatId);
-      await markBlocked(db, chatId);
-      sum.blocked++;
+      return true;
+    } catch (err: any) {
+      if (isBlocked(err)) {
+        blocked.add(chatId);
+        await markBlocked(db, chatId);
+        sum.blocked++;
+      } else {
+        console.error(`Watch message to ${chatId} failed (sendMessage): ${err?.description ?? "unknown error"}`);
+        sum.failed++;
+      }
+      return false;
     }
   };
 
-  for (const w of watches) {
-    sum.checked++;
+  const checkOne = async (w: { chat_id: number; listing_id: number; last: number; lang: Lang | null }) => {
     const d = t(w.lang);
     const lang: Lang = w.lang === "ru" ? "ru" : "ro";
     const now = await current(db, w.listing_id);
@@ -144,12 +156,12 @@ export async function checkWatches(db: Pool, api: Api, verify: Verify): Promise<
     if (!now || !now.active) {
       const row = (await db.query("SELECT link, price, m2, zone, rooms, offer_type FROM listing_card WHERE id = $1", [w.listing_id])).rows[0];
       const live = row ? await verify(row) : "gone";
-      if (live !== "gone") continue; // still online, or 999.md didn't answer: next night
-      await send(w.chat_id, d.watch.gone + (row ? `\n${row.link}` : ""), { link_preview_options: { is_disabled: true } });
+      if (live !== "gone") return; // still online, or 999.md didn't answer: next night
+      if (!await send(w.chat_id, d.watch.gone + (row ? `\n${row.link}` : ""), { link_preview_options: { is_disabled: true } })) return;
       await db.query("DELETE FROM tg_watch WHERE chat_id = $1 AND listing_id = $2", [w.chat_id, w.listing_id]);
       await logEvent(db, w.chat_id, "watch_notify", { id: w.listing_id, kind: "gone" });
       sum.gone++;
-      continue;
+      return;
     }
 
     let id = w.listing_id;
@@ -166,23 +178,34 @@ export async function checkWatches(db: Pool, api: Api, verify: Verify): Promise<
 
     if (now.price > w.last) {
       await db.query("UPDATE tg_watch SET last_notified_price = $3 WHERE chat_id = $1 AND listing_id = $2", [w.chat_id, id, now.price]);
-      continue;
+      return;
     }
-    if (now.price >= w.last - 0.5 || now.price < w.last * 0.5) continue; // same, or a typo
+    if (now.price >= w.last - 0.5 || now.price < w.last * 0.5) return; // same, or a typo
 
     const card = await findCardById(db, id);
-    if (!card) continue;
+    if (!card) return;
     const head = `<b>${fmt(d.watch.dropped, {
       old: money(card, w.last, d), now: money(card, now.price, d), diff: `${num(w.last - now.price)} €`,
     })}</b>`;
     const photo = coverPhoto(card);
-    await send(w.chat_id, `${head}\n\n${cardText(card, [], d, lang)}`, {
+    const ok = await send(w.chat_id, `${head}\n\n${cardText(card, [], d, lang)}`, {
       reply_markup: cardButtonsWithWatch(card, d, lang, true),
       link_preview_options: photo ? { url: photo, prefer_large_media: true, show_above_text: true } : { is_disabled: true },
     });
+    if (!ok) return;
     await db.query("UPDATE tg_watch SET last_notified_price = $3 WHERE chat_id = $1 AND listing_id = $2", [w.chat_id, id, now.price]);
     await logEvent(db, w.chat_id, "watch_notify", { id, kind: "drop", from: w.last, to: now.price });
     sum.dropped++;
+  };
+
+  for (const w of watches) {
+    sum.checked++;
+    try {
+      await checkOne(w);
+    } catch (err: any) {
+      console.error(`Watch ${w.listing_id} for ${w.chat_id} failed: ${err?.message ?? "unknown error"}`);
+      sum.failed++;
+    }
   }
   return sum;
 }

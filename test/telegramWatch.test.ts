@@ -6,7 +6,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
 import { MAX_WATCHES, checkWatches } from "../src/telegram/watch.js";
-import type { Check } from "../src/telegram/verify.js";
+import type { Check, Verify } from "../src/telegram/verify.js";
 import { ro } from "../src/telegram/i18n/ro.js";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
@@ -40,11 +40,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     return { id, b };
   };
 
-  const nightly = async (verify: Check = "ok", blocked: number[] = []) => {
+  const nightly = async (verify: Check | Verify = "ok", blocked: number[] = [], failing: number[] = []) => {
     const calls: Call[] = [];
     const api = new Api("123:test");
-    fakeApi({ api }, calls, blocked);
-    const sum = await checkWatches(pool, api, async () => verify);
+    fakeApi({ api }, calls, blocked, failing);
+    const sum = await checkWatches(pool, api, typeof verify === "function" ? verify : async () => verify);
     return { sum, sent: calls.filter((c) => c.method === "sendMessage").map((c) => c.payload) };
   };
 
@@ -150,5 +150,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     expect(n.sum.blocked).toBe(1);
     expect((await pool.query("SELECT active FROM tg_user WHERE chat_id = 42")).rows[0].active).toBe(false);
     expect((await nightly()).sum.checked).toBe(0);
+  });
+
+  /** Chats 41, 42 and 43 each following their own 50 000 € flat. */
+  const threeFollowing = async () => {
+    const ids: number[] = [];
+    for (const chat of [41, 42, 43]) {
+      const id = await ad({ price: 50000, floor: chat - 30, total_floors: 20 });
+      await refresh();
+      const b = await botHarness(pool, { id: chat });
+      await b.say(`https://999.md/ro/${await extOf(id)}`);
+      await b.press(`f:+:${id}`);
+      ids.push(id);
+    }
+    return ids;
+  };
+
+  it("keeps telling the others when one message fails, and retries that one the next night", async () => {
+    const ids = await threeFollowing();
+    for (const id of ids) await setPrice(id, 47000);
+    await refresh();
+    const n = await nightly("ok", [], [42]);
+    expect(n.sent.map((p) => p.chat_id)).toEqual([41, 42, 43]); // 42 was tried, and failed
+    expect(n.sum).toMatchObject({ checked: 3, dropped: 2, failed: 1 });
+    expect(await watches()).toEqual([
+      { chat_id: 41, listing_id: ids[0], last: 47000 },
+      { chat_id: 42, listing_id: ids[1], last: 50000 },
+      { chat_id: 43, listing_id: ids[2], last: 47000 },
+    ]);
+    expect((await pool.query("SELECT active FROM tg_user WHERE chat_id = 42")).rows[0].active).toBe(true);
+    const again = await nightly();
+    expect(again.sent.map((p) => p.chat_id)).toEqual([42]);
+    expect(again.sum).toMatchObject({ dropped: 1, failed: 0 });
+  });
+
+  it("keeps a gone flat's watch when the message fails", async () => {
+    const { id } = await following();
+    await pool.query("UPDATE listing SET active = false WHERE id = $1", [id]);
+    await refresh();
+    const n = await nightly("gone", [], [42]);
+    expect(n.sum).toMatchObject({ gone: 0, failed: 1 });
+    expect(await watches()).toHaveLength(1);
+    expect((await pool.query("SELECT count(*)::int n FROM tg_event WHERE kind = 'watch_notify'")).rows[0].n).toBe(0);
+  });
+
+  it("goes on with the other watches when checking one throws", async () => {
+    const ids = await threeFollowing();
+    await pool.query("UPDATE listing SET active = false WHERE id = $1", [ids[0]]);
+    for (const id of ids.slice(1)) await setPrice(id, 47000);
+    await refresh();
+    const n = await nightly(async () => { throw new Error("boom"); });
+    expect(n.sent.map((p) => p.chat_id)).toEqual([42, 43]);
+    expect(n.sum).toMatchObject({ checked: 3, dropped: 2, failed: 1 });
   });
 });
