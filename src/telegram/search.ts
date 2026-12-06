@@ -226,12 +226,15 @@ export function priceScreen(s: SearchState, d: Dict): { text: string; kb: Inline
   return { text: d.search.pickPrice, kb };
 }
 
-/** "1. Botanica, 2 camere, 54 m² – 320 €/lună (−27%)"; ⚠ in front when a signal is on. */
+/** "1. Botanica, 2 camere, 54 m², et. 4/9 – 320 €/lună (−27%)"; ⚠ in front when a signal is on. */
 export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
   const kind = r.kind_group === "houses" || r.property_kind !== "apartment"
     ? (d.card.kind[r.property_kind as keyof Dict["card"]["kind"]] ?? d.card.kind.apartment).toLowerCase()
     : r.rooms === 0 ? d.card.studio.toLowerCase() : r.rooms ? roomsLabel(r.rooms, d, lang) : null;
-  const label = [r.zone, kind, r.m2 ? `${num(r.m2)} m²` : null].filter(Boolean).join(", ");
+  const floor = r.kind_group === "apartments" && r.floor !== null
+    ? (r.total_floors ? fmt(d.search.floorOf, { f: r.floor, t: r.total_floors }) : fmt(d.search.floor, { f: r.floor }))
+    : null;
+  const label = [r.zone, kind, r.m2 ? `${num(r.m2)} m²` : null, floor].filter(Boolean).join(", ");
   const perM2 = !isRent(r.offer_type) && r.price_per_m2 ? ` · ${num(r.price_per_m2)} ${d.card.perM2}` : "";
   const pct = r.sim_diff_pct === null ? "" : ` (−${Math.round(Math.abs(r.sim_diff_pct))}%)`;
   return `${r.flagged ? "⚠ " : ""}${i}. ${esc(label)} – ${num(r.price)} ${unit(r, d)}${perM2}${pct}`;

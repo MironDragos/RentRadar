@@ -129,6 +129,9 @@ export const ru: Dict = {
     more: "Ещё →",
     site: "Все на сайте",
     none: "Сейчас нет предложений с хорошей ценой по этим фильтрам.",
+    /** Short floor in result lines, so flats that differ only in floor can be told apart. */
+    floor: "эт. {f}",
+    floorOf: "эт. {f}/{t}",
     widenZone: "Весь город",
   },
   watch: {

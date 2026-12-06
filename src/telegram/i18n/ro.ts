@@ -134,6 +134,9 @@ export const ro = {
     more: "Mai multe →",
     site: "Vezi toate pe site",
     none: "Nu sunt oferte cu preț bun acum cu filtrele astea.",
+    /** Short floor in result lines, so flats that differ only in floor can be told apart. */
+    floor: "et. {f}",
+    floorOf: "et. {f}/{t}",
     widenZone: "Tot orașul",
   },
   watch: {
