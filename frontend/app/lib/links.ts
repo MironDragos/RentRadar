@@ -17,3 +17,7 @@ export function zoneSearchHref(zone: string, city: string | null | undefined): s
   const c = cityQuery(city);
   return `/cauta?zona=${slugify(zone)}${c ? `&oras=${c}` : ""}`;
 }
+
+/** The public Telegram channel and the bot. */
+export const TELEGRAM_CHANNEL = "https://t.me/rentradar_md";
+export const TELEGRAM_BOT = "https://t.me/RadarChirii_bot";

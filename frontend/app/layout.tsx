@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import JsonLd from "./components/JsonLd";
 import { SITE_NAME, SITE_URL } from "./lib/seo";
+import { TELEGRAM_BOT, TELEGRAM_CHANNEL } from "./lib/links";
 import { PT_Sans, PT_Serif } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
@@ -33,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <JsonLd data={{
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-512.png` },
+            { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-512.png`, sameAs: [TELEGRAM_CHANNEL, TELEGRAM_BOT] },
             { "@type": "WebSite", "@id": `${SITE_URL}/#site`, name: SITE_NAME, url: SITE_URL, inLanguage: ["ro", "ru"], publisher: { "@id": `${SITE_URL}/#org` } },
           ],
         }} />

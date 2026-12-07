@@ -1,11 +1,12 @@
 // One-off setup for production: points Telegram at the API's /telegram route
-// and sets the commands and descriptions, in Romanian (default) and Russian.
+// and sets the bot's name, commands and descriptions, in Romanian (default) and
+// Russian (botProfile.ts, the same texts npm run channel:setup sets).
 //   npm run bot:webhook
 // Needs TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and API_URL
 // (e.g. https://rentradar-api.vercel.app) in .env.
 import "dotenv/config";
 import { Api } from "grammy";
-import { t } from "./i18n/index.js";
+import { syncBotProfile } from "./botProfile.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -20,14 +21,7 @@ await api.setWebhook(`${apiUrl}/telegram`, {
   secret_token: secret,
   allowed_updates: ["message", "callback_query"],
 });
-// Without language_code: everyone whose Telegram isn't in Russian sees Romanian.
-for (const code of [undefined, "ro", "ru"] as const) {
-  const d = t(code === "ru" ? "ru" : "ro");
-  const opts = code ? { language_code: code } : {};
-  await api.setMyCommands(d.commands, opts);
-  await api.setMyDescription(d.description, opts);
-  await api.setMyShortDescription(d.shortDescription, opts);
-}
+await syncBotProfile(api, { dryRun: false });
 console.log("Webhook:", await api.getWebhookInfo());
 // The bot's own account: with it on Vercel, cold starts skip the getMe call.
 console.log("Set this as TELEGRAM_BOT_INFO on Vercel:");

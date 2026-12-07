@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS public.tg_channel_post (
   id SERIAL PRIMARY KEY,
   -- The day in Chișinău the post is for.
   posted_on DATE NOT NULL,
-  -- 'welcome' (pinned intro), 'photo' (channel photo set), 'rent' | 'sale' | 'weekly' (daily posts).
+  -- 'welcome' (pinned intro), 'photo' (channel photo set), 'bot_photo' (the bot's own photo set),
+  -- 'rent' | 'sale' | 'weekly' (daily posts).
   kind TEXT NOT NULL,
   -- The message in the channel (the first one of a media group); NULL for 'photo'.
   message_id INTEGER,
