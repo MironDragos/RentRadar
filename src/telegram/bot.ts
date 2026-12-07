@@ -26,11 +26,17 @@ import { ownerIntent, readSearch } from "./intent.js";
 import { nextLang } from "./lang.js";
 import { timeBot, timedPool, timeUpdate } from "./timing.js";
 import { parseSource } from "./source.js";
-import { isAdmin, ownerStats, statsText } from "./stats.js";
-import { lastBudgetAsk, liveChecksLastHour, logEvent, setLang, setRoStreak, touchUser } from "./users.js";
+import { channelSubscribers, isAdmin, ownerStats, statsText } from "./stats.js";
+import { channelHintToday, lastBudgetAsk, liveChecksLastHour, logEvent, setLang, setRoStreak, touchUser } from "./users.js";
+import { channelHandle } from "./channel.js";
 
 /** Every handler knows the person's language and its dictionary. */
-export type BotContext = Context & { lang: Lang; d: Dict };
+export type BotContext = Context & {
+  lang: Lang;
+  d: Dict;
+  /** This update created the person's row: whatever we answer is the first message they ever get. */
+  isNew: boolean;
+};
 
 const noPreview = { link_preview_options: { is_disabled: true } } as const;
 
@@ -76,6 +82,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   bot.use(async (ctx, next) => {
     ctx.lang = "ro";
     ctx.d = t("ro");
+    ctx.isNew = false;
     try {
       await next();
     } catch (err: any) {
@@ -105,6 +112,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     });
     ctx.lang = user.lang;
     ctx.d = t(user.lang);
+    ctx.isNew = user.isNew;
     // Typed text (not a command or a link): answer in the language it is written in,
     // unless the person chose a language. The switch is said once, with the new menu.
     const text = ctx.message?.text;
@@ -122,6 +130,17 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     }
     await next();
   });
+
+  /**
+   * The channel line under a card or a results screen: at most once a day per
+   * person, never in the first message a person ever gets, only with a public channel.
+   */
+  const withChannelLine = async (ctx: BotContext & { chat: { id: number } }, text: string) => {
+    const handle = channelHandle();
+    if (!handle || ctx.isNew || await channelHintToday(db, ctx.chat.id)) return text;
+    await logEvent(db, ctx.chat.id, "channel_hint");
+    return `${text}\n\n${fmt(ctx.d.channelHint, { channel: handle })}`;
+  };
 
   const showMenu = (ctx: BotContext, text: string) =>
     ctx.reply(text, { reply_markup: menuKeyboard(ctx.lang), ...noPreview });
@@ -176,7 +195,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (card) {
       await logCheck(ctx.chat.id, card, true);
       const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
-      await ctx.reply(m.text, m.opts);
+      await ctx.reply(await withChannelLine(ctx, m.text), m.opts);
       return;
     }
     // Not in our database: read it live (a second or two), answering "Verific…" first.
@@ -194,7 +213,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     }
     await logCheck(ctx.chat.id, res.card, false);
     const m = cardMessage(ctx, res.card, []);
-    await ctx.api.editMessageText(ctx.chat.id, wait.message_id, m.text, m.opts);
+    await ctx.api.editMessageText(ctx.chat.id, wait.message_id, await withChannelLine(ctx, m.text), m.opts);
   };
 
   /** A message that is (or contains) a link: the card, or "I don't know this link". */
@@ -218,7 +237,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     await ctx.answerCallbackQuery();
     await logEvent(db, ctx.chat.id, "example", { id: card.id });
     const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
-    await ctx.reply(`<i>${ctx.d.check.exampleNote}</i>\n\n${m.text}`, m.opts);
+    await ctx.reply(await withChannelLine(ctx, `<i>${ctx.d.check.exampleNote}</i>\n\n${m.text}`), m.opts);
   });
 
   // ── Caută acum ──
@@ -239,7 +258,8 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
       svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: 0, results: res.total,
     });
     const screen = resultsScreen(state, res, ctx.d, ctx.lang);
-    await ctx.reply(screen.text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
+    const text = res.rows.length ? await withChannelLine(ctx, screen.text) : screen.text;
+    await ctx.reply(text, { parse_mode: "HTML", reply_markup: screen.kb, ...noPreview });
   };
 
   // "Asemănătoare" on an ad that is gone: offers with its service, sector and rooms.
@@ -276,7 +296,8 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     await logEvent(db, ctx.chat.id, "search", {
       svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: state.page, results: res.total,
     });
-    return editScreen(ctx, resultsScreen(state, res, ctx.d, ctx.lang));
+    const screen = resultsScreen(state, res, ctx.d, ctx.lang);
+    return editScreen(ctx, res.rows.length ? { ...screen, text: await withChannelLine(ctx, screen.text) } : screen);
   });
 
   // A number in the results: that listing's card, as a new message.
@@ -286,7 +307,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     await ctx.answerCallbackQuery();
     await logEvent(db, ctx.chat.id, "open_listing", { id: card.id });
     const m = cardMessage(ctx, card, await cheaperSimilar(db, card), await isWatched(db, ctx.chat.id, card.id));
-    await ctx.reply(m.text, m.opts);
+    await ctx.reply(await withChannelLine(ctx, m.text), m.opts);
   });
 
   // ── Cât să oferi? ──
@@ -377,7 +398,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
 
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
-    await ctx.reply(statsText(await ownerStats(db), ctx.d), { parse_mode: "HTML" });
+    await ctx.reply(statsText(await ownerStats(db, await channelSubscribers(ctx.api)), ctx.d), { parse_mode: "HTML" });
   });
 
   // Language picked: the picker turns into that language, then the menu in it appears.

@@ -255,6 +255,8 @@ export const ro = {
     checks: "Verificări în 7 zile: {n} · în baza noastră: {inDb} · cu semnal de atenție: {warned}",
     watches: "Urmăriri active: {n}",
     direct: "direct",
+    channel: "Canal: {subs} abonați · postări în 7 zile: {posts} · veniți din canal: {from} (noi în 7 zile: {from7})",
   },
+  channelHint: "Cele mai bune chirii, în fiecare dimineață: {channel}",
 };
 export type Dict = typeof ro;
