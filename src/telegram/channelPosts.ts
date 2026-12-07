@@ -253,9 +253,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   const { DB } = await import("../db/db.js");
-  // A dry run can't write, even by mistake: one connection, set read-only.
+  // A dry run can't write, even by mistake: one read-only transaction, rolled back.
+  // Never a session SET: through Supabase's transaction pooler it would stick to
+  // the server connection and make it read-only for the bot and the scraper.
   const client = args.dryRun ? await DB.connect() : null;
-  if (client) await client.query("SET default_transaction_read_only = on");
+  if (client) await client.query("BEGIN TRANSACTION READ ONLY");
   const db = (client ?? DB) as unknown as Pool;
   const today = chisinauDate();
   try {
@@ -267,7 +269,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("Channel post failed:", err?.description ?? err?.message ?? String(err));
     process.exitCode = 1;
   } finally {
-    client?.release();
+    if (client) {
+      await client.query("ROLLBACK").catch(() => {});
+      client.release();
+    }
     await DB.end();
   }
 }
