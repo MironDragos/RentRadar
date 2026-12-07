@@ -131,7 +131,7 @@ TELEGRAM_CHANNEL_ID=@rentradar_md  # the public channel; the bot is an admin the
 npm run bot            # local: long polling (use a separate test bot token)
 npm run bot:webhook    # production: point Telegram at API_URL/telegram, set commands and descriptions (ro + ru)
 npm run bot:announce   # once: tell existing users the bot changed (safe to re-run)
-npm run channel:setup  # the channel's photo and pinned welcome post (safe to re-run; --dry-run to preview)
+npm run channel:setup  # how the channel and the bot look in Telegram (safe to re-run; --dry-run to preview)
 npm run channel:post   # today's channel post (GitHub Actions does this daily); --dry-run --day mon|tue|wed|fri|sat to preview
 ```
 
@@ -139,7 +139,7 @@ All variables are listed in `.env.example`.
 
 ### The channel
 
-[@rentradar_md](https://t.me/rentradar_md) is a public channel where the bot is an admin (post, edit, delete, pin, change info). `npm run channel:setup` sets its photo (`frontend/public/brand/channel-photo.png`, made by `npx tsx scripts/channelPhoto.ts` from the logo) and posts the welcome message, pinned silently. Everything the bot posts there is kept in `tg_channel_post` (`021_tg_channel.sql`), so a rerun edits the welcome post instead of posting it again. The channel description is set by hand and never touched. In GitHub Actions, set the `TELEGRAM_CHANNEL_ID` secret.
+[@rentradar_md](https://t.me/rentradar_md) is a public channel where the bot is an admin (post, edit, delete, pin, change info). `npm run channel:setup` sets its title and description (with the words people search for, in Romanian and Russian), its photo (`frontend/public/brand/channel-photo.png`, made by `npx tsx scripts/channelPhoto.ts` from the logo) and posts the welcome message, pinned silently. It also sets the bot's display name, descriptions, commands and menu button (`src/telegram/botProfile.ts`, texts in the bot's i18n; Ukrainian and Belarusian get Russian) and its photo (`bot-photo.jpg`, same script). It compares with what Telegram has and sets only what changed; `npm run bot:webhook` uses the same texts. Everything the bot posts there is kept in `tg_channel_post` (`021_tg_channel.sql`), so a rerun edits the welcome post instead of posting it again. In GitHub Actions, set the `TELEGRAM_CHANNEL_ID` secret.
 
 **Daily posts** (`src/telegram/channelPosts.ts`, `.github/workflows/channel.yml`, 07:00 UTC = 09:00 in Chișinău in winter), by the weekday in Chișinău, at most one a day, and nothing when there isn't enough good material:
 

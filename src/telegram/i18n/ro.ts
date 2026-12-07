@@ -49,13 +49,17 @@ export const ro = {
     { command: "limba", description: "Schimbă limba" },
     { command: "ajutor", description: "Cum funcționează" },
   ],
-  /** Shown in an empty chat, before Start (max 512 chars). */
+  /** The bot's display name (max 64 chars); the username stays @RadarChirii_bot. */
+  name: "RentRadar | Verifică chiria | Проверка аренды",
+  /** Shown in an empty chat, before Start (max 512 chars). Has the words people search for. */
   description:
-    "RentRadar găsește cele mai avantajoase oferte de locuințe din Chișinău. " +
-    "Compară prețul fiecărei oferte cu apartamente asemănătoare, așa că vezi imediat dacă e bună, corectă sau prea scumpă.\n\n" +
-    "Apasă Start, apoi scrie ce cauți sau trimite link-ul unui anunț.",
+    "Verifică prețul unei chirii sau al unui apartament din Chișinău. " +
+    "Botul îl compară cu apartamente și garsoniere asemănătoare și îți spune dacă e bun, corect sau prea mare.\n\n" +
+    "Caută chirii lunare și apartamente de vânzare după sector, camere și buget.\n\n" +
+    "Cele mai bune chirii, în fiecare dimineață: @rentradar_md\n\n" +
+    "Apasă Start, apoi trimite link-ul unui anunț sau scrie ce cauți.",
   /** Profile and shared links (max 120 chars). */
-  shortDescription: "Vezi dacă o locuință din Chișinău are un preț bun, corect sau prea mare și găsește cele mai bune oferte.",
+  shortDescription: "Verifică dacă o chirie sau un apartament din Chișinău are preț bun. Cele mai bune oferte, zilnic.",
   announce:
     "Botul RentRadar s-a schimbat și nu mai trimite alerte.\n\n" +
     "Acum poți verifica orice ofertă din Chișinău și vezi dacă prețul e bun, corect sau prea mare, " +

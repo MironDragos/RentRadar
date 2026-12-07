@@ -14,7 +14,8 @@ export const channelHandle = (): string | null => {
 /** The bot, opened from the channel: /stats counts these people as source "canal". */
 export const BOT_FROM_CHANNEL = "https://t.me/RadarChirii_bot?start=canal";
 
-export type ChannelPostKind = "welcome" | "photo" | "rent" | "sale" | "weekly";
+/** bot_photo: the bot's profile photo was set (not a channel message; kept here for its hash). */
+export type ChannelPostKind = "welcome" | "photo" | "bot_photo" | "rent" | "sale" | "weekly";
 
 /** Today's date in Chișinău, "2026-12-07". The daily posts go by this day, not UTC's. */
 export function chisinauDate(now = new Date()): string {

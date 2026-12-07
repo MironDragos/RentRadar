@@ -2,6 +2,7 @@ import Link from "next/link";
 import { localize } from "../lib/i18n";
 import { getT } from "../lib/i18n/server";
 import Logo from "./Logo";
+import { TELEGRAM_BOT, TELEGRAM_CHANNEL } from "../lib/links";
 
 export default async function Footer() {
   const { lang, t } = await getT();
@@ -20,6 +21,8 @@ export default async function Footer() {
           <li><Link className="hover:text-ink" href={l("/cauta?tip=zi")}>{t.services.daily}</Link></li>
           <li><Link className="hover:text-ink" href={l("/oferte")}>{t.nav.offers}</Link></li>
           <li><Link className="hover:text-ink" href={l("/statistici")}>{t.nav.stats}</Link></li>
+          <li><a className="hover:text-ink" href={TELEGRAM_CHANNEL}>{t.footer.channel}</a></li>
+          <li><a className="hover:text-ink" href={TELEGRAM_BOT}>{t.footer.bot}</a></li>
         </ul>
         <div className="space-y-1">
           <p>{t.footer.updated}</p>

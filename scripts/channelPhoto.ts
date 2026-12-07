@@ -1,7 +1,8 @@
 // Exports the channel photo: the full-detail reversed mark (mark-rev.svg) on Tei
 // green, 1024×1024, sized so it reads well when Telegram crops it to a circle.
 //   npx tsx scripts/channelPhoto.ts
-// Writes frontend/public/brand/channel-photo.png (used by npm run channel:setup).
+// Writes frontend/public/brand/channel-photo.png (the channel's photo) and
+// bot-photo.jpg (the bot's: Telegram takes only JPG there). Both used by npm run channel:setup.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -20,5 +21,6 @@ await page.setContent(`<html><body style="margin:0">
     <div style="width:${MARK}px;height:${MARK}px;transform:translate(-10px,-6px)">${svg}</div>
   </div></body></html>`);
 await page.screenshot({ path: join(BRAND, "channel-photo.png") });
+await page.screenshot({ path: join(BRAND, "bot-photo.jpg"), type: "jpeg", quality: 92 });
 await browser.close();
-console.log(`Wrote ${join(BRAND, "channel-photo.png")}`);
+console.log(`Wrote channel-photo.png and bot-photo.jpg in ${BRAND}`);

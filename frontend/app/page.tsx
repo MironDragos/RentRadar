@@ -8,6 +8,7 @@ import { eur, num } from "./lib/format";
 import { fmt, localize, plural } from "./lib/i18n";
 import { getT } from "./lib/i18n/server";
 import { thousands } from "./lib/text";
+import { TELEGRAM_CHANNEL } from "./lib/links";
 import HomeSearch from "./home/HomeSearch";
 
 const SEARCH: Record<ServiceKey, string> = {
@@ -36,7 +37,7 @@ export default async function Home() {
     { title: t.home.h1, sub: t.home.h1s, href: l("/oferte") },
     { title: t.home.h2, sub: t.home.h2s, href: l("/oferte?mod=ieftinite") },
     { title: t.home.h3, sub: t.home.h3s, href: l("/statistici?tab=vanzare"), note: since !== null ? fmt(t.home.since, { s: `${since > 0 ? "+" : ""}${String(since).replace(".", ",")}` }) : undefined },
-    { title: t.home.h4, sub: t.home.h4s, href: null, note: t.home.soon },
+    { title: t.home.h4, sub: t.home.h4s, href: TELEGRAM_CHANNEL },
   ];
 
   return (
