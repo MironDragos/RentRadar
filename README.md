@@ -126,11 +126,28 @@ SITE_URL=https://rent-radar-front.vercel.app
 ADMIN_CHAT_ID=...               # your chat id: /stats answers only you
 TELEGRAM_BOT_INFO=...           # optional: the getMe JSON printed by bot:webhook; skips getMe on cold starts
 BOT_TIMING=1                    # optional: log durations (cold start, API calls, queries, updates) to find slow taps
+TELEGRAM_CHANNEL_ID=@rentradar_md  # the public channel; the bot is an admin there
 
 npm run bot            # local: long polling (use a separate test bot token)
 npm run bot:webhook    # production: point Telegram at API_URL/telegram, set commands and descriptions (ro + ru)
 npm run bot:announce   # once: tell existing users the bot changed (safe to re-run)
+npm run channel:setup  # the channel's photo and pinned welcome post (safe to re-run; --dry-run to preview)
+npm run channel:post   # today's channel post (GitHub Actions does this daily); --dry-run --day mon|tue|wed|fri|sat to preview
 ```
+
+All variables are listed in `.env.example`.
+
+### The channel
+
+[@rentradar_md](https://t.me/rentradar_md) is a public channel where the bot is an admin (post, edit, delete, pin, change info). `npm run channel:setup` sets its photo (`frontend/public/brand/channel-photo.png`, made by `npx tsx scripts/channelPhoto.ts` from the logo) and posts the welcome message, pinned silently. Everything the bot posts there is kept in `tg_channel_post` (`021_tg_channel.sql`), so a rerun edits the welcome post instead of posting it again. The channel description is set by hand and never touched. In GitHub Actions, set the `TELEGRAM_CHANNEL_ID` secret.
+
+**Daily posts** (`src/telegram/channelPosts.ts`, `.github/workflows/channel.yml`, 07:00 UTC = 09:00 in Chișinău in winter), by the weekday in Chișinău, at most one a day, and nothing when there isn't enough good material:
+
+- Mon, Wed, Fri: 3 monthly rents. Tue: 3 flats for sale. Sat: "Săptămâna în cifre" (median rent of 1- and 2-room flats per sector, this week vs last, plus the week's cheapest good 2-room flat). Thu, Sun: nothing.
+- Every listing (`channelPicks.ts`): a good price 20–45% under similar ones, no warning signal, 5+ photos, first seen in the last 14 days, 25+ m², in a Chișinău sector, not posted in the last 14 days, and re-read live right before posting (gone or changed ones are dropped).
+- The three of a day come from three different sectors, if possible with different rooms (studio / 1 / 2 / 3+) and one per price band (rent ≤300 / 300–500 / >500 €; sale ≤60k / 60–90k / >90k €). The price-band rule is dropped first, then the rooms rule; never the sector rule.
+- The bot adds "Cele mai bune chirii, în fiecare dimineață: @rentradar_md" under a card or results screen, at most once a day per person and never in their first message. `/stats` shows subscribers, posts in the last 7 days and people who came from the channel (`?start=canal`).
+- On Vercel (API project), set `TELEGRAM_CHANNEL_ID` too: the channel line and the `/stats` subscriber count use it.
 
 On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SITE_URL` and `ADMIN_CHAT_ID`, and optionally `TELEGRAM_BOT_INFO` (the JSON line `npm run bot:webhook` prints at the end). Without `TELEGRAM_WEBHOOK_SECRET` the `/telegram` route is off.
 
