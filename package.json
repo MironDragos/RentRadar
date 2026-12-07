@@ -11,7 +11,8 @@
     "test:db": "TEST_DATABASE_URL=postgres://rentradar:rentradar@localhost:5433/rentradar_test vitest run",
     "bot": "tsx src/telegram/poll.ts",
     "bot:webhook": "tsx src/telegram/setWebhook.ts",
-    "bot:announce": "tsx src/telegram/announce.ts"
+    "bot:announce": "tsx src/telegram/announce.ts",
+    "channel:setup": "tsx src/telegram/channelSetup.ts"
   },
   "author": "",
   "license": "ISC",

@@ -126,11 +126,19 @@ SITE_URL=https://rent-radar-front.vercel.app
 ADMIN_CHAT_ID=...               # your chat id: /stats answers only you
 TELEGRAM_BOT_INFO=...           # optional: the getMe JSON printed by bot:webhook; skips getMe on cold starts
 BOT_TIMING=1                    # optional: log durations (cold start, API calls, queries, updates) to find slow taps
+TELEGRAM_CHANNEL_ID=@rentradar_md  # the public channel; the bot is an admin there
 
 npm run bot            # local: long polling (use a separate test bot token)
 npm run bot:webhook    # production: point Telegram at API_URL/telegram, set commands and descriptions (ro + ru)
 npm run bot:announce   # once: tell existing users the bot changed (safe to re-run)
+npm run channel:setup  # the channel's photo and pinned welcome post (safe to re-run; --dry-run to preview)
 ```
+
+All variables are listed in `.env.example`.
+
+### The channel
+
+[@rentradar_md](https://t.me/rentradar_md) is a public channel where the bot is an admin (post, edit, delete, pin, change info). `npm run channel:setup` sets its photo (`frontend/public/brand/channel-photo.png`, made by `npx tsx scripts/channelPhoto.ts` from the logo) and posts the welcome message, pinned silently. Everything the bot posts there is kept in `tg_channel_post` (`021_tg_channel.sql`), so a rerun edits the welcome post instead of posting it again. The channel description is set by hand and never touched. In GitHub Actions, set the `TELEGRAM_CHANNEL_ID` secret.
 
 On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SITE_URL` and `ADMIN_CHAT_ID`, and optionally `TELEGRAM_BOT_INFO` (the JSON line `npm run bot:webhook` prints at the end). Without `TELEGRAM_WEBHOOK_SECRET` the `/telegram` route is off.
 
