@@ -21,7 +21,8 @@ export type EventKind =
   | "budget_ask"
   | "text_search"
   | "owner_intent"
-  | "similar_search";
+  | "similar_search"
+  | "channel_hint";
 
 /**
  * Creates the user or updates them on every update: seen now, active again
@@ -77,6 +78,16 @@ export async function logEvent(
     kind,
     payload === undefined ? null : JSON.stringify(payload),
   ]);
+}
+
+/** Whether this person saw the channel line today (a day in Chișinău). */
+export async function channelHintToday(db: Pool, chatId: number | string): Promise<boolean> {
+  const r = await db.query(
+    `SELECT 1 FROM tg_event WHERE chat_id = $1 AND kind = 'channel_hint'
+       AND (created_at AT TIME ZONE 'Europe/Chisinau')::date = (now() AT TIME ZONE 'Europe/Chisinau')::date LIMIT 1`,
+    [chatId],
+  );
+  return r.rowCount! > 0;
 }
 
 /** Checks of ads that weren't in our database (each one read live from 999.md) in the last hour. */
