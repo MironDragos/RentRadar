@@ -1,8 +1,12 @@
 name: Channel post
 on:
   schedule:
-    # 09:00 in Chișinău in winter (EET); 10:00 in summer (EEST).
-    - cron: "0 7 * * *"
+    # Cron is UTC only. Target: 09:05 Chișinău all year. 06:05 UTC = 09:05 in summer (EEST),
+    # 07:05 UTC = 09:05 in winter (EET); the step below skips runs before 09:00 Chișinău time.
+    # 08:05 and 10:05 UTC are backups for when GitHub delays or drops a scheduled run;
+    # the database allows one post per Chișinău day, so extra runs do nothing.
+    # Off the hour on purpose: GitHub delays top-of-the-hour schedules the most.
+    - cron: "5 6,7,8,10 * * *"
   workflow_dispatch:
     inputs:
       dry_run_day:
@@ -27,12 +31,17 @@ jobs:
       - run: npm ci
       - name: Post (or dry run)
         run: |
+          if [ "$EVENT" = "schedule" ] && [ "$(TZ=Europe/Chisinau date +%-H)" -lt 9 ]; then
+            echo "Before 09:00 in Chișinău ($(TZ=Europe/Chisinau date +%H:%M)); skipping."
+            exit 0
+          fi
           if [ -n "$DRY_RUN_DAY" ]; then
             npm run channel:post -- --dry-run --day "$DRY_RUN_DAY"
           else
             npm run channel:post
           fi
         env:
+          EVENT: ${{ github.event_name }}
           DRY_RUN_DAY: ${{ github.event.inputs.dry_run_day }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
