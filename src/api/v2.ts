@@ -82,10 +82,6 @@ v2.get(
   }),
 );
 
-/** Price band for "similar listings" (±15%). */
-const SIMILAR_PRICE_BAND = 0.15;
-const SIMILAR_LIMIT = 6;
-
 v2.get(
   "/listings/:id",
   handle(async (req, res) => {
@@ -96,8 +92,7 @@ v2.get(
     const r = await DB.query(
       `SELECT ${CARD_COLUMNS}, canonical_id, title, street, house_number, housing_type,
               coalesce(images, '{}') AS images,
-              lat, lon, link, to_char(last_check, 'YYYY-MM-DD') AS last_check, posted_at,
-              kind_group, rooms_group
+              lat, lon, link, to_char(last_check, 'YYYY-MM-DD') AS last_check, posted_at
        FROM listing_card WHERE id = $1`,
       [id],
     );
@@ -105,7 +100,8 @@ v2.get(
     if (!row) return notFound(res);
     if (row.canonical_id !== null) return res.json({ redirectTo: row.canonical_id });
 
-    const [history, reposts, similar] = await Promise.all([
+    // Similar ads come from /listings/:id/similar (the page asks for them there).
+    const [history, reposts] = await Promise.all([
       DB.query(
         `SELECT to_char(date_change, 'YYYY-MM-DD') AS date, old_price, new_price
          FROM price_history WHERE property_id = $1 ORDER BY date_change, id`,
@@ -117,23 +113,13 @@ v2.get(
          FROM listing_card WHERE canonical_id = $1 ORDER BY first_date, id`, // reposts and copies (014)
         [id],
       ),
-      DB.query(
-        `SELECT ${CARD_COLUMNS} FROM listing_card
-         WHERE canonical_id IS NULL AND active AND id <> $1
-           AND city IS NOT DISTINCT FROM $2 AND zone = $3 AND offer_type = $4
-           AND kind_group = $5 AND rooms_group = $6
-           AND price BETWEEN $7 * (1 - $8::numeric) AND $7 * (1 + $8::numeric)
-         ORDER BY abs(price - $7), id LIMIT ${SIMILAR_LIMIT}`,
-        [id, row.city, row.zone, row.offer_type, row.kind_group, row.rooms_group, row.price, SIMILAR_PRICE_BAND],
-      ),
     ]);
 
-    const { canonical_id, kind_group, rooms_group, ...listing } = row;
+    const { canonical_id, ...listing } = row;
     res.json({
       listing: toCard(listing),
       history: history.rows.map((h) => ({ ...h, old_price: Number(h.old_price), new_price: Number(h.new_price) })),
       reposts: reposts.rows.map((x) => ({ ...x, price: Number(x.price) })),
-      similar: similar.rows.map(toCard),
     });
   }),
 );

@@ -43,9 +43,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings/:id", () => {
     expect(res.body.reposts[0]).toMatchObject({ first_date: "2026-09-01", price: 70000 });
   });
 
-  it("lists similar listings: same zone, offer and rooms, active, within 15%", async () => {
-    const similar = (await get(id.main!)).body.similar.map((x: any) => x.id);
-    expect(similar).toEqual([id.near]);
+  it("leaves similar listings to /similar (no card list in the detail answer)", async () => {
+    expect((await get(id.main!)).body).not.toHaveProperty("similar");
   });
 
   it("sends a repost to its apartment", async () => {

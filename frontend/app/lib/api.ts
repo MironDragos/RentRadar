@@ -103,7 +103,6 @@ export type DetailResponse =
       listing: ListingDetail;
       history: { date: string; old_price: number; new_price: number }[];
       reposts: { id: number; first_date: string; last_check: string | null; price: number; link: string | null }[];
-      similar: CardItem[];
     };
 
 /** Listing detail, or null when it doesn't exist. */
