@@ -12,9 +12,14 @@ export const v2 = Router();
 
 const MAP_POINT_LIMIT = 5000;
 
-// Data changes once a night: let the CDN keep answers for an hour.
-v2.use((_req: Request, res: Response, next: NextFunction) => {
-  res.set("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+// Data changes once a night: let the CDN keep answers for an hour (the site
+// map and zone pages for a day). Vercel's CDN strips s-maxage before the
+// answer reaches the browser, so clients only see "public".
+const CACHE_HOUR = "public, s-maxage=3600, stale-while-revalidate=86400";
+const CACHE_DAY = "public, s-maxage=86400, stale-while-revalidate=86400";
+const DAY_PATHS = /^\/(sitemap|zones)(\/|$)/;
+v2.use((req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", DAY_PATHS.test(req.path) ? CACHE_DAY : CACHE_HOUR);
   next();
 });
 
@@ -152,20 +157,27 @@ v2.get(
 
     const limit = Math.min(Math.max(Number.parseInt(String(req.query.limit ?? SIMILAR_PAGE), 10) || SIMILAR_PAGE, 1), SIMILAR_MAX);
     const scope = Math.max(0, SCOPES.indexOf(row.sim_scope ?? "city"));
+    // Only the first `limit` cards leave the database; the other pairs send
+    // just their value (for the bead strip). pairs.rows[0].vals holds them all.
     const pairs = await DB.query(
-      `SELECT mv, lv, ${CARD_COLUMNS}
-       FROM (SELECT p.mv, p.v AS lv, c.* FROM similar_pairs(ARRAY[$1::int]) p
-             JOIN listing_card c ON c.id = p.match_id WHERE p.scope <= $2) m
-       ORDER BY abs(mv - lv), id`,
-      [id, scope],
+      `WITH m AS MATERIALIZED (
+         SELECT p.mv, p.v AS lv, p.match_id FROM similar_pairs(ARRAY[$1::int]) p WHERE p.scope <= $2),
+       top AS (
+         SELECT match_id, row_number() OVER (ORDER BY abs(mv - lv), match_id) AS rn
+         FROM m ORDER BY abs(mv - lv), match_id LIMIT $3)
+       SELECT CASE WHEN t.rn = 1 THEN (SELECT array_agg(mv ORDER BY mv) FROM m) END AS vals, ${CARD_COLUMNS}
+       FROM top t JOIN listing_card c ON c.id = t.match_id
+       ORDER BY t.rn`,
+      [id, scope, limit],
     );
+    const values: number[] = (pairs.rows[0]?.vals ?? []).map(Number);
     res.json({
-      scope: row.sim_scope ?? (pairs.rows.length ? "city" : null),
-      n: pairs.rows.length,
+      scope: row.sim_scope ?? (values.length ? "city" : null),
+      n: values.length,
       median: row.sim_median === null ? null : Number(row.sim_median),
       verdict: row.verdict,
-      values: pairs.rows.map((x) => Number(x.mv)).sort((a, b) => a - b),
-      items: pairs.rows.slice(0, limit).map(({ mv, lv, ...card }) => toCard(card)),
+      values,
+      items: pairs.rows.map(({ vals, ...card }) => toCard(card)),
     });
   }),
 );
