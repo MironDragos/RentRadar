@@ -60,6 +60,11 @@ const idFromLink = (link: string) => link.split("/").pop()?.split("?")[0] ?? nul
 const LOG_EVERY_ADS = 250;
 const LOG_EVERY_MS = 60_000;
 
+/** scrape_failure keeps this many days (knownAds looks back FULL_READ_EVERY_DAYS). */
+const FAILURE_KEEP_DAYS = 14;
+/** The start of the ad JSON kept with a parse failure, for debugging. */
+const FAILURE_EXCERPT_CHARS = 500;
+
 export async function runScrape(deps: RunDeps): Promise<RunSummary> {
   const { db, concurrency = 7, markInactive = true, maxWeekly = 6000, deadline } = deps;
   const startedAt = new Date();
@@ -119,8 +124,8 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
     const short = reason.replace(/^(fetch_error|save_error): .*/, "$1");
     failureReasons[short] = (failureReasons[short] ?? 0) + 1;
     await db.query(
-      "INSERT INTO scrape_failure (id_extern, url, reason, raw) VALUES ($1, $2, $3, $4)",
-      [idFromLink(link), link, reason, raw === undefined ? null : JSON.stringify(raw)],
+      "INSERT INTO scrape_failure (id_extern, url, reason, excerpt) VALUES ($1, $2, $3, $4)",
+      [idFromLink(link), link, reason, raw === undefined ? null : JSON.stringify(raw).slice(0, FAILURE_EXCERPT_CHARS)],
     );
   };
 
@@ -238,6 +243,16 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
     row("Site", "snapshot rebuilt");
   } catch (err: any) {
     row("Site", `snapshot FAILED: ${err?.message ?? err}`);
+  }
+
+  try {
+    const purged = await db.query(
+      `DELETE FROM scrape_failure WHERE created_at < now() - make_interval(days => $1)`,
+      [FAILURE_KEEP_DAYS],
+    );
+    row("Failures", `${num(purged.rowCount ?? 0)} older than ${FAILURE_KEEP_DAYS} days deleted`);
+  } catch (err: any) {
+    row("Failures", `cleanup FAILED: ${err?.message ?? err}`);
   }
 
   await db.query(

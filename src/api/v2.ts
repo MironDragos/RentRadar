@@ -97,7 +97,11 @@ v2.get(
       [id],
     );
     const row = r.rows[0];
-    if (!row) return notFound(res);
+    if (!row) {
+      // listing_card drops ads closed long ago (022_cleanup.sql): those are gone, not unknown.
+      const known = await DB.query("SELECT 1 FROM listing WHERE id = $1", [id]);
+      return known.rows[0] ? res.status(410).json({ error: "gone" }) : notFound(res);
+    }
     if (row.canonical_id !== null) return res.json({ redirectTo: row.canonical_id });
 
     // Similar ads come from /listings/:id/similar (the page asks for them there).
@@ -110,7 +114,7 @@ v2.get(
       DB.query(
         `SELECT id, to_char(first_date, 'YYYY-MM-DD') AS first_date,
                 to_char(last_check, 'YYYY-MM-DD') AS last_check, price, link
-         FROM listing_card WHERE canonical_id = $1 ORDER BY first_date, id`, // reposts and copies (014)
+         FROM listing WHERE canonical_id = $1 ORDER BY first_date, id`, // reposts and copies (014), old ones too
         [id],
       ),
     ]);

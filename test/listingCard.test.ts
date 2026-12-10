@@ -33,6 +33,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("listing_card snapshot", () => {
     ]);
   });
 
+  it("keeps active ads, ads seen in the last 30 days and apartments first seen in the last 90", async () => {
+    const day = (n: number) => (new Date(Date.now() - n * 86400000)).toISOString().slice(0, 10);
+    const active = await seed(pool, { price: 50000, m2: 50, first_date: day(400), last_check: day(400) });
+    const recent = await seed(pool, { price: 50000, m2: 51, active: false, first_date: day(400), last_check: day(20) });
+    const newish = await seed(pool, { price: 50000, m2: 52, active: false, first_date: day(80), last_check: day(60) });
+    const old = await seed(pool, { price: 50000, m2: 53, active: false, first_date: day(400), last_check: day(100) });
+    const oldRepost = await seed(pool, {
+      price: 50000, m2: 50, active: false, canonical_id: active, first_date: day(80), last_check: day(60) });
+    await pool.query("SELECT refresh_listing_card()");
+    const ids = (await pool.query("SELECT id FROM listing_card")).rows.map((r) => r.id);
+    expect(ids).toEqual(expect.arrayContaining([active, recent, newish]));
+    expect(ids).not.toContain(old);
+    expect(ids).not.toContain(oldRepost);
+  });
+
   it("keeps row-level security on", async () => {
     const r = await pool.query(`SELECT relrowsecurity FROM pg_class WHERE relname = 'listing_card'`);
     expect(r.rows[0].relrowsecurity).toBe(true);
