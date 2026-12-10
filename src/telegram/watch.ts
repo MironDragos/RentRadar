@@ -164,7 +164,7 @@ export async function checkWatches(db: Pool, api: Api, verify: Verify): Promise<
     const now = await current(db, w.listing_id);
 
     if (!now || !now.active) {
-      const row = (await db.query("SELECT link, price, m2, zone, rooms, offer_type FROM listing_card WHERE id = $1", [w.listing_id])).rows[0];
+      const row = (await db.query("SELECT link, price, m2, zone, rooms, offer_type FROM listing WHERE id = $1", [w.listing_id])).rows[0];
       const live = row ? await verify(row) : "gone";
       if (live !== "gone") return; // still online, or 999.md didn't answer: next night
       if (!await send(w.chat_id, d.watch.gone + (row ? `\n${row.link}` : ""), { link_preview_options: { is_disabled: true } })) return;

@@ -105,13 +105,14 @@ export type DetailResponse =
       reposts: { id: number; first_date: string; last_check: string | null; price: number; link: string | null }[];
     };
 
-/** Listing detail, or null when it doesn't exist. */
+/** Listing detail, or null when it doesn't exist or is long gone. */
 export async function getListing(id: string): Promise<DetailResponse | null> {
   if (!/^\d{1,9}$/.test(id)) return null;
   try {
     return await apiGet<DetailResponse>(`/listings/${id}`);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return null;
+    // 410: an ad closed long ago, no longer kept for the site.
+    if (e instanceof ApiError && (e.status === 404 || e.status === 410)) return null;
     throw e;
   }
 }

@@ -43,6 +43,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET /v2/listings/:id", () => {
     expect(res.body.reposts[0]).toMatchObject({ first_date: "2026-09-01", price: 70000 });
   });
 
+  it("answers 410 for an ad closed long ago, 404 for an unknown id, and still lists old reposts", async () => {
+    const gone = await seed(pool, { price: 60000, m2: 50, active: false, first_date: "2025-01-01", last_check: "2025-02-01" });
+    const oldRepost = await seed(pool, {
+      price: 75000, m2: 50, active: false, canonical_id: id.main, first_date: "2025-01-01", last_check: "2025-02-01" });
+    await pool.query("SELECT refresh_listing_card()");
+    expect((await get(gone)).status).toBe(410);
+    expect((await get(999999999)).status).toBe(404);
+    const res = await get(id.main!);
+    expect(res.body.reposts.map((r: any) => r.id)).toEqual([oldRepost, id.rep1, id.rep2]);
+    await pool.query("DELETE FROM listing WHERE id = ANY($1)", [[gone, oldRepost]]);
+    await pool.query("SELECT refresh_listing_card()");
+  });
+
   it("leaves similar listings to /similar (no card list in the detail answer)", async () => {
     expect((await get(id.main!)).body).not.toHaveProperty("similar");
   });

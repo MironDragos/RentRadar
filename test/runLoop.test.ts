@@ -43,9 +43,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("runScrape", () => {
     expect(summary.failed).toBe(2);
     expect(await count("SELECT count(*) n FROM listing")).toBe(8);
     expect(await count("SELECT count(*) n FROM scrape_failure")).toBe(2);
+    const f = (await pool.query("SELECT reason, excerpt FROM scrape_failure WHERE reason = 'missing_floor'")).rows[0];
+    expect(f).toEqual({ reason: "missing_floor", excerpt: '{"a":1}' });
     const run = (await pool.query("SELECT * FROM scrape_run")).rows[0];
     expect(run).toMatchObject({ links_found: 10, scraped_ok: 8, failed: 2, rate_limited: false });
     expect(run.finished_at).not.toBeNull();
+  });
+
+  it("keeps failures for 14 days and a short excerpt of the ad", async () => {
+    await pool.query(
+      `INSERT INTO scrape_failure (url, reason, created_at) VALUES ('old', 'x', now() - interval '15 days'),
+         ('kept', 'x', now() - interval '13 days')`);
+    await runScrape({
+      db: pool, collectLinks: async () => ({ apartments: links, houses: [] }), saveListing,
+      scrape: async (link) =>
+        link === links[0] ? { ok: false, reason: "missing_floor", raw: { text: "x".repeat(5000) } } : okResult(link),
+    });
+    const rows = (await pool.query("SELECT url, length(excerpt) AS len FROM scrape_failure ORDER BY id")).rows;
+    expect(rows).toEqual([{ url: "kept", len: null }, { url: links[0], len: 500 }]);
   });
 
   it("marks unseen listings inactive after a complete run", async () => {
