@@ -1,5 +1,5 @@
 import type { Listing } from "../types/listing.js";
-import { characteristic, parseCommon } from "./parseCommon.js";
+import { characteristic, MIN_DAILY_RENT, parseCommon } from "./parseCommon.js";
 
 /** Land above this many "ari" was almost certainly entered in m². */
 export const LAND_M2_THRESHOLD = 500;
@@ -20,7 +20,7 @@ function failsHouseSanityCheck(offerType: string, price: number, m2: number, lan
     (land !== null && !(land >= 0 && land <= 500)) ||
     (offerType === "Vând" && (price < 10000 || price > 5000000 || price / m2 < 100 || price / m2 > 10000)) ||
     (offerType === "De închiriat lunar" && (price < 100 || price > 20000)) ||
-    (offerType === "De închiriat pe zi" && (price < 10 || price > 2000))
+    (offerType === "De închiriat pe zi" && (price < MIN_DAILY_RENT || price > 2000))
   );
 }
 

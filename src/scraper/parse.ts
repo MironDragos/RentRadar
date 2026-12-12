@@ -1,5 +1,7 @@
 import type { Listing } from "../types/listing.js";
-import { characteristic, hasCharacteristics, parseCommon, type CommonFields } from "./parseCommon.js";
+import {
+  characteristic, hasCharacteristics, MAX_MONTHLY_RENT_PER_M2, MIN_DAILY_RENT, parseCommon, type CommonFields,
+} from "./parseCommon.js";
 import { parseHouse } from "./parseHouse.js";
 
 /**
@@ -59,12 +61,13 @@ function parseFloor(text: string): number {
   return m ? Number(m[0]) : 0; // "Parter", "Demisol" → 0
 }
 
-function failsSanityCheck(offerType: string, price: number, m2: number): boolean {
+/** Same rules as public.junk_price() (024_junk_prices.sql), which retires stored rows. */
+export function failsSanityCheck(offerType: string, price: number, m2: number): boolean {
   return (
     m2 < 10 ||
     m2 > 500 ||
-    (offerType === "De închiriat lunar" && (price > 15000 || price < 50)) ||
-    (offerType === "De închiriat pe zi" && (price > 400 || price < 5)) ||
+    (offerType === "De închiriat lunar" && (price > 15000 || price < 50 || price / m2 > MAX_MONTHLY_RENT_PER_M2)) ||
+    (offerType === "De închiriat pe zi" && (price > 400 || price < MIN_DAILY_RENT)) ||
     (offerType === "Vând" && (price > 1000000 || price < 10000)) ||
     (offerType === "Vând" && (price / m2 < 600 || price / m2 > 6000))
   );
