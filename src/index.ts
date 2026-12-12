@@ -2,12 +2,23 @@ import { Api } from "grammy";
 import { DB } from "./db/db.js";
 import { collectAllLinks } from "./scraper/collectLinks.js";
 import { scrape } from "./scraper/scrape.js";
-import { runScrape } from "./scraper/runScrape.js";
+import { runScrape, scrapedWithin } from "./scraper/runScrape.js";
 import { saveListing } from "./services/serviceListings.js";
 import { checkWatches } from "./telegram/watch.js";
 import { liveCheck } from "./telegram/verify.js";
 
-// Nightly run (GitHub Actions cron). The job is killed at 340 min; stop reading
+// Automatic runs (the Vercel cron's dispatch, GitHub's fallback schedule) set
+// SKIP_IF_RECENT_HOURS: if a scrape already started within that many hours, this
+// one does nothing, so the fallback never repeats the night's run. Manual runs
+// from the Actions tab don't set it and always run.
+const recentHours = Number(process.env.SKIP_IF_RECENT_HOURS ?? 0);
+if (recentHours > 0 && await scrapedWithin(DB, recentHours)) {
+  console.log(`A scrape already started in the last ${recentHours} h; skipping this run.`);
+  await DB.end();
+  process.exit(0);
+}
+
+// Nightly run (GitHub Actions, started by the Vercel cron). The job is killed at 340 min; stop reading
 // ad pages well before that so the run always finishes (site snapshot, stats).
 const DEADLINE_MIN = Number(process.env.SCRAPE_DEADLINE_MIN ?? 300);
 await runScrape({

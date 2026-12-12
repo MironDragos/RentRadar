@@ -267,6 +267,14 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
   return summary;
 }
 
+/** Whether a scrape run started within the last `hours` hours. */
+export async function scrapedWithin(db: Pool, hours: number): Promise<boolean> {
+  const r = await db.query(
+    "SELECT 1 FROM scrape_run WHERE started_at > now() - make_interval(hours => $1) LIMIT 1", [hours],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 function printPlan(summary: RunSummary, plan: ReadPlan, deadline?: Date): void {
   section("Plan");
   const perCategory = Object.fromEntries(CATEGORIES.map((c) => [c, summary.byCategory[c].linksFound]));

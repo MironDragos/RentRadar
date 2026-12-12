@@ -1,7 +1,8 @@
 // The channel's daily post, picked by the weekday in Chișinău:
 //   Mon, Wed, Fri: 3 monthly rents · Tue: 3 flats for sale · Sat: the week in numbers · Thu, Sun: nothing.
 // At most one post a day; when there isn't enough good material, nothing is posted.
-//   npm run channel:post                         (GitHub Actions, 07:00 UTC)
+//   GET /cron/channel                            (Vercel cron, 06:05 and 07:05 UTC; see src/api/cron.ts)
+//   npm run channel:post                         (manual run; GitHub Actions workflow_dispatch)
 //   npm run channel:post -- --dry-run --day mon  (prints that day's post; sends nothing, writes nothing)
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
@@ -199,34 +200,33 @@ export function preview(post: Post): string {
 }
 
 export type RunOptions = { today: string; day: Day; dryRun: boolean; chat: string | null; verify: Verify; log?: (s: string) => void };
+export type RunResult = { status: "posted" | "printed" | "skipped"; messageId?: number; reason?: string };
 
-/** One run: today's post (or the --day one in a dry run). api may be null in a dry run. */
-export async function runChannelPost(db: Pool, api: Api | null, o: RunOptions): Promise<"posted" | "printed" | "skipped"> {
+/**
+ * One run: today's post (or the --day one in a dry run). api may be null in a dry run.
+ * Used by `npm run channel:post` and by GET /cron/channel (src/api/cron.ts).
+ */
+export async function runChannelPost(db: Pool, api: Api | null, o: RunOptions): Promise<RunResult> {
   const log = o.log ?? console.log;
+  const skip = (reason: string): RunResult => {
+    log(reason);
+    return { status: "skipped", reason };
+  };
   const kind = PLAN[o.day];
-  if (!kind) {
-    log(`${o.day}: no post on this day.`);
-    return "skipped";
-  }
-  if (!o.dryRun && await postedOn(db, o.today)) {
-    log(`${o.today}: already posted today.`);
-    return "skipped";
-  }
+  if (!kind) return skip(`${o.day}: no post on this day.`);
+  if (!o.dryRun && await postedOn(db, o.today)) return skip(`${o.today}: already posted today.`);
   const built = await buildPost(db, kind, o.today, o.verify, (id, res) => log(`  live check ${id}: ${res}`));
-  if ("skip" in built) {
-    log(`${o.day} (${kind}): nothing posted: ${built.skip}.`);
-    return "skipped";
-  }
+  if ("skip" in built) return skip(`${o.day} (${kind}): nothing posted: ${built.skip}.`);
   if (o.dryRun) {
     log(`${o.day} (${kind}), dry run, not sent:\n`);
     log(preview(built.post));
-    return "printed";
+    return { status: "printed" };
   }
   if (!api || !o.chat) throw new Error("runChannelPost needs the API and TELEGRAM_CHANNEL_ID to post");
   const messageId = await sendPost(api, o.chat, built.post);
   await savePost(db, { posted_on: o.today, kind, message_id: messageId, listing_ids: built.post.listingIds });
   log(`${o.today} (${kind}): posted as message ${messageId}, listings ${built.post.listingIds.join(", ") || "none"}.`);
-  return "posted";
+  return { status: "posted", messageId };
 }
 
 /** --day mon|tue|wed|fri|sat (dry run only). */
