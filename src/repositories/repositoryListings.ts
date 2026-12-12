@@ -85,9 +85,15 @@ export async function insertPriceHistory(
   );
 }
 
+/**
+ * "active" for a row seen online: true, unless its stored price fails the junk-price
+ * rules (024_junk_prices.sql), so a junk listing stays retired however often it's listed.
+ */
+export const SEEN_ACTIVE = "NOT public.junk_price(offer_type, property_kind, price, m2)";
+
 export async function updateLastCheck(db: Queryable, idExtern: string): Promise<void> {
   await db.query(
-    "UPDATE listing SET last_check = NOW(), active = true WHERE id_extern = $1",
+    `UPDATE listing SET last_check = NOW(), active = ${SEEN_ACTIVE} WHERE id_extern = $1`,
     [idExtern],
   );
 }
@@ -171,5 +177,5 @@ export async function updateApartmentFromAd(
 
 /** Marks a row seen today without touching its price. */
 export async function markSeen(db: Queryable, id: number): Promise<void> {
-  await db.query("UPDATE listing SET last_check = NOW(), active = true WHERE id = $1", [id]);
+  await db.query(`UPDATE listing SET last_check = NOW(), active = ${SEEN_ACTIVE} WHERE id = $1`, [id]);
 }

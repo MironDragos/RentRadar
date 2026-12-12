@@ -1,6 +1,15 @@
 import { isCurrency, toEur, type Currency } from "../config/currency.js";
 import { normalizeHouseNumber, normalizePlace, normalizeStreet, normalizeZone } from "./normalize.js";
 
+/** A daily rent under this (€) is an hourly price or bait (5, 7.50, 10 € seen; median ~35-40 €). */
+export const MIN_DAILY_RENT = 15;
+/**
+ * Monthly rent of a flat or room above this many €/m² is a typo or bait. Live data
+ * 2026-12-10: p99.9 = 43.5 €/m² (premium Centru flats at 35-44), next ones 55-80 (a 90 m² flat
+ * at 7,000 €, a 20 m² room at 4,000 €).
+ */
+export const MAX_MONTHLY_RENT_PER_M2 = 50;
+
 export const OFFER_TYPES = ["Vând", "De închiriat lunar", "De închiriat pe zi"];
 
 /** Fields every 999.md listing has, apartment or house. */
@@ -27,7 +36,12 @@ const IMAGE_FILE = /^[\w-]+\.(jpe?g|png|webp)$/i;
 function parseImages(a: any): string[] {
   const v = a.images?.value;
   if (!Array.isArray(v)) return [];
-  return v.filter((f: unknown) => typeof f === "string" && IMAGE_FILE.test(f)).slice(0, MAX_IMAGES);
+  // Older ads (posted around 2021) carry "abc.jpg?metadata=%7B…%7D": keep the file name.
+  return v
+    .filter((f: unknown): f is string => typeof f === "string")
+    .map((f) => f.split("?")[0]!)
+    .filter((f) => IMAGE_FILE.test(f))
+    .slice(0, MAX_IMAGES);
 }
 
 function parseMapPoint(a: any): { lat: number | null; lon: number | null } {

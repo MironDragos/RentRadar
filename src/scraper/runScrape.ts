@@ -3,7 +3,7 @@ import type { Listing } from "../types/listing.js";
 import { CATEGORIES, CATEGORY_KINDS, type Category } from "./categories.js";
 import type { ScrapeResult } from "./scrape.js";
 import type { SaveOutcome } from "../services/serviceListings.js";
-import { markInactiveSince, updateLastCheck } from "../repositories/repositoryListings.js";
+import { markInactiveSince, SEEN_ACTIVE, updateLastCheck } from "../repositories/repositoryListings.js";
 import { shouldMarkInactive } from "./runGuard.js";
 import { recordZoneStats } from "../stats/zoneStats.js";
 import type { ListedAd } from "./listPrice.js";
@@ -169,6 +169,12 @@ export async function runScrape(deps: RunDeps): Promise<RunSummary> {
         const failure = scraped as { reason: string; raw?: unknown };
         // The page was read, the ad just didn't pass: not due again for a week.
         await markScraped(db, idFromLink(link)!);
+        // A stored ad whose new price is junk: off the site, the deals and the price
+        // check. (We keep its old price; the list page marks it seen again tomorrow,
+        // its price differs, so it's re-read and retired again before the snapshot.)
+        if (failure.reason === "sanity_check") {
+          await db.query("UPDATE listing SET active = false WHERE id_extern = $1", [idFromLink(link)]);
+        }
         // An odd ad is harmless; anything else (no ad data, page format changed)
         // may mean the site is blocking us or changed, so the guard counts it.
         if (!isAdRejection(failure.reason)) siteFailure(link);
@@ -358,7 +364,7 @@ async function knownAds(db: Pool, ids: string[]): Promise<Map<string, KnownAd>> 
 async function markListedSeen(db: Pool, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await db.query(
-    `UPDATE listing SET last_check = NOW(), active = true
+    `UPDATE listing SET last_check = NOW(), active = ${SEEN_ACTIVE}
      WHERE id_extern = ANY($1)
         OR id IN (SELECT canonical_id FROM listing
                   WHERE id_extern = ANY($1) AND canonical_id IS NOT NULL)`,
