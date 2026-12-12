@@ -200,7 +200,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("channel posts with the database
     await refresh();
     const { api, calls } = fakeChannel();
     const o = { today, day: "mon" as const, dryRun: false, chat: "@rentradar_md", verify: noCheck, log: () => {} };
-    expect(await runChannelPost(pool, api, o)).toBe("posted");
+    expect((await runChannelPost(pool, api, o)).status).toBe("posted");
     expect(calls.map((c) => c.method)).toEqual(["sendMediaGroup"]);
     const media = calls[0]!.payload.media;
     expect(media).toHaveLength(3);
@@ -212,8 +212,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("channel posts with the database
     expect(saved).toEqual([{ posted_on: today, kind: "rent", message_id: 500, listing_ids: expect.arrayContaining(ids) }]);
 
     calls.length = 0;
-    expect(await runChannelPost(pool, api, o)).toBe("skipped"); // already posted today
-    expect(await runChannelPost(pool, api, { ...o, day: "thu" })).toBe("skipped"); // nothing on Thursdays
+    expect((await runChannelPost(pool, api, o)).status).toBe("skipped"); // already posted today
+    expect((await runChannelPost(pool, api, { ...o, day: "thu" })).status).toBe("skipped"); // nothing on Thursdays
     expect(calls).toEqual([]);
   });
 
@@ -228,9 +228,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("channel posts with the database
     const { api, calls } = fakeChannel();
     const gone: Verify = async (l) => (l.link.endsWith(String((await pool.query("SELECT id_extern FROM listing WHERE id = $1", [a])).rows[0].id_extern)) ? "gone" : "ok");
     const o = { today, day: "fri" as const, dryRun: false, chat: "@c", verify: gone, log: () => {} };
-    expect(await runChannelPost(pool, api, o)).toBe("skipped");
+    expect((await runChannelPost(pool, api, o)).status).toBe("skipped");
     const lines: string[] = [];
-    expect(await runChannelPost(pool, null, { ...o, dryRun: true, verify: noCheck, log: (l) => lines.push(l) })).toBe("printed");
+    expect((await runChannelPost(pool, null, { ...o, dryRun: true, verify: noCheck, log: (l) => lines.push(l) })).status).toBe("printed");
     expect(lines.join("\n")).toContain("[media group: 3 photos]");
     expect(calls).toEqual([]);
     expect((await pool.query("SELECT count(*)::int AS n FROM tg_channel_post")).rows[0].n).toBe(0);
@@ -248,7 +248,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("channel posts with the database
     await good("Buiucani", 2, { price: 390 });
     await refresh();
     const { api, calls } = fakeChannel();
-    expect(await runChannelPost(pool, api, { today, day: "sat", dryRun: false, chat: "@c", verify: noCheck, log: () => {} })).toBe("posted");
+    expect((await runChannelPost(pool, api, { today, day: "sat", dryRun: false, chat: "@c", verify: noCheck, log: () => {} })).status).toBe("posted");
     expect(calls.map((c) => c.method)).toEqual(["sendMessage"]);
     const text: string = calls[0]!.payload.text;
     expect(text).toContain("<b>1 cameră / 1 комната</b>\nCentru: 400 €\nBotanica: 400 €\nCiocana: 400 €");

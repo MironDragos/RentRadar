@@ -52,4 +52,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("listing_card snapshot", () => {
     const r = await pool.query(`SELECT relrowsecurity FROM pg_class WHERE relname = 'listing_card'`);
     expect(r.rows[0].relrowsecurity).toBe(true);
   });
+
+  it("builds the same rows as the old DELETE + INSERT + UPDATE refresh (023)", async () => {
+    // Enough similar flats for a price check (n >= 5), plus a rent and a house.
+    for (let i = 0; i < 9; i++) await seed(pool, { price: 60000 + i * 3000, m2: 50 + i, images: [`p${i}.jpg`] });
+    await seed(pool, { price: 400, m2: 45, offer: "De închiriat lunar" });
+    await seed(pool, { price: 120000, m2: 150, kind: "house" });
+    await pool.query("SELECT refresh_listing_card()");
+    const rows = async () => (await pool.query("SELECT to_jsonb(c) AS r FROM listing_card c ORDER BY id")).rows.map((x) => x.r);
+    const swapped = await rows();
+    expect(swapped.some((r: any) => r.sim_n !== null)).toBe(true);
+    // The 022 way, on the live table.
+    await pool.query(`DELETE FROM listing_card;
+      INSERT INTO listing_card SELECT *, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM listing_enriched
+        WHERE active OR last_check >= CURRENT_DATE - 30 OR (canonical_id IS NULL AND first_seen >= CURRENT_DATE - 90);
+      SELECT refresh_listing_similar();`);
+    expect(swapped).toEqual(await rows());
+  });
+
+  it("swaps in a new table with its indexes and leaves nothing behind (023)", async () => {
+    const oid = async () => (await pool.query("SELECT 'public.listing_card'::regclass::oid AS o")).rows[0].o;
+    const before = await oid();
+    await pool.query("SELECT refresh_listing_card()");
+    expect(await oid()).not.toBe(before);
+    const idx = await pool.query("SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'listing_card' ORDER BY 1");
+    expect(idx.rows.map((r) => r.indexname)).toEqual([
+      "listing_card_browse", "listing_card_canonical", "listing_card_id", "listing_card_images", "listing_card_similar",
+    ]);
+    const left = await pool.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'card_build'");
+    expect(left.rows[0].n).toBe(0);
+    // The caller's search_path is untouched.
+    expect((await pool.query("SHOW search_path")).rows[0].search_path).not.toMatch(/card_build/);
+  });
 });

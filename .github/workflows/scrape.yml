@@ -1,8 +1,17 @@
 name: Daily Scrape
 on:
+  # Started every night by the Vercel cron (GET /cron/scrape, 01:00 UTC) through
+  # workflow_dispatch with auto=true. GitHub's own schedule drifts by hours, so it
+  # is only a fallback: an automatic run skips itself if a scrape already started
+  # in the last 20 hours (SKIP_IF_RECENT_HOURS in src/index.ts).
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      auto:
+        description: "Skip if a scrape already started in the last 20 hours (set by the Vercel cron)"
+        required: false
+        default: "false"
 
 # Never run two scrapes at once (a manual run overlapping the nightly one
 # halves both and hammers 999.md). A second run waits for the first.
@@ -13,7 +22,7 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # Incremental runs take ~1-1.5 h. The script stops reading at 300 min on its
+    # Incremental runs take ~1-3 h. The script stops reading at 300 min on its
     # own (SCRAPE_DEADLINE_MIN) so it always finishes; this is the hard stop.
     timeout-minutes: 340
     steps:
@@ -25,6 +34,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run scrape
         env:
+          SKIP_IF_RECENT_HOURS: ${{ (github.event_name == 'schedule' || github.event.inputs.auto == 'true') && '20' || '' }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CONTACT: ${{ vars.TG_CONTACT }}
