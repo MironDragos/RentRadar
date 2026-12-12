@@ -24,14 +24,14 @@ export function per(t: Dict, offer: Offer): string {
   return offer === "De închiriat lunar" ? t.common.perMonth : offer === "De închiriat pe zi" ? t.common.perNight : "";
 }
 
-export function roomsLabel(lang: Lang, t: Dict, rooms: number | null | undefined): string {
-  if (rooms === 0) return t.common.studio;
+export function roomsLabel(lang: Lang, t: Dict, rooms: number | null | undefined, studio?: boolean | null): string {
+  if (rooms === 0 || studio) return t.common.studio;
   if (!rooms) return t.common.kind.apartment;
   return `${rooms} ${plural(lang, rooms, t.common.rooms)}`;
 }
 
 type Facts = {
-  property_kind: string; rooms?: number | null; m2?: number | null; land_area?: number | null;
+  property_kind: string; rooms?: number | null; studio?: boolean | null; m2?: number | null; land_area?: number | null;
   zone?: string | null; street?: string | null;
 };
 
@@ -45,14 +45,14 @@ export function facts(lang: Lang, t: Dict, x: Facts): string {
   if (isHouse(x.property_kind)) {
     return [kindWord(t, x.property_kind), m2, x.land_area ? fmt(t.common.land, { n: ari(x.land_area) }) : ""].filter(Boolean).join(" · ");
   }
-  if (x.property_kind === "room") return [t.common.kind.room, m2].filter(Boolean).join(" · ");
-  return [roomsLabel(lang, t, x.rooms), m2].filter(Boolean).join(" · ");
+  if (x.property_kind === "room" && !x.studio) return [t.common.kind.room, m2].filter(Boolean).join(" · ");
+  return [roomsLabel(lang, t, x.rooms, x.studio), m2].filter(Boolean).join(" · ");
 }
 
 /** "Apartament, 2 camere, 65 m²" (headings and page titles). */
 export function title(lang: Lang, t: Dict, x: Facts): string {
   if (isHouse(x.property_kind) || x.property_kind === "room") return facts(lang, t, x).replaceAll(" · ", ", ");
-  const rooms = x.rooms === 0 ? t.common.studio : x.rooms ? `${x.rooms} ${plural(lang, x.rooms, t.common.rooms)}` : "";
+  const rooms = x.rooms === 0 || x.studio ? t.common.studio : x.rooms ? `${x.rooms} ${plural(lang, x.rooms, t.common.rooms)}` : "";
   return [t.common.kind.apartment, rooms, x.m2 ? `${num(x.m2)} m²` : ""].filter(Boolean).join(", ");
 }
 

@@ -22,8 +22,18 @@ export const SAVING = `CASE WHEN sim_median IS NULL THEN NULL
   WHEN offer_type = 'Vând' THEN round(sim_median * m2 - price, -2)
   ELSE round(sim_median - price) END`;
 
+/**
+ * Old ads go after fresh ones in the default orders (site "newest", bot deals), never hidden:
+ * first seen over STALE_DAYS ago (with its reposts and copies: first_seen is the earliest), or
+ * posted again STALE_REPOSTS+ times. Explicit sorts (price, discount, …) ignore it.
+ */
+export const STALE_DAYS = 60;
+export const STALE_REPOSTS = 3;
+export const staleSql = (t = "") =>
+  `(coalesce(${t}first_seen < CURRENT_DATE - ${STALE_DAYS}, false) OR coalesce(${t}repost_count, 0) >= ${STALE_REPOSTS})`;
+
 export const SORTS: Record<string, string> = {
-  newest: "first_seen DESC NULLS LAST, id DESC",
+  newest: `${staleSql()}, first_seen DESC NULLS LAST, id DESC`,
   price_asc: "price ASC, id DESC",
   price_desc: "price DESC, id DESC",
   ppm_asc: "price_per_m2 ASC NULLS LAST, id DESC",
@@ -198,7 +208,7 @@ export function buildWhere(f: ListingFilters, skip: { zones?: boolean; city?: bo
 }
 
 /** Columns every list endpoint returns for a listing card. */
-export const CARD_COLUMNS = `id, offer_type, property_kind, price, price_per_m2, m2, rooms, floor,
+export const CARD_COLUMNS = `id, offer_type, property_kind, price, price_per_m2, m2, rooms, studio, floor,
   total_floors, land_area, levels, zone, city, images[1] AS thumb, discount_pct, zone_avg_price_m2,
   last_drop_amount, to_char(last_drop_date, 'YYYY-MM-DD') AS last_drop_date, repost_count,
   to_char(first_seen, 'YYYY-MM-DD') AS first_seen, active,

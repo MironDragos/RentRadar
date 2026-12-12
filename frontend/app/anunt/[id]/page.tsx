@@ -17,6 +17,8 @@ import MiniMap from "./MiniMap";
 import JsonLd from "../../components/JsonLd";
 import { SITE_URL, pageMeta } from "../../lib/seo";
 import ShareButton from "./ShareButton";
+import GroupTextButton from "./GroupTextButton";
+import { groupText } from "../../lib/groupText";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -90,12 +92,12 @@ export default async function ListingPage({ params }: Props) {
   const events = story(lang, t, x, history, reposts.length);
   const unit = isSale(x.offer_type) ? t.common.perM2 : suffix;
   const money = (n: number) => (isSale(x.offer_type) ? eur(n) : eur(n));
-  const similarWhat = isHouse(x.property_kind) ? t.common.kind[x.property_kind as "house"] ?? t.common.kind.house : roomsLabel(lang, t, x.rooms);
+  const similarWhat = isHouse(x.property_kind) ? t.common.kind[x.property_kind as "house"] ?? t.common.kind.house : roomsLabel(lang, t, x.rooms, x.studio);
 
   const facts: [string, string][] = [
     [t.listing.f.type, (t.common.kind as Record<string, string>)[x.property_kind] ?? t.common.kind.apartment],
     [t.listing.f.offer, t.listing.offer[OFFER_KEY[x.offer_type] ?? "sale"]],
-    ...(x.rooms !== null && !isHouse(x.property_kind) ? [[t.listing.f.rooms, x.rooms === 0 ? t.common.studio : String(x.rooms)] as [string, string]] : []),
+    ...(x.rooms !== null && !isHouse(x.property_kind) ? [[t.listing.f.rooms, x.rooms === 0 || x.studio ? t.common.studio : String(x.rooms)] as [string, string]] : []),
     ...(x.m2 ? [[t.listing.f.area, `${num(x.m2)} m²`] as [string, string]] : []),
     ...(x.floor ? [[t.listing.f.floor, x.total_floors ? fmt(t.listing.floorVal, { f: x.floor, t: x.total_floors }) : String(x.floor)] as [string, string]] : []),
     ...(x.housing_type ? [[t.listing.f.building, buildingWord(t, x.housing_type)] as [string, string]] : []),
@@ -248,6 +250,7 @@ export default async function ListingPage({ params }: Props) {
               <SaveButton id={x.id} withLabel className="w-full" />
               <ShareButton title={what} />
             </div>
+            {x.active && <GroupTextButton ro={groupText("ro", x)} ru={groupText("ru", x)} />}
           </div>
         </aside>
       </div>

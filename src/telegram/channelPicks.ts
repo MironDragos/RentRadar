@@ -39,7 +39,7 @@ export const priceBand = (svc: PostSvc, price: number) =>
   price <= PRICE_BANDS[svc][0] ? 0 : price <= PRICE_BANDS[svc][1] ? 1 : 2;
 
 /** studio / 1 / 2 / 3+ */
-export const roomsBucket = (r: { property_kind: string; rooms: number | null }) =>
+export const roomsBucket = (r: { property_kind: string; rooms: number | null; studio?: boolean | null }) =>
   isStudioRow(r) ? "studio" : (r.rooms ?? 0) >= 3 ? "3+" : String(r.rooms);
 
 /**

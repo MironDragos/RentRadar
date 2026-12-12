@@ -78,6 +78,8 @@ export const ru: Dict = {
     perM2: "{v} за м²",
     retiredNote: "Объявление снято{d}.", lastSeen: " (последний раз видели {d})",
     map: "На карте", share: "Поделиться", copied: "Ссылка скопирована",
+    groupText: "Текст для групп аренды", groupCopyRo: "Копировать RO", groupCopyRu: "Копировать RU",
+    groupCopied: "Текст скопирован", groupCopyFailed: "Не удалось скопировать",
     metaDesc: "{what}, {zone}. Цена в сравнении с похожими объявлениями и история цены.",
     notFound: "Объявление не найдено", notFoundBody: "Возможно, его удалили или ссылка неверна.",
   },

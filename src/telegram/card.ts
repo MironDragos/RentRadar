@@ -12,6 +12,8 @@ export type CardRow = {
   id: number;
   offer_type: string;
   property_kind: string;
+  /** Garsonieră flag (025); see isStudioRow. */
+  studio?: boolean;
   kind_group: string;
   zone: string | null;
   rooms: number | null;
@@ -66,7 +68,7 @@ export const cheapNewSql = (a: string) =>
 
 /** What a card needs from listing_card, for the row aliased c. */
 export const CARD_SQL = `
-  c.id, c.offer_type, c.property_kind, c.kind_group, c.zone, c.rooms,
+  c.id, c.offer_type, c.property_kind, c.kind_group, c.zone, c.rooms, c.studio,
   c.m2::float AS m2, c.price::float AS price, c.price_per_m2::float AS price_per_m2,
   c.floor, c.total_floors, c.land_area::float AS land_area, c.link, c.images, c.active, c.verdict,
   c.sim_median::float AS sim_median, c.sim_diff_pct::float AS sim_diff_pct, c.sim_n, c.sim_scope,
@@ -144,9 +146,9 @@ export async function cheaperSimilar(db: Pool, card: CardRow, limit = 3): Promis
 export const unit = (r: CardRow, d: Dict) =>
   r.offer_type === "De închiriat pe zi" ? d.card.perDay : isRent(r.offer_type) ? d.card.perMonth : "€";
 
-/** A studio, as STUDIO_SQL counts it: an "O cameră" ad or a flat marked "Garsonieră". */
-export const isStudioRow = (r: { property_kind: string; rooms: number | null }) =>
-  r.property_kind === "room" || (r.property_kind === "apartment" && r.rooms === 0);
+/** A studio, as STUDIO_SQL counts it: an "O cameră" ad, a flat marked "Garsonieră", or flagged by the scraper. */
+export const isStudioRow = (r: { property_kind: string; rooms: number | null; studio?: boolean | null }) =>
+  r.property_kind === "room" || (r.property_kind === "apartment" && (r.rooms === 0 || !!r.studio));
 
 /** "Apartament cu 2 camere" / "Garsonieră" / "Casă" */
 export function what(r: CardRow, d: Dict, lang: Lang): string {

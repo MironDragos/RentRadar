@@ -14,6 +14,7 @@ import { change30d, SECTOR_MIN } from "../stats/trend.js";
 import { notJunk } from "../stats/zoneStats.js";
 import { esc, num } from "./format.js";
 import { fmt, plural, zoneName, type Dict, type Lang } from "./i18n/index.js";
+import { toEur } from "../config/currency.js";
 import { PRICE_BUCKETS, STUDIO, STUDIO_SQL, ZONES, priceToken, type SearchState, type Svc } from "./search.js";
 
 /** budget: bucket number (1–4); amount: a typed "up to" amount, used instead of the bucket (budget 0). */
@@ -56,10 +57,13 @@ export const sectorSearch = (s: BudgetState, zone: number): SearchState =>
  * Only the amount and a currency or thousands word: anything else is not an amount.
  */
 export function parseAmount(text: string): number | null {
-  const m = /^\s*(\d{1,3}(?:[ .\u00a0]\d{3})+|\d+)\s*(k|mii|тыс\.?|тысяч)?\s*(€|eur|euro|евро)?\s*$/i.exec(text);
+  const m = /^\s*(\d{1,3}(?:[ .\u00a0]\d{3})+|\d+)\s*(k|mii|тыс\.?|тысяч)?\s*(€|eur|euro|евро|lei|mdl|лей|\$|usd)?\s*$/i.exec(text);
   if (!m) return null;
   const n = Number(m[1]!.replace(/[ .\u00a0]/g, "")) * (m[2] ? 1000 : 1);
-  return n > 0 ? n : null;
+  // Lei and dollars are converted: budgets and prices are in €.
+  const cur = /lei|mdl|лей/i.test(m[3] ?? "") ? "MDL" : /\$|usd/i.test(m[3] ?? "") ? "USD" : "EUR";
+  const eur = Math.round(toEur(n, cur));
+  return eur > 0 ? eur : null;
 }
 
 /** Amounts that make sense per service; outside them the bot asks again. */
@@ -84,7 +88,7 @@ const roomsGroups = (s: BudgetState) =>
 /** A rooms choice means a flat with exactly that many rooms; a studio also takes "O cameră" ads. */
 const roomsWhere = (s: BudgetState) =>
   s.svc === "h" || s.rooms === 0 ? "true" : s.rooms === STUDIO ? STUDIO_SQL()
-    : `property_kind = 'apartment' AND ${s.rooms === 4 ? "rooms >= 4" : `rooms = ${s.rooms}`}`;
+    : `property_kind = 'apartment' AND ${s.rooms === 4 ? "rooms >= 4" : `rooms = ${s.rooms}`}${s.rooms === 1 ? " AND NOT studio" : ""}`;
 
 export type Sector = {
   zone: string;
