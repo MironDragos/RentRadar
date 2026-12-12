@@ -41,4 +41,20 @@ describe("search from typed text", () => {
   it("leaves ordinary messages alone", () => {
     for (const t of ["salut", "ceva oarecare", "mulțumesc!", "привет", "ok"]) expect(searchFromText(t), t).toBeNull();
   });
+
+  it("reads price ranges, minimums, lei and dollars (Dec 12 bug: «300-400» meant «up to 300»)", () => {
+    const p = (t: string) => { const s = searchFromText(t)!; return [s.svc, s.min, s.amount]; };
+    expect(p("chirie 300-400 euro")).toEqual(["r", 300, 400]);
+    expect(p("chirie între 300 și 400")).toEqual(["r", 300, 400]);
+    expect(p("de la 300 la 400 euro chirie")).toEqual(["r", 300, 400]);
+    expect(p("снять двушку от 300 до 450 евро")).toEqual(["r", 300, 450]);
+    expect(p("chirie botanica de la 400 euro")).toEqual(["r", 400, undefined]);
+    expect(p("больше 500 евро аренда")).toEqual(["r", 500, undefined]);
+    expect(p("chirie botanica 8000 lei")).toEqual(["r", undefined, 400]);
+    expect(p("chirie 10 mii lei")).toEqual(["r", undefined, 500]);
+    expect(p("pe zi 600 lei")).toEqual(["d", undefined, 30]);
+    expect(p("cumpar 2 camere 1.200.000 lei")).toEqual(["s", undefined, 60000]);
+    expect(p("chirie 400$")).toEqual(["r", undefined, 342]);
+    expect(p("chirie 2 camere botanica pana la 400 euro")).toEqual(["r", undefined, 400]);
+  });
 });

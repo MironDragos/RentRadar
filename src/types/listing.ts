@@ -34,6 +34,8 @@ export type Listing = {
   property_kind: PropertyKind;
   /** Photo file names on 999.md's image server (first = cover). */
   images: string[];
+  /** A garsonieră (studio): see isStudio in src/scraper/parse.ts. Missing = false. */
+  studio?: boolean;
   /** Map point; null when the ad has none or 999.md marks it invalid. */
   lat: number | null;
   lon: number | null;

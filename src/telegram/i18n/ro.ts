@@ -135,6 +135,7 @@ export const ro = {
     rooms4: "4+ camere",
     anyPrice: "orice preț",
     upTo: "până la {price}",
+    from: "de la {price}",
     intro:
       "Îți arăt doar ofertele cu preț bun: mai ieftine decât locuințele asemănătoare. " +
       "Poți alege zona, camerele și prețul, sau vezi direct ofertele.",

@@ -1,6 +1,7 @@
 // Typed text → a prefilled "Caută acum": "2 camere Botanica 400", "снять двушку на Ботанике
 // до 450 евро". Reads the service, rooms, sectors and an "up to" price; anything the text
 // doesn't say stays "any". Text with none of these is not a search (null).
+import { toEur, type Currency } from "../config/currency.js";
 import { AMOUNT_RANGE } from "./budget.js";
 import { STUDIO, ZONES, type SearchState, type Svc } from "./search.js";
 
@@ -42,6 +43,41 @@ const OWNER = new RegExp(
   `${START}(dau in chirie|vreau sa vand|cat sa cer|apartamentul meu|сдаю|сдать|сдам|продаю|продать|сколько просить|моя квартира)`,
 );
 
+/** "1.200.000", "45 000", "400", with "k" / "mii" / "тыс" for thousands. */
+const NUM = "(\\d{1,3}(?:[ .\u00a0]\\d{3})+|\\d+)\\s*(k\\b|mii|тыс\\w*)?";
+const toNum = (n: string, k?: string) => Number(n.replace(/[ .\u00a0]/g, "")) * (k ? 1000 : 1);
+
+/** Lei or dollars in the text; euro otherwise (what most people mean, and what we store). */
+function currencyOf(s: string): Currency {
+  if (/(?<![a-zа-я])(lei|leu|mdl|лей|лея)(?![a-zа-я])/.test(s)) return "MDL";
+  if (/\$|(?<![a-zа-я])(usd|dolari|dolar|доллар\w*|долл)/.test(s)) return "USD";
+  return "EUR";
+}
+
+/** Words before a number that make it a lower bound: "de la 300", "peste 300", "от 300", "больше 300". */
+const FROM = new RegExp(`${START}(de la|peste|minim|minimum|incepand de la|от|больше|свыше|не меньше|не дешевле)\\s*$`);
+
+/**
+ * The price a text asks for, in €: "până la 400" (max), "de la 400" (min), "300-400",
+ * "între 300 și 400", "de la 300 la 400", "от 300 до 450" (both). Lei and $ are converted.
+ */
+export function readPrice(s: string): { min?: number; max?: number } {
+  const nums = [...s.matchAll(new RegExp(NUM, "g"))];
+  if (!nums.length) return {};
+  const cur = currencyOf(s);
+  const eur = (m: RegExpMatchArray) => Math.round(toEur(toNum(m[1]!, m[2]), cur));
+  const [a, b] = nums;
+  if (b) {
+    // Two numbers joined by "-", "–", "si"/"și", "la", "pana la", "до": a range.
+    const between = s.slice(a!.index! + a![0].length, b.index!);
+    if (/^\s*(-|–|—|si|и|la|pana la|до|по)\s*$/.test(between)) {
+      const [lo, hi] = [eur(a!), eur(b)].sort((x, y) => x - y);
+      return { min: lo, max: hi };
+    }
+  }
+  return FROM.test(s.slice(0, a!.index!)) ? { min: eur(a!) } : { max: eur(a!) };
+}
+
 export function ownerIntent(text: string): boolean {
   return OWNER.test(norm(text));
 }
@@ -77,8 +113,8 @@ export function readSearch(text: string): { state: SearchState; full: boolean } 
     s = s.replace(m[0], " "); // "telecentru" must not count as "centru" too
   }
 
-  const num = /(\d{1,3}(?:[ . ]\d{3})+|\d+)\s*(k\b|mii|тыс\w*)?/.exec(s);
-  const amount = num ? Number(num[1]!.replace(/[ . ]/g, "")) * (num[2] ? 1000 : 1) : null;
+  const price = readPrice(s);
+  const amount = price.max ?? price.min ?? null;
 
   const house = HOUSE.test(s);
   const buy = BUY.test(s);
@@ -87,16 +123,18 @@ export function readSearch(text: string): { state: SearchState; full: boolean } 
   // No service word: a sale-sized price means buying a flat, otherwise monthly rent.
   const service: Svc = svc ?? (amount !== null && amount >= AMOUNT_RANGE.s[0] ? "s" : "r");
 
-  const [min, max] = AMOUNT_RANGE[service];
-  const fits = amount !== null && amount >= min && amount <= max;
+  const [lo, hi] = AMOUNT_RANGE[service];
+  const ok = (n: number | undefined): n is number => n !== undefined && n >= lo && n <= hi;
+  const fits = ok(price.max) || ok(price.min);
   const state: SearchState = {
     svc: service,
     zones,
     rooms: service === "h" ? 0 : rooms,
     price: 0,
-    amount: fits ? amount : undefined,
+    amount: ok(price.max) ? price.max : undefined,
+    ...(ok(price.min) ? { min: price.min } : {}),
     page: 0,
   };
-  const filters = !!(zones || state.rooms || state.amount);
+  const filters = !!(zones || state.rooms || state.amount || state.min);
   return { state, full: (svc !== null || fits) && filters };
 }

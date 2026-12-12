@@ -38,14 +38,34 @@ export type ParseResult =
 const STUDIO_LAYOUT = 946;
 
 /**
- * A studio: 999.md has no studio value for "Număr de camere" (studios are posted as
- * "Apartament cu 1 cameră"); the optional "Compartimentare" field says "Garsonieră".
- * Only a 1-room apartment can be a studio: on a bigger flat the label is a mistake.
+ * "Compartimentare: Garsonieră": 999.md has no studio value for "Număr de camere" (studios are
+ * posted as "Apartament cu 1 cameră"); this optional field says it. Only a 1-room apartment
+ * can be a studio: on a bigger flat the label is a mistake. Stored as rooms 0.
  */
-function isStudio(a: any, rooms: { rooms: number; kind: string }): boolean {
+function hasStudioLayout(a: any, rooms: { rooms: number; kind: string }): boolean {
   if (rooms.kind !== "apartment" || rooms.rooms !== 1) return false;
   const layout = characteristic(a, "Compartimentare");
   return layout?.value === STUDIO_LAYOUT || /garsonier|гостинк/i.test(String(layout?.translated ?? ""));
+}
+
+/** Words for a studio in a description (RO and RU). "студи" + ending, so "студент" doesn't count. */
+export const STUDIO_WORDS = /garsonier|tip studio|(?<![\p{L}])studio(?![\p{L}])|гостинк|студи[яюиейё]/iu;
+
+/** The ad's description, every language it has, as one string. */
+export function description(a: any): string {
+  const v = a?.body?.value;
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") return Object.values(v).filter((x) => typeof x === "string").join("\n");
+  return "";
+}
+
+/**
+ * A garsonieră: a 1-room flat (or a single room, "O cameră") with the studio layout, or whose
+ * description calls it a studio. Bigger flats never are: a "studio" there is a kitchen-living room.
+ */
+export function isStudio(a: any, rooms: { rooms: number; kind: string }): boolean {
+  if (rooms.rooms !== 1) return false;
+  return hasStudioLayout(a, rooms) || STUDIO_WORDS.test(description(a));
 }
 
 function parseRooms(text: string): { rooms: number; kind: "apartment" | "room" } | null {
@@ -114,7 +134,8 @@ function parseOrFail(a: any): ParseResult {
     listing: {
       ...f,
       m2,
-      rooms: isStudio(a, rooms) ? 0 : rooms.rooms,
+      rooms: hasStudioLayout(a, rooms) ? 0 : rooms.rooms,
+      studio: isStudio(a, rooms),
       floor: parseFloor(floor.translated),
       land_area: null,
       levels: null,

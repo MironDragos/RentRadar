@@ -14,6 +14,19 @@ import { zoneName } from "../src/telegram/i18n/index.js";
 import { findCardById, headline } from "../src/telegram/card.js";
 
 describe("search state in button data", () => {
+  it("carries a typed range or minimum in the button data, and says it in the summary", () => {
+    for (const st of [{ amount: 400, min: 300 }, { min: 300 }, { amount: 20000, min: 15000 }]) {
+      const s = { ...fresh("r"), ...st, price: 0 };
+      const data = encodeSearch("l", s);
+      expect(data.length).toBeLessThanOrEqual(64);
+      expect(decodeSearch(data)).toEqual({ view: "l", state: s });
+    }
+    expect(summary({ ...fresh("r"), amount: 400, min: 300 }, ro, "ro")).toContain("300–400 €/lună");
+    expect(summary({ ...fresh("r"), min: 300 }, ro, "ro")).toContain("de la 300 €/lună");
+    expect(summary({ ...fresh("r"), min: 300 }, ru, "ru")).toContain("от 300");
+    expect(siteSearchUrl({ ...fresh("r"), amount: 400, min: 300 })).toContain("pret_min=300&pret_max=400");
+  });
+
   it("survives a round trip for every view, within Telegram's 64 bytes", () => {
     const s: SearchState = { svc: "s", zones: 127, rooms: 4, price: 4, page: 999 };
     for (const view of ["k", "z", "r", "p", "l"] as View[]) {
@@ -175,6 +188,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await refresh();
     const res = await findDeals(pool, fresh("r"));
     expect(res.rows.map((r) => [r.id, r.flagged])).toEqual([[clean, false], [flagged, true], [deeper, false]]);
+  });
+
+  it("puts old ads (first seen 60+ days ago, or reposted 3+ times) after fresh ones, same order otherwise", async () => {
+    await market();
+    const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const old = await rent({ price: 370, first_date: day(200) }); // −26%, but seen since spring
+    const fresh21 = await rent({ price: 395, first_date: day(10) }); // −21%
+    const fresh25 = await rent({ price: 375, first_date: day(10) }); // −25%
+    await refresh();
+    expect((await findDeals(pool, fresh("r"))).rows.map((r) => r.id)).toEqual([fresh25, fresh21, old]);
+  });
+
+  it("finds a flat the scraper flagged as a studio under Garsonieră, not under 1 room", async () => {
+    await market("Botanica", 1);
+    const flagged = await rent({ price: 380, rooms: 1 });
+    await pool.query("UPDATE listing SET studio = true WHERE id = $1", [flagged]);
+    await refresh();
+    expect((await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows.map((r) => r.id)).toEqual([flagged]);
+    expect((await findDeals(pool, { ...fresh("r"), rooms: 1 })).total).toBe(0);
+    const row = (await findDeals(pool, { ...fresh("r"), rooms: STUDIO })).rows[0]!;
+    expect(dealLine(1, row, ro, "ro")).toContain("garsonieră");
+  });
+
+  it("filters on a typed price range and a typed minimum", async () => {
+    await market();
+    const a = await rent({ price: 390 });
+    const b = await rent({ price: 330 });
+    await refresh();
+    const ids = async (st: object) => (await findDeals(pool, { ...fresh("r"), ...st })).rows.map((r) => r.id).sort();
+    expect(await ids({ min: 350 })).toEqual([a]);
+    expect(await ids({ amount: 350 })).toEqual([b]);
+    expect(await ids({ min: 300, amount: 400 })).toEqual([a, b].sort());
+    expect(await ids({ min: 340, amount: 380 })).toEqual([]);
   });
 
   it("counts copies the nightly grouping missed once, but not different flats at the same price", async () => {

@@ -5,6 +5,7 @@
 // Every button carries the state it leads to, so nothing is stored per chat.
 import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
+import { staleSql } from "../api/listingFilters.js";
 import { slugify } from "../api/slug.js";
 import { CARD_SQL, DROPS_JOIN, cheapNewSql, isStudioRow, reusedPhotosSql, unit, type CardRow } from "./card.js";
 import { esc, num, SITE_URL } from "./format.js";
@@ -27,13 +28,17 @@ export type SearchState = {
   price: number;
   /** A typed "up to" amount (€, €/month, €/day); replaces the bucket when set. */
   amount?: number;
+  /** A typed "from" amount, same unit: "de la 300", "300-400 €", "от 300 до 450". */
+  min?: number;
   page: number;
 };
 
 /** Button-data value for a studio; 0 already means "any rooms". */
 export const STUDIO = 5;
 /** A studio: a flat marked "Garsonieră" (rooms 0) or an "O cameră" ad (property_kind room). */
-export const STUDIO_SQL = (t = "") => `(${t}property_kind = 'room' OR (${t}property_kind = 'apartment' AND ${t}rooms = 0))`;
+/** A garsonieră: an "O cameră" ad, a flat marked "Garsonieră" (rooms 0), or one the scraper flagged (studio, 025). */
+export const STUDIO_SQL = (t = "") =>
+  `(${t}property_kind = 'room' OR (${t}property_kind = 'apartment' AND (${t}rooms = 0 OR ${t}studio)))`;
 
 /**
  * Caută acum shows only listings at least this much under similar ones (%), so
@@ -63,15 +68,19 @@ export const PAGE_SIZE = 5;
 
 export const fresh = (svc: Svc): SearchState => ({ svc, zones: 0, rooms: 0, price: 0, page: 0 });
 
-/** The price part of button data: a bucket number, or "a<amount>" for a typed amount. */
-export const priceToken = (price: number, amount?: number) => (amount ? `a${amount}` : String(price));
+/**
+ * The price part of button data: a bucket number, "a<amount>" for a typed "up to",
+ * "m<min>" for a typed "from", "a<amount>m<min>" for a typed range.
+ */
+export const priceToken = (price: number, amount?: number, min?: number) =>
+  amount || min ? `${amount ? `a${amount}` : ""}${min ? `m${min}` : ""}` : String(price);
 
 export function encodeSearch(view: View, s: SearchState): string {
-  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount)}:${s.page}`;
+  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount, s.min)}:${s.page}`;
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{2,8}):(\d{1,4})$/.exec(data);
+  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{1,8}(?:m\d{1,8})?|m\d{1,8}):(\d{1,4})$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
@@ -81,10 +90,17 @@ export function decodeSearch(data: string): { view: View; state: SearchState } |
     view: m[1] as View,
     state: {
       svc, zones, rooms: svc === "h" ? 0 : Number(m[4]),
-      ...(m[5]!.startsWith("a") ? { price: 0, amount: Number(m[5]!.slice(1)) } : { price: Number(m[5]) }),
+      ...(/^[am]/.test(m[5]!) ? typedPrice(m[5]!) : { price: Number(m[5]) }),
       page: Number(m[6]),
     },
   };
+}
+
+/** "a450" / "m300" / "a450m300" → the typed amounts. */
+function typedPrice(token: string): { price: 0; amount?: number; min?: number } {
+  const a = /a(\d+)/.exec(token);
+  const m = /m(\d+)/.exec(token);
+  return { price: 0, ...(a ? { amount: Number(a[1]) } : {}), ...(m ? { min: Number(m[1]) } : {}) };
 }
 
 export const toggleZone = (mask: number, i: number) => mask ^ (1 << i);
@@ -112,9 +128,11 @@ export function searchWhere(s: SearchState): { sql: string; params: unknown[] } 
     where.push("c.property_kind = 'apartment'");
     if (s.rooms === 4) where.push("c.rooms >= 4");
     else add("c.rooms = ?", s.rooms);
+    if (s.rooms === 1) where.push("NOT c.studio"); // studios have their own button
   }
   const max = maxPrice(s);
   if (max) add("c.price <= ?", max);
+  if (s.min) add("c.price >= ?", s.min);
   return { sql: where.join(" AND "), params };
 }
 
@@ -151,7 +169,8 @@ export type Deal = CardRow & { flagged: boolean };
 /**
  * One page of deals: believable discounts (down to −30%) first, biggest first,
  * then deeper ones, closest first. Inside each 10-point band, listings with a
- * warning signal (reused photos, new and very cheap) go last.
+ * warning signal (reused photos, new and very cheap) go last. Old ads (staleSql:
+ * first seen 60+ days ago or reposted 3+ times) come after all fresh ones, same order.
  */
 export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[]; total: number }> {
   const q = dealsSql(s);
@@ -160,19 +179,20 @@ export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[
     db.query(
       `WITH ids AS (${q.sql}),
        f AS MATERIALIZED (
-         SELECT c.id, c.sim_diff_pct AS pct, (${reusedPhotosSql("c")} OR ${cheapNewSql("c")}) AS flagged
+         SELECT c.id, c.sim_diff_pct AS pct, (${reusedPhotosSql("c")} OR ${cheapNewSql("c")}) AS flagged,
+           ${staleSql("c.")} AS stale
          FROM listing_card c JOIN ids USING (id)
        ),
        page AS (
-         SELECT id, flagged FROM f
-         ORDER BY (pct <= ${DEEP_DISCOUNT}),
+         SELECT id, flagged, stale FROM f
+         ORDER BY stale, (pct <= ${DEEP_DISCOUNT}),
            CASE WHEN pct > ${DEEP_DISCOUNT} THEN floor(pct / 10) ELSE -floor(pct / 10) END,
            flagged, CASE WHEN pct > ${DEEP_DISCOUNT} THEN pct ELSE -pct END, id
          LIMIT $${n + 1} OFFSET $${n + 2}
        )
        SELECT ${CARD_SQL}, false AS was_copy, page.flagged
        FROM page JOIN listing_card c ON c.id = page.id ${DROPS_JOIN}
-       ORDER BY (c.sim_diff_pct <= ${DEEP_DISCOUNT}),
+       ORDER BY page.stale, (c.sim_diff_pct <= ${DEEP_DISCOUNT}),
          CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN floor(c.sim_diff_pct / 10) ELSE -floor(c.sim_diff_pct / 10) END,
          page.flagged, CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN c.sim_diff_pct ELSE -c.sim_diff_pct END, c.id`,
       [...q.params, PAGE_SIZE, s.page * PAGE_SIZE],
@@ -188,6 +208,7 @@ export function siteSearchUrl(s: SearchState): string {
   if (s.zones) q.push(`zona=${zoneNames(s.zones).map(slugify).join(",")}`);
   if (s.rooms && s.rooms !== STUDIO) q.push(`camere=${s.rooms}`);
   const max = maxPrice(s);
+  if (s.min) q.push(`pret_min=${s.min}`);
   if (max) q.push(`pret_max=${max}`);
   return `${SITE_URL}/cauta?${q.join("&")}`;
 }
@@ -198,24 +219,32 @@ const priceUnit = (svc: Svc, d: Dict) => (svc === "r" ? d.card.perMonth : svc ==
 const roomsLabel = (n: number, d: Dict, lang: Lang) =>
   n === STUDIO ? d.card.studio.toLowerCase() : n >= 4 ? d.search.rooms4 : `${n} ${plural(lang, n, d.card.rooms)}`;
 
+/** "până la 400 €/lună", "de la 300 €/lună", "300–400 €/lună" or "orice preț". */
+export function priceText(s: SearchState, d: Dict): string {
+  const max = maxPrice(s);
+  const u = priceUnit(s.svc, d);
+  if (s.min && max) return `${num(s.min)}–${num(max)} ${u}`;
+  if (s.min) return fmt(d.search.from, { price: `${num(s.min)} ${u}` });
+  return max ? fmt(d.search.upTo, { price: `${num(max)} ${u}` }) : d.search.anyPrice;
+}
+
 /** "Chirie lunară · Botanica, Centru · 2 camere · până la 400 €/lună" */
 export function summary(s: SearchState, d: Dict, lang: Lang): string {
   const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).map((z) => zoneName(z, d)).join(", ") : d.search.allCity];
   if (s.svc !== "h") parts.push(s.rooms ? roomsLabel(s.rooms, d, lang) : d.search.anyRooms);
-  const max = maxPrice(s);
-  parts.push(max ? fmt(d.search.upTo, { price: `${num(max)} ${priceUnit(s.svc, d)}` }) : d.search.anyPrice);
+  parts.push(priceText(s, d));
   return parts.join(" · ");
 }
 
 const SVC_OF: Record<string, Svc> = { "De închiriat lunar": "r", "De închiriat pe zi": "d" };
 
 /** "Asemănătoare" for an ad that is gone: a search with its service, sector and rooms. */
-export function searchLike(c: { offer_type: string; kind_group: string; property_kind: string; zone: string | null; rooms: number | null }): SearchState {
+export function searchLike(c: { offer_type: string; kind_group: string; property_kind: string; zone: string | null; rooms: number | null; studio?: boolean }): SearchState {
   const svc: Svc = SVC_OF[c.offer_type] ?? (c.kind_group === "houses" ? "h" : "s");
   const zone = ZONES.indexOf(c.zone as (typeof ZONES)[number]);
   const rooms = svc === "h" ? 0 : c.property_kind === "room" ? STUDIO
     : c.property_kind !== "apartment" || c.rooms === null ? 0
-    : c.rooms === 0 ? STUDIO : Math.min(c.rooms, 4);
+    : c.rooms === 0 || c.studio ? STUDIO : Math.min(c.rooms, 4);
   return { svc, zones: zone >= 0 ? 1 << zone : 0, rooms, price: 0, page: 0 };
 }
 
@@ -260,10 +289,10 @@ export function roomsScreen(s: SearchState, d: Dict): { text: string; kb: Inline
 export function priceScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
   const kb = new InlineKeyboard();
   PRICE_BUCKETS[s.svc].forEach((p, i) => {
-    kb.text(check(!s.amount && s.price === i + 1, fmt(d.search.upTo, { price: `${num(p)} ${priceUnit(s.svc, d)}` })), encodeSearch("k", { ...s, price: i + 1, amount: undefined }));
+    kb.text(check(!s.amount && s.price === i + 1, fmt(d.search.upTo, { price: `${num(p)} ${priceUnit(s.svc, d)}` })), encodeSearch("k", { ...s, price: i + 1, amount: undefined, min: undefined }));
     if (i % 2 === 1) kb.row();
   });
-  kb.text(check(!maxPrice(s), d.search.anyPriceBtn), encodeSearch("k", { ...s, price: 0, amount: undefined }));
+  kb.text(check(!maxPrice(s) && !s.min, d.search.anyPriceBtn), encodeSearch("k", { ...s, price: 0, amount: undefined, min: undefined }));
   return { text: d.search.pickPrice, kb };
 }
 
@@ -289,7 +318,7 @@ export function resultsScreen(
   const kb = new InlineKeyboard();
   if (!res.rows.length) {
     if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...s, zones: 0, page: 0 }));
-    if (maxPrice(s)) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, amount: undefined, page: 0 }));
+    if (maxPrice(s) || s.min) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, amount: undefined, min: undefined, page: 0 }));
     kb.row().text(d.search.filters, encodeSearch("k", { ...s, page: 0 }));
     return { text: `${head}\n\n${d.search.none}`, kb };
   }

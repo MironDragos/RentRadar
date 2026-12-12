@@ -226,3 +226,33 @@ describe("verdict", () => {
     expect(b.me).toBeLessThan(100);
   });
 });
+
+describe("text for rental groups", async () => {
+  const { groupText, usualPrice } = await import("../../frontend/app/lib/groupText");
+  const flat = {
+    offer_type: "De închiriat lunar", property_kind: "apartment", rooms: 1, studio: true, m2: 28,
+    zone: "Botanica", street: "dacia", city: "Chișinău", price: 350, sim_median: 402.5,
+    link: "https://999.md/ro/106162493",
+  };
+
+  it("says zone, street, rooms, m², price, the usual price and the 999 link, in RO and RU", () => {
+    expect(groupText("ro", flat)).toBe(
+      "Chirie: Garsonieră, 28 m²\nBotanica, str. Dacia\nPreț: 350 €/lună (anunțuri similare: de obicei ~400 €/lună)\nhttps://999.md/ro/106162493");
+    const ru = groupText("ru", flat);
+    expect(ru).toContain("Ботаника");
+    expect(ru).toContain("Цена: 350 €/мес.");
+    expect(ru).toContain("https://999.md/ru/106162493");
+  });
+
+  it("never names the site, never shouts, never uses em dashes", () => {
+    for (const lang of ["ro", "ru"] as const) {
+      const s = groupText(lang, { ...flat, sim_median: null, link: null });
+      expect(s).not.toMatch(/RentRadar|!|—/i);
+      expect(s).not.toContain("obicei");
+    }
+  });
+
+  it("turns a sale's median €/m² into a total, rounded to the thousand", () => {
+    expect(usualPrice({ ...flat, offer_type: "Vând", price: 60000, m2: 50, sim_median: 1234 })).toBe(62000);
+  });
+});

@@ -26,6 +26,8 @@ export type CardItem = {
   price_per_m2: number | null;
   m2: number | null;
   rooms: number | null;
+  /** Garsonieră (studio), set by the scraper. */
+  studio?: boolean;
   floor: number | null;
   total_floors: number | null;
   land_area: number | null;

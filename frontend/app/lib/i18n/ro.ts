@@ -76,6 +76,8 @@ export const ro = {
     perM2: "{v} pe m²",
     retiredNote: "Anunțul a fost retras{d}.", lastSeen: " (ultima dată văzut pe {d})",
     map: "Pe hartă", share: "Distribuie", copied: "Link copiat",
+    groupText: "Text pentru grupuri de chirii", groupCopyRo: "Copiază RO", groupCopyRu: "Copiază RU",
+    groupCopied: "Text copiat", groupCopyFailed: "Nu s-a putut copia",
     metaDesc: "{what}, {zone}. Prețul comparat cu anunțuri asemănătoare și istoria prețului.",
     notFound: "Anunțul nu există", notFoundBody: "Poate a fost șters sau linkul e greșit.",
   },
