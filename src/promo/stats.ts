@@ -42,15 +42,14 @@ type Clicks = { total: number; bySrc: { src: string; n: number }[]; listings: { 
 
 async function clicks(db: Pool): Promise<Clicks> {
   const since = `now() - interval '${WEEK_DAYS} days'`;
-  const [bySrc, listings] = await Promise.all([
-    db.query(`SELECT src, count(*)::int AS n FROM promo_click WHERE created_at >= ${since} GROUP BY src ORDER BY n DESC, src`),
-    db.query(
-      `SELECT c.listing_id AS id, l.zone, round(l.price)::int AS price, count(*)::int AS n
-       FROM promo_click c LEFT JOIN listing l ON l.id = c.listing_id
-       WHERE c.created_at >= ${since}
-       GROUP BY c.listing_id, l.zone, l.price ORDER BY n DESC, c.listing_id DESC LIMIT 3`,
-    ),
-  ]);
+  // One after the other: the CLI runs on a single client (pg rejects overlapping queries there).
+  const bySrc = await db.query(`SELECT src, count(*)::int AS n FROM promo_click WHERE created_at >= ${since} GROUP BY src ORDER BY n DESC, src`);
+  const listings = await db.query(
+    `SELECT c.listing_id AS id, l.zone, round(l.price)::int AS price, count(*)::int AS n
+     FROM promo_click c LEFT JOIN listing l ON l.id = c.listing_id
+     WHERE c.created_at >= ${since}
+     GROUP BY c.listing_id, l.zone, l.price ORDER BY n DESC, c.listing_id DESC LIMIT 3`,
+  );
   return { total: bySrc.rows.reduce((s, r) => s + r.n, 0), bySrc: bySrc.rows, listings: listings.rows };
 }
 
@@ -73,11 +72,9 @@ async function followerLine(db: Pool, g: Graph | null, today: string): Promise<s
 export async function weeklySummary(db: Pool, g: Graph | null, now = new Date()): Promise<string> {
   const today = chisinauDate(now);
   const from = chisinauDate(new Date(now.getTime() - (WEEK_DAYS - 1) * 86_400_000));
-  const [fLine, c, posts] = await Promise.all([
-    followerLine(db, g, today),
-    clicks(db),
-    postTotals(g, new Date(now.getTime() - WEEK_DAYS * 86_400_000)),
-  ]);
+  const posts = postTotals(g, new Date(now.getTime() - WEEK_DAYS * 86_400_000)); // Facebook, in parallel
+  const fLine = await followerLine(db, g, today);
+  const c = await clicks(db);
 
   const byWhere = new Map<string, number>();
   for (const r of c.bySrc) {
@@ -107,10 +104,11 @@ export async function weeklySummary(db: Pool, g: Graph | null, now = new Date())
       lines.push(`${i + 1}. #${l.id}${what ? ` ${what}` : ""}: ${l.n} clickuri`);
     });
   }
-  lines.push(posts
-    ? `Postări pe pagină: ${posts.posts}, reacții ${num(posts.reactions)}, comentarii ${num(posts.comments)}, distribuiri ${num(posts.shares)}`
+  const p = await posts;
+  lines.push(p
+    ? `Postări pe pagină: ${p.posts}, reacții ${num(p.reactions)}, comentarii ${num(p.comments)}, distribuiri ${num(p.shares)}`
     : "Postări pe pagină: n/a");
-  lines.push(`Vizualizări postări: ${posts?.views != null ? num(posts.views) : "n/a"}`);
+  lines.push(`Vizualizări postări: ${p?.views != null ? num(p.views) : "n/a"}`);
   return lines.join("\n");
 }
 

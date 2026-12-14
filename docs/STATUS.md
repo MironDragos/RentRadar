@@ -8,7 +8,7 @@ Last update: 2026-12-14 (block 6: fb stats).
 - API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
 - Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
 - Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
-  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. Waiting: **026** (promo_click) and **027** (fb_daily) after their PRs are merged.
+  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. **026** (promo_click) and **027** (fb_daily) applied on 2026-12-14, ahead of their PRs (#65, #68): they only add tables.
 
 ## Schedules
 | What | When | How |
