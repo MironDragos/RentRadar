@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (Facebook promo toolkit, PR chain started).
+Last update: 2026-12-14 (block 1: live verify).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
@@ -24,7 +24,8 @@ Hobby crons fire anywhere within the scheduled hour.
 
 ## Open PRs
 Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
-- (this PR) docs/STATUS.md
+- #62 docs/STATUS.md
+- (next) Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.

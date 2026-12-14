@@ -7,6 +7,7 @@ import {
 import { handle, notFound } from "./handle.js";
 import { mountMarket } from "./market.js";
 import { mountV3 } from "./v3.js";
+import { VerifyUnknown, verifyCached } from "./verify.js";
 
 export const v2 = Router();
 
@@ -133,6 +134,24 @@ const SIMILAR_MAX = 60;
 const SCOPES = ["zone", "2km", "city"];
 
 /** The listings a verdict was computed from (same rules as refresh_listing_similar). */
+// Is the source ad still online, at our price? One page fetch, cached an hour.
+v2.get(
+  "/listings/:id/verify",
+  handle(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return notFound(res);
+    try {
+      const v = await verifyCached(DB, id);
+      if (!v) return notFound(res);
+      res.json(v);
+    } catch (err) {
+      if (!(err instanceof VerifyUnknown)) throw err;
+      res.set("Cache-Control", "no-store");
+      res.status(503).json({ error: "source_unavailable", reason: err.message });
+    }
+  }),
+);
+
 v2.get(
   "/listings/:id/similar",
   handle(async (req, res) => {
