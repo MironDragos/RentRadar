@@ -1,0 +1,39 @@
+# RentRadar status
+
+One page, kept current: every PR updates it before merge.
+Last update: 2026-12-14 (Facebook promo toolkit, PR chain started).
+
+## Live
+- Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
+- API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
+- Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
+- Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
+  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**.
+
+## Schedules
+| What | When | How |
+|---|---|---|
+| Channel post | 09:05 Chișinău (06:05 and 07:05 UTC crons, the earlier one no-ops in winter) | Vercel cron → `GET /cron/channel` |
+| Nightly scrape | 01:00 UTC start, ~3 h | Vercel cron → `GET /cron/scrape` → GitHub `workflow_dispatch` (`scrape.yml`); GitHub's 03:00 schedule is the fallback and skips if a run started in the last 20 h |
+| listing_card rebuild | end of every scrape | `refresh_listing_card()` builds a new table and swaps it in (023) |
+
+Hobby crons fire anywhere within the scheduled hour.
+
+## Manual steps waiting on the owner
+- **Vercel `rentradar-api` env:** `CRON_SECRET` and `GITHUB_DISPATCH_TOKEN` (fine-grained, this repo only, Actions read and write), then redeploy. Without them both cron routes answer 401/500: no automatic channel post, and the scrape starts late from GitHub's own schedule. Missing as of 2026-12-14.
+
+## Open PRs
+Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
+- (this PR) docs/STATUS.md
+
+## Egress and size
+- 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.
+- DB ~223 MB of 500 MB on 2026-12-12. listing_card: 125 MB → 62 MB after the first swap rebuild (2026-12-13).
+
+## Known issues
+- `npx tsc --noEmit`: pre-existing errors only in `test/frontend/lib.test.ts` (import extensions) and `test/telegramChannelSetup.test.ts`.
+- Frontend lint: two pre-existing errors (SearchShell refs, SavedList setState).
+- Studio flag: rows flagged only by their description fill in at each ad's next full read (within 7 days of 2026-12-12).
+- 6 house sales over 1,000 m² stay active (house limits unchanged on purpose; a 1,000 m² cap is one line if wanted).
+- "Text pentru grup" exists on the site's listing page, not in the bot card.
+- Salvate and /zone pages are Romanian-only; the RU dictionary needs a proofread.
