@@ -33,7 +33,8 @@ Facebook promo toolkit, one PR per block, each built on the previous one: merge 
 - #65 Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
 - #66 Block 4: `npm run fb:draft`
 - #67 Block 5: `npm run fb:reply`
-- (next) Block 6: page stats and weekly summary (`fb_daily`, migration 027, `npm run fb:stats`, crons)
+- #68 Block 6: page stats and weekly summary (`fb_daily`, migration 027, `npm run fb:stats`, crons)
+- Block 7 (auto-posting to the Page, comment pings) waits until the Page token works.
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.
