@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (block 1: live verify).
+Last update: 2026-12-14 (block 2: groups config).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
@@ -25,11 +25,15 @@ Hobby crons fire anywhere within the scheduled hour.
 ## Open PRs
 Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
 - #62 docs/STATUS.md
-- (next) Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
+- #63 Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
+- (next) Block 2: Facebook groups config `src/config/fbGroups.json`
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.
 - DB ~223 MB of 500 MB on 2026-12-12. listing_card: 125 MB → 62 MB after the first swap rebuild (2026-12-13).
+
+## Facebook groups
+Rules per group in `src/config/fbGroups.json` (validated on load). preturimici: native posts, max 500 €, no follow line, no hashtags, admin approval. chiriedirect: blocked (our shares deleted 2026-12-14). chiriechisinau: blocked (refuses the Page). Group names and URLs are placeholders from the slugs: confirm them.
 
 ## Known issues
 - `npx tsc --noEmit`: pre-existing errors only in `test/frontend/lib.test.ts` (import extensions) and `test/telegramChannelSetup.test.ts`.
