@@ -13,7 +13,8 @@
     "bot:webhook": "tsx src/telegram/setWebhook.ts",
     "bot:announce": "tsx src/telegram/announce.ts",
     "channel:setup": "tsx src/telegram/channelSetup.ts",
-    "channel:post": "tsx src/telegram/channelPosts.ts"
+    "channel:post": "tsx src/telegram/channelPosts.ts",
+    "fb:draft": "tsx src/promo/draft.ts"
   },
   "author": "",
   "license": "ISC",

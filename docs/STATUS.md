@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (block 3: click tracking).
+Last update: 2026-12-14 (block 4: fb:draft).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
@@ -27,7 +27,8 @@ Facebook promo toolkit, one PR per block, each built on the previous one: merge 
 - #62 docs/STATUS.md
 - #63 Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
 - #64 Block 2: Facebook groups config `src/config/fbGroups.json`
-- (next) Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
+- #65 Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
+- (next) Block 4: `npm run fb:draft`
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.
@@ -35,6 +36,9 @@ Facebook promo toolkit, one PR per block, each built on the previous one: merge 
 
 ## Facebook groups
 Rules per group in `src/config/fbGroups.json` (validated on load). preturimici: native posts, max 500 €, no follow line, no hashtags, admin approval. chiriedirect: blocked (our shares deleted 2026-12-14). chiriechisinau: blocked (refuses the Page). Group names and URLs are placeholders from the slugs: confirm them.
+
+## Facebook posting (manual for now)
+`npm run fb:draft` (local, needs `.env` with DATABASE_URL; reads only) writes `out/fb-YYYY-MM-DD/`: page.png + page.txt + comment.txt, and one png/txt/comment per native group. Post the image with page.txt, then comment.txt as the first comment. Ids go to `out/used.json` (gitignored, kept on this machine: don't delete it, or listings repeat).
 
 ## Known issues
 - `npx tsc --noEmit`: pre-existing errors only in `test/frontend/lib.test.ts` (import extensions) and `test/telegramChannelSetup.test.ts`.

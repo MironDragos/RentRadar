@@ -44,3 +44,6 @@ listings.json
 link-report.csv
 .superpowers/
 .vercel
+
+# Facebook drafts (npm run fb:draft) and the ids already posted
+out/
