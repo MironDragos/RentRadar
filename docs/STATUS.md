@@ -1,14 +1,14 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (block 2: groups config).
+Last update: 2026-12-14 (block 3: click tracking).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
 - API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
 - Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
 - Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
-  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**.
+  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. Waiting: **026** (promo_click) after its PR is merged.
 
 ## Schedules
 | What | When | How |
@@ -26,7 +26,8 @@ Hobby crons fire anywhere within the scheduled hour.
 Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
 - #62 docs/STATUS.md
 - #63 Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
-- (next) Block 2: Facebook groups config `src/config/fbGroups.json`
+- #64 Block 2: Facebook groups config `src/config/fbGroups.json`
+- (next) Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.

@@ -17,6 +17,7 @@ import MiniMap from "./MiniMap";
 import JsonLd from "../../components/JsonLd";
 import { SITE_URL, pageMeta } from "../../lib/seo";
 import ShareButton from "./ShareButton";
+import PromoClick from "./PromoClick";
 import GroupTextButton from "./GroupTextButton";
 import { groupText } from "../../lib/groupText";
 
@@ -153,6 +154,7 @@ export default async function ListingPage({ params }: Props) {
 
   return (
     <main className="mx-auto max-w-[1120px] px-4 pb-28 pt-4 sm:px-6 lg:pb-12">
+      <PromoClick id={x.id} />
       <JsonLd data={ld} />
       <Link href={l(x.zone ? zoneSearchHref(x.zone, x.city) : "/cauta")} className="text-ink-2 no-underline hover:text-ink">
         {x.zone ? fmt(t.listing.backZone, { zone: zoneName(lang, x.zone) }) : t.listing.back}

@@ -256,3 +256,14 @@ describe("text for rental groups", async () => {
     expect(usualPrice({ ...flat, offer_type: "Vând", price: 60000, m2: 50, sim_median: 1234 })).toBe(62000);
   });
 });
+
+describe("tracked link source", async () => {
+  const { promoSrc } = await import("../../frontend/app/lib/promo");
+  it("reads ?src= and ignores anything else", () => {
+    expect(promoSrc("?src=fb-preturimici-1412")).toBe("fb-preturimici-1412");
+    expect(promoSrc("?src=FB-Page-1412&fbclid=x")).toBe("fb-page-1412");
+    expect(promoSrc("")).toBeNull();
+    expect(promoSrc("?src=<script>")).toBeNull();
+    expect(promoSrc(`?src=${"a".repeat(65)}`)).toBeNull();
+  });
+});

@@ -8,6 +8,7 @@ import { handle, notFound } from "./handle.js";
 import { mountMarket } from "./market.js";
 import { mountV3 } from "./v3.js";
 import { VerifyUnknown, verifyCached } from "./verify.js";
+import { promoRouter } from "./promo.js";
 
 export const v2 = Router();
 
@@ -23,6 +24,9 @@ v2.use((req: Request, res: Response, next: NextFunction) => {
   res.set("Cache-Control", DAY_PATHS.test(req.path) ? CACHE_DAY : CACHE_HOUR);
   next();
 });
+
+// Writes, never cached (sets no-store itself).
+v2.use("/promo", promoRouter(() => DB));
 
 
 v2.get(
