@@ -54,6 +54,7 @@ export const passes = (v: Verified) => v.active && v.sameAsDb && !v.isRoom;
  */
 export async function pickVerified(
   cands: Pick[], verify: VerifyFn, n: number, seen = new Map<number, boolean>(), log: CheckLog = () => {},
+  ok: (v: Verified) => boolean = passes,
 ): Promise<Pick[]> {
   const out: Pick[] = [];
   for (const c of cands) {
@@ -61,8 +62,8 @@ export async function pickVerified(
     if (!seen.has(c.id)) {
       try {
         const v = await verify(c);
-        seen.set(c.id, passes(v));
-        log(c.id, passes(v) ? "ok" : !v.active ? "gone" : v.isRoom ? "room" : `changed (now ${v.price} €)`);
+        seen.set(c.id, ok(v));
+        log(c.id, ok(v) ? "ok" : !v.active ? "gone" : v.isRoom ? "room" : `changed (now ${v.price} €)`);
       } catch (err) {
         seen.set(c.id, false);
         log(c.id, err instanceof VerifyUnknown ? `unknown (${err.message})` : `error (${(err as Error).message})`);
