@@ -1,14 +1,14 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (block 5: fb:reply).
+Last update: 2026-12-14 (block 6: fb stats).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
 - API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
 - Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
 - Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
-  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. Waiting: **026** (promo_click) after its PR is merged.
+  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. Waiting: **026** (promo_click) and **027** (fb_daily) after their PRs are merged.
 
 ## Schedules
 | What | When | How |
@@ -16,11 +16,14 @@ Last update: 2026-12-14 (block 5: fb:reply).
 | Channel post | 09:05 Chișinău (06:05 and 07:05 UTC crons, the earlier one no-ops in winter) | Vercel cron → `GET /cron/channel` |
 | Nightly scrape | 01:00 UTC start, ~3 h | Vercel cron → `GET /cron/scrape` → GitHub `workflow_dispatch` (`scrape.yml`); GitHub's 03:00 schedule is the fallback and skips if a run started in the last 20 h |
 | listing_card rebuild | end of every scrape | `refresh_listing_card()` builds a new table and swaps it in (023) |
+| FB follower snapshot | 20:50 UTC daily | Vercel cron → `GET /cron/fb-snapshot` → `fb_daily` (needs FB_PAGE_ID, FB_PAGE_TOKEN) |
+| FB weekly summary | Mondays 08:xx Chișinău (05:00 and 06:00 UTC crons, only the one at 08:xx sends) | Vercel cron → `GET /cron/fb-weekly` → Telegram admin chat |
 
 Hobby crons fire anywhere within the scheduled hour.
 
 ## Manual steps waiting on the owner
 - **Vercel `rentradar-api` env:** `CRON_SECRET` and `GITHUB_DISPATCH_TOKEN` (fine-grained, this repo only, Actions read and write), then redeploy. Without them both cron routes answer 401/500: no automatic channel post, and the scrape starts late from GitHub's own schedule. Missing as of 2026-12-14.
+- **Facebook Page token** (after block 6 is merged): `FB_PAGE_ID`, `FB_PAGE_TOKEN` (long-lived Page token, README "Getting the Page token"), optionally `TELEGRAM_ADMIN_CHAT_ID` (falls back to `ADMIN_CHAT_ID`), on Vercel `rentradar-api` and in local `.env`. Without them the summary still sends, with `n/a` for Facebook figures.
 
 ## Open PRs
 Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
@@ -29,7 +32,8 @@ Facebook promo toolkit, one PR per block, each built on the previous one: merge 
 - #64 Block 2: Facebook groups config `src/config/fbGroups.json`
 - #65 Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
 - #66 Block 4: `npm run fb:draft`
-- (next) Block 5: `npm run fb:reply`
+- #67 Block 5: `npm run fb:reply`
+- (next) Block 6: page stats and weekly summary (`fb_daily`, migration 027, `npm run fb:stats`, crons)
 
 ## Egress and size
 - 2026-12-09: Supabase egress hit 3.56 of 5 GB, 99.9% from one AI crawler. Fixed by #56/#57 (slimmer /similar, AI crawlers get 403). Check the Supabase dashboard monthly.

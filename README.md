@@ -153,6 +153,39 @@ On Vercel (API project) set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SI
 
 The API's functions run in Paris (`cdg1`, `vercel.json`), next to the Supabase database (eu-west-3), so each query stays in Europe.
 
+## Facebook promo
+
+Local commands (they read the database only; `.env` needs `DATABASE_URL`):
+
+| Command | What it does |
+|---|---|
+| `npm run fb:draft` | Today's post in `out/fb-YYYY-MM-DD/`: `page.png` (1080×1080), `page.txt`, `comment.txt` (the links, for the first comment), and one variant per `native` group in `src/config/fbGroups.json`. Every listing is checked live first. |
+| `npm run fb:reply "Botanica 2 camere 400"` | A short reply to a comment, with 2-3 checked listings, or `nimic potrivit`. |
+| `npm run fb:stats` | The weekly summary (followers, clicks, top posts and listings, the Page's reactions, comments and shares). `-- --send` also sends it to the admin chat. |
+
+Links carry `?src=fb-<page|group|reply>-<ddmm>`; the listing page counts each click once per person and 30 minutes (`promo_click`).
+
+**Vercel crons:** `/cron/fb-snapshot` stores the follower count daily (`fb_daily`). `/cron/fb-weekly` sends the summary to Telegram on Mondays at 08:00 Chișinău.
+
+### Getting the Page token
+
+Set these on the API project (Vercel `rentradar-api`) and in `.env` to run `fb:stats` locally:
+
+```bash
+FB_PAGE_ID=1234567890          # the Page's numeric id (Page > About > Page transparency, or the Graph Explorer)
+FB_PAGE_TOKEN=EAAG...          # a long-lived Page access token, see below
+TELEGRAM_ADMIN_CHAT_ID=...     # where the summary goes; falls back to ADMIN_CHAT_ID
+FB_GRAPH_VERSION=v23.0         # optional
+```
+
+1. At [developers.facebook.com](https://developers.facebook.com/apps) create an app (type **Business**) with your Facebook account. You must be an admin of the Page.
+2. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), choose the app, and under **User or Page** pick **Get User Access Token**. Tick `pages_show_list`, `pages_read_engagement` and `read_insights`, then generate it and allow the Page.
+3. Turn it into a long-lived user token (about 60 days): open the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/), paste the token and click **Extend Access Token**.
+4. With that long-lived user token, call `GET /me/accounts` in the Explorer. The `access_token` next to your Page is a **Page token that doesn't expire** (as long as you stay admin and don't change your password). That's `FB_PAGE_TOKEN`, and `id` is `FB_PAGE_ID`.
+5. Check it in the Debugger: Type **Page**, Expires **Never**, scopes include `pages_read_engagement` and `read_insights`.
+
+If the token stops working, the summary shows `n/a` for Facebook figures (clicks still work) until you repeat steps 2-4. The app can stay in development mode: it only reads your own Page.
+
 ## Notes on scope
 
 This is a portfolio project, not a production service — a few things are intentionally left as-is or deferred:

@@ -1,11 +1,37 @@
 {
-  "regions": ["cdg1"],
+  "regions": [
+    "cdg1"
+  ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
   ],
   "crons": [
-    { "path": "/cron/channel", "schedule": "5 7 * * *" },
-    { "path": "/cron/channel?summer=1", "schedule": "5 6 * * *" },
-    { "path": "/cron/scrape", "schedule": "0 1 * * *" }
+    {
+      "path": "/cron/channel",
+      "schedule": "5 7 * * *"
+    },
+    {
+      "path": "/cron/channel?summer=1",
+      "schedule": "5 6 * * *"
+    },
+    {
+      "path": "/cron/scrape",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/cron/fb-snapshot",
+      "schedule": "50 20 * * *"
+    },
+    {
+      "path": "/cron/fb-weekly",
+      "schedule": "0 5 * * 1"
+    },
+    {
+      "path": "/cron/fb-weekly?summer=1",
+      "schedule": "0 6 * * 1"
+    }
   ]
 }
