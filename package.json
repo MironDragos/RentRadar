@@ -15,7 +15,8 @@
     "channel:setup": "tsx src/telegram/channelSetup.ts",
     "channel:post": "tsx src/telegram/channelPosts.ts",
     "fb:draft": "tsx src/promo/draft.ts",
-    "fb:reply": "tsx src/promo/reply.ts"
+    "fb:reply": "tsx src/promo/reply.ts",
+    "fb:stats": "tsx src/promo/stats.ts"
   },
   "author": "",
   "license": "ISC",

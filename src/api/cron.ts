@@ -11,6 +11,8 @@ import type { Pool } from "pg";
 import { channelId, chisinauDate } from "../telegram/channel.js";
 import { dayOf, runChannelPost } from "../telegram/channelPosts.js";
 import { liveCheck, type Check, type Verify } from "../telegram/verify.js";
+import { graphFromEnv, type Graph } from "../promo/fbGraph.js";
+import { adminChat, snapshotFollowers, weeklySummary } from "../promo/stats.js";
 
 /** The channel posts from this hour on, Chișinău time (the summer/winter double cron fires an hour early half the year). */
 export const POST_FROM_HOUR = 9;
@@ -18,6 +20,9 @@ export const POST_FROM_HOUR = 9;
 const CHECK_TIMEOUT_MS = 10_000;
 /** After this long, the remaining live checks answer "unknown" at once (the function stops at 300 s). */
 const CHECKS_BUDGET_MS = 180_000;
+
+/** The weekly Facebook summary goes out at this hour on Mondays, Chișinău time. */
+export const FB_WEEKLY_HOUR = 8;
 
 export const SCRAPE_WORKFLOW = "scrape.yml";
 const REPO = () => process.env.GITHUB_REPOSITORY?.trim() || "MironDragos/RentRadar";
@@ -29,11 +34,19 @@ export type CronDeps = {
   verify?: Verify;
   fetch?: typeof fetch;
   now?: () => Date;
+  /** The Facebook Graph client (tests pass a fake); default: from FB_PAGE_ID / FB_PAGE_TOKEN. */
+  graph?: () => Graph | null;
 };
 
 /** Hour of the day in Chișinău (0–23). */
 export function chisinauHour(now: Date): number {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Chisinau", hour: "2-digit", hourCycle: "h23" }).format(now));
+}
+
+/** Day of the week in Chișinău (0 = Sunday). */
+export function chisinauWeekday(now: Date): number {
+  const d = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Chisinau", weekday: "short" }).format(now);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(d);
 }
 
 /** 401 unless the request carries "Bearer $CRON_SECRET" (and the secret is set). */
@@ -125,6 +138,52 @@ export function cronRouter(deps: CronDeps): Router {
       res.status(gh.ok ? 200 : 502).json({ github: gh.status, detail });
     } catch (err: any) {
       res.status(502).json({ error: String(err?.message ?? err) });
+    }
+  });
+
+  // The Page's follower count, once a day (fb_daily), for the weekly change.
+  r.get("/fb-snapshot", async (_req, res) => {
+    const day = chisinauDate((deps.now ?? (() => new Date()))());
+    const g = (deps.graph ?? (() => graphFromEnv(deps.fetch ?? fetch)))();
+    if (!g) {
+      res.json({ saved: false, day, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
+      return;
+    }
+    try {
+      const n = await snapshotFollowers(deps.db(), g, day);
+      res.json({ saved: n !== null, day, followers: n, reason: n === null ? "followers_count n/a" : undefined });
+    } catch (err: any) {
+      res.status(500).json({ saved: false, day, reason: String(err?.message ?? err) });
+    }
+  });
+
+  // The weekly Facebook summary to the admin chat. Two crons (05:00 and 06:00 UTC on
+  // Mondays) cover summer and winter time; only the one landing at 08:xx in Chișinău sends.
+  r.get("/fb-weekly", async (req, res) => {
+    const now = (deps.now ?? (() => new Date()))();
+    const forced = req.query.force === "1";
+    if (!forced && (chisinauWeekday(now) !== 1 || chisinauHour(now) !== FB_WEEKLY_HOUR)) {
+      res.json({ sent: false, reason: `only on Mondays at ${String(FB_WEEKLY_HOUR).padStart(2, "0")}:xx in Chișinău` });
+      return;
+    }
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chat = adminChat();
+    if (!token || !chat) {
+      res.status(500).json({ sent: false, reason: "TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is not set" });
+      return;
+    }
+    try {
+      const g = (deps.graph ?? (() => graphFromEnv(deps.fetch ?? fetch)))();
+      await snapshotFollowers(deps.db(), g, chisinauDate(now));
+      const text = await weeklySummary(deps.db(), g, now);
+      const api = (deps.telegram ?? ((t) => new Api(t)))(token);
+      await api.sendMessage(chat, text, { link_preview_options: { is_disabled: true } });
+      res.json({ sent: true, lines: text.split("\n").length });
+    } catch (err: any) {
+      // Not the error object: it can carry the request URL with the token.
+      const reason = String(err?.description ?? err?.message ?? err);
+      console.error("FB weekly summary failed:", reason);
+      res.status(500).json({ sent: false, reason });
     }
   });
 
