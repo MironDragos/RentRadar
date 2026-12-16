@@ -1,13 +1,16 @@
 // Facebook groups we post to, and their rules (src/config/fbGroups.json).
 import { readFileSync } from "node:fs";
 
-export type GroupMode = "native" | "share" | "blocked";
+export type GroupMode = "native" | "share" | "reply" | "blocked";
 export type FbGroup = {
   /** Short id, also used in tracked links: src=fb-<slug>-<ddmm>. */
   slug: string;
   name: string;
   url: string;
-  /** native: we write the post in the group; share: we share the Page's post; blocked: nothing. */
+  /**
+   * native: we write the post in the group; share: we share the Page's post;
+   * reply: no posts of our own, only answers to people's requests (npm run fb:reply); blocked: nothing.
+   */
   mode: GroupMode;
   /** Highest monthly rent (€) the group accepts; null: no limit. */
   maxPrice: number | null;
@@ -17,7 +20,7 @@ export type FbGroup = {
   notes: string;
 };
 
-const MODES: readonly GroupMode[] = ["native", "share", "blocked"];
+const MODES: readonly GroupMode[] = ["native", "share", "reply", "blocked"];
 const FILE = new URL("../config/fbGroups.json", import.meta.url);
 
 /** Throws with the group and field when the config is wrong, so a typo can't slip into a post. */
@@ -45,3 +48,6 @@ export const loadGroups = (): FbGroup[] => parseGroups(JSON.parse(readFileSync(F
 
 /** Groups we write our own post for (fb:draft makes one variant each). */
 export const nativeGroups = (groups = loadGroups()) => groups.filter((g) => g.mode === "native");
+
+/** Groups where we only answer requests (no posts of our own). */
+export const replyGroups = (groups = loadGroups()) => groups.filter((g) => g.mode === "reply");

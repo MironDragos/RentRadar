@@ -1,6 +1,8 @@
 // npm run fb:reply "Botanica 2 camere 400": a short comment to answer someone on
 // Facebook, with 2-3 listings checked live and tracked links (src=fb-reply-<ddmm>).
-// Prints "nimic potrivit" when nothing fits. Reads the database only.
+// Prints "nimic potrivit" when nothing fits. Reads the database; afterwards it logs
+// the request (fb_reply_query, 028) best-effort: a failed log never fails the run.
+//   npm run fb:reply -- --variant scurt "Botanica 2 camere 400"   links end in -scurt
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import type { Pool } from "pg";
@@ -9,7 +11,7 @@ import { verifyAd, type Verified } from "../api/verify.js";
 import { chisinauDate } from "../telegram/channel.js";
 import { readSearch } from "../telegram/intent.js";
 import { maxPrice, STUDIO, STUDIO_SQL, zoneNames, type SearchState } from "../telegram/search.js";
-import { trackedUrl } from "./links.js";
+import { takeVariant, trackedUrl } from "./links.js";
 import { pickVerified, type CheckLog, type Pick, type VerifyFn } from "./pick.js";
 import { roomsWord, textProblems } from "./text.js";
 
@@ -84,11 +86,11 @@ export function distinct(cands: Pick[]): Pick[] {
 }
 
 /** The comment: a short greeting, one line per listing with its tracked link, a closing line. */
-export function replyText(picks: Pick[], s: SearchState, day: string): string {
+export function replyText(picks: Pick[], s: SearchState, day: string, variant?: string | null): string {
   const unit = OFFER[s.svc].unit;
   const lines = picks.map((p, i) => {
     const under = p.sim_diff_pct !== null && p.sim_diff_pct <= -10 ? `, cu ${Math.round(-p.sim_diff_pct)}% sub prețul obișnuit` : "";
-    return `${i + 1}. ${p.zone}, ${kindWord(p)}, ${num(p.m2)} m², ${num(p.price)}${unit}${under}: ${trackedUrl(p.id, "reply", day)}`;
+    return `${i + 1}. ${p.zone}, ${kindWord(p)}, ${num(p.m2)} m², ${num(p.price)}${unit}${under}: ${trackedUrl(p.id, "reply", day, variant)}`;
   });
   return [
     picks.length === 1
@@ -99,40 +101,94 @@ export function replyText(picks: Pick[], s: SearchState, day: string): string {
   ].join("\n");
 }
 
-/** The reply for a free-text request, or NOTHING. */
-export async function buildReply(db: Pool, text: string, o: { day: string; verify: VerifyFn; log?: CheckLog }): Promise<string> {
-  const s = readSearch(text)?.state;
-  if (!s) return NOTHING;
+export type ReplyOptions = { day: string; verify: VerifyFn; log?: CheckLog; variant?: string | null };
+export type ReplyResult = { text: string; search: SearchState | null; results: number };
+
+/** The reply for a free-text request (or NOTHING), with what was read and how many listings came back. */
+export async function replyFor(db: Pool, text: string, o: ReplyOptions): Promise<ReplyResult> {
+  const s = readSearch(text)?.state ?? null;
+  if (!s) return { text: NOTHING, search: null, results: 0 };
   const cands = await replyCandidates(db, s);
   // A single room is fine when they asked for a garsonieră ("O cameră" ads count as studios).
   const ok = (v: Verified) => v.active && v.sameAsDb && (!v.isRoom || s.rooms === STUDIO);
   const picks = await pickVerified(distinct(cands), o.verify, MAX, new Map(), o.log, ok);
-  if (!picks.length) return NOTHING;
-  const reply = replyText(picks, s, o.day);
+  if (!picks.length) return { text: NOTHING, search: s, results: 0 };
+  const reply = replyText(picks, s, o.day, o.variant);
   const bad = textProblems(reply);
   if (bad.length) throw new Error(`reply text: ${bad.join(", ")}`);
-  return reply;
+  return { text: reply, search: s, results: picks.length };
+}
+
+/** The reply for a free-text request, or NOTHING. */
+export async function buildReply(db: Pool, text: string, o: ReplyOptions): Promise<string> {
+  return (await replyFor(db, text, o)).text;
+}
+
+export type QueryLogRow = {
+  query: string; svc: string | null; zones: string[] | null; rooms: number | null;
+  max_price: number | null; results: number; variant: string | null;
+};
+
+/** The fb_reply_query row for a run. */
+export function queryLogRow(query: string, r: ReplyResult, variant: string | null = null): QueryLogRow {
+  const s = r.search;
+  return {
+    query: query.slice(0, 500),
+    svc: s?.svc ?? null,
+    zones: s && s.zones ? zoneNames(s.zones) : null,
+    rooms: s ? s.rooms : null,
+    max_price: s ? (maxPrice(s) ?? null) : null,
+    results: r.results,
+    variant,
+  };
+}
+
+/** Saves the run in fb_reply_query. Best-effort: false (and a note on stderr) when the database refuses. */
+export async function logReplyQuery(db: Pool, row: QueryLogRow): Promise<boolean> {
+  try {
+    await db.query(
+      `INSERT INTO fb_reply_query (query, svc, zones, rooms, max_price, results, variant)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [row.query, row.svc, row.zones, row.rooms, row.max_price, row.results, row.variant],
+    );
+    return true;
+  } catch (err: any) {
+    console.error(`fb:reply: query not logged (${err?.message ?? err})`);
+    return false;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const text = process.argv.slice(2).join(" ").trim();
+  const usage = 'Usage: npm run fb:reply [-- --variant scurt] "Botanica 2 camere 400"';
+  let args: { rest: string[]; variant: string | null };
+  try {
+    args = takeVariant(process.argv.slice(2));
+  } catch (err: any) {
+    console.error(`fb:reply: ${err.message}\n${usage}`);
+    process.exit(1);
+  }
+  const text = args.rest.join(" ").trim();
   if (!text) {
-    console.error('Usage: npm run fb:reply "Botanica 2 camere 400"');
+    console.error(usage);
     process.exit(1);
   }
   const { DB } = await import("../db/db.js");
   const client = await DB.connect();
   await client.query("BEGIN TRANSACTION READ ONLY");
+  let result: ReplyResult | null = null;
   try {
-    console.log(await buildReply(client as unknown as Pool, text, {
-      day: chisinauDate(), verify: verifyAd, log: (id, res) => console.error(`  check ${id}: ${res}`),
-    }));
+    result = await replyFor(client as unknown as Pool, text, {
+      day: chisinauDate(), verify: verifyAd, variant: args.variant, log: (id, res) => console.error(`  check ${id}: ${res}`),
+    });
+    console.log(result.text);
   } catch (err: any) {
     console.error(`fb:reply: ${err?.message ?? err}`);
     process.exitCode = 1;
   } finally {
     await client.query("ROLLBACK").catch(() => {});
     client.release();
-    await DB.end();
   }
+  // After the read-only transaction, on its own connection; never changes the exit code.
+  if (result) await logReplyQuery(DB, queryLogRow(text, result, args.variant));
+  await DB.end().catch(() => {});
 }

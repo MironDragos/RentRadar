@@ -1,4 +1,6 @@
 // npm run fb:draft: today's Facebook post, ready to paste.
+//   npm run fb:draft -- --variant lista   tags every link: src=fb-<where>-<ddmm>-lista,
+//                                         written to out/fb-YYYY-MM-DD-lista/
 //   out/fb-YYYY-MM-DD/page.png, page.txt, comment.txt
 //   out/fb-YYYY-MM-DD/group-<slug>.png, .txt, -comment.txt for each "native" group
 // Picks monthly flat rents new in the last 3 days, under similar ones, checks each
@@ -13,6 +15,7 @@ import { verifyAd } from "../api/verify.js";
 import { chisinauDate } from "../telegram/channel.js";
 import { nativeGroups, type FbGroup } from "./groups.js";
 import { postHtml, renderPng } from "./image.js";
+import { takeVariant } from "./links.js";
 import { DRAFT_RULES, draftCandidates, pickVerified, shockOf, type CheckLog, type Pick, type VerifyFn } from "./pick.js";
 import { commentText, groupOptions, postText, textProblems } from "./text.js";
 
@@ -27,7 +30,7 @@ const arrange = (picks: Pick[]) => {
 
 /** Everything the run writes, built in memory (tests call this). */
 export async function buildDraft(
-  db: Pool, o: { day: string; used: number[]; verify: VerifyFn; groups: FbGroup[]; log?: CheckLog },
+  db: Pool, o: { day: string; used: number[]; verify: VerifyFn; groups: FbGroup[]; log?: CheckLog; variant?: string | null },
 ): Promise<Draft> {
   const notes: string[] = [];
   const seen = new Map<number, boolean>();
@@ -42,7 +45,7 @@ export async function buildDraft(
     const { shock, others } = arrange(set);
     files.push({ name: `${prefix}.png`, html: postHtml(shock, others, o.day) });
     files.push({ name: `${prefix}.txt`, text });
-    files.push({ name: `${prefix === "page" ? "comment" : `${prefix}-comment`}.txt`, text: commentText([shock, ...others], where, o.day) });
+    files.push({ name: `${prefix === "page" ? "comment" : `${prefix}-comment`}.txt`, text: commentText([shock, ...others], where, o.day, o.variant) });
   };
   const page = arrange(picks);
   add("page", picks, "page", postText(page.shock, page.others));
@@ -80,16 +83,25 @@ export function readUsed(file = USED_FILE): number[] {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let variant: string | null = null;
+  try {
+    const args = takeVariant(process.argv.slice(2));
+    if (args.rest.length) throw new Error(`unknown argument(s): ${args.rest.join(" ")}`);
+    variant = args.variant;
+  } catch (err: any) {
+    console.error(`fb:draft: ${err.message}\nUsage: npm run fb:draft [-- --variant lista]`);
+    process.exit(1);
+  }
   const { DB } = await import("../db/db.js");
   // Reads only: one read-only transaction (never a session SET through the pooler).
   const client = await DB.connect();
   await client.query("BEGIN TRANSACTION READ ONLY");
   const day = chisinauDate();
-  const dir = join("out", `fb-${day}`);
+  const dir = join("out", `fb-${day}${variant ? `-${variant}` : ""}`);
   try {
     const used = readUsed();
     const draft = await buildDraft(client as unknown as Pool, {
-      day, used, verify: verifyAd, groups: nativeGroups(),
+      day, used, verify: verifyAd, groups: nativeGroups(), variant,
       log: (id, res) => console.error(`  check ${id}: ${res}`),
     });
     mkdirSync(dir, { recursive: true });

@@ -1,32 +1,62 @@
 [
   {
     "slug": "preturimici",
-    "name": "preturimici",
-    "url": "https://www.facebook.com/groups/preturimici",
+    "name": "Chirie in Chisinau la preturi mici",
+    "url": "https://www.facebook.com/groups/1395152004124841",
     "mode": "native",
     "maxPrice": 500,
     "allowFollowLine": false,
     "allowHashtags": false,
-    "notes": "Posts need admin approval. Native posts only. Name and URL to confirm."
+    "notes": "60.5K members (2026-12-16). Posts need admin approval. Native posts only, max 500 €. Joined."
   },
   {
     "slug": "chiriedirect",
-    "name": "chiriedirect",
-    "url": "https://www.facebook.com/groups/chiriedirect",
-    "mode": "blocked",
+    "name": "Chirie direct de la Proprietar",
+    "url": "https://www.facebook.com/groups/351671208676862",
+    "mode": "reply",
     "maxPrice": null,
     "allowFollowLine": false,
     "allowHashtags": false,
-    "notes": "Blocked for shares: our shares were deleted on 2026-12-14. Name and URL to confirm."
+    "notes": "76.3K members (2026-12-16). Blocked for Page shares: ours were deleted on 2026-12-14. Only replies to people's requests, from the Page. Joined."
   },
   {
     "slug": "chiriechisinau",
-    "name": "chiriechisinau",
-    "url": "https://www.facebook.com/groups/chiriechisinau",
+    "name": "CHIRIE CHISINAU - caut / ofer gazda",
+    "url": "https://www.facebook.com/groups/ChirieChisinau",
     "mode": "blocked",
     "maxPrice": null,
     "allowFollowLine": false,
     "allowHashtags": false,
-    "notes": "Blocked: refuses posts from the Page. Name and URL to confirm."
+    "notes": "112.7K members (2026-12-16). Blocked: refuses posts from the Page. Joined."
+  },
+  {
+    "slug": "chiriechisinaugroupmd",
+    "name": "Chirie Chisinau - caut/ofer/gazda - Apartamente în chirie",
+    "url": "https://www.facebook.com/groups/chiriechisinaugroupmd",
+    "mode": "reply",
+    "maxPrice": null,
+    "allowFollowLine": false,
+    "allowHashtags": false,
+    "notes": "259.5K members (2026-12-16). Rules forbid self-promotion and irrelevant links: replies to requests only. Not joined yet."
+  },
+  {
+    "slug": "gazdachirie",
+    "name": "Gazdă/chirie Chișinău",
+    "url": "https://www.facebook.com/groups/gazda.chirie",
+    "mode": "reply",
+    "maxPrice": null,
+    "allowFollowLine": false,
+    "allowHashtags": false,
+    "notes": "116K members (2026-12-16). Only rental ads allowed: replies to requests only. Not joined yet."
+  },
+  {
+    "slug": "chirievinzare",
+    "name": "Chirie/Vanzare Apartamente, Case in Chisinau",
+    "url": "https://www.facebook.com/groups/chirievinzareapartamente",
+    "mode": "reply",
+    "maxPrice": null,
+    "allowFollowLine": false,
+    "allowHashtags": false,
+    "notes": "149K members (2026-12-16). Ads need admin approval: replies to requests only. Not joined yet."
   }
 ]

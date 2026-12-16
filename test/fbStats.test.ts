@@ -57,8 +57,8 @@ describe("Graph API reads", () => {
 
 describe("helpers", () => {
   it("reads tracked sources and the admin chat", () => {
-    expect(splitSrc("fb-preturimici-1412")).toEqual({ where: "preturimici", ddmm: "1412" });
-    expect(splitSrc("fb-page-0812")).toEqual({ where: "page", ddmm: "0812" });
+    expect(splitSrc("fb-preturimici-1412")).toEqual({ where: "preturimici", ddmm: "1412", channel: "group" });
+    expect(splitSrc("fb-page-0812")).toEqual({ where: "page", ddmm: "0812", channel: "page" });
     expect(splitSrc("newsletter")).toEqual({ where: "newsletter" });
     expect(adminChat({ TELEGRAM_ADMIN_CHAT_ID: " 5 ", ADMIN_CHAT_ID: "7" } as any)).toBe("5");
     expect(adminChat({ ADMIN_CHAT_ID: "7" } as any)).toBe("7");
@@ -100,17 +100,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary and crons", () =
     expect(text).toBe([
       "Facebook, ultimele 7 zile (08.12-14.12)",
       "Urmăritori: 312 (+22 față de 07.12)",
+      "Canal Telegram: n/a",
       "Clickuri pe linkuri: 19 (pagină 12, preturimici 5, răspunsuri 2)",
       "Top postări după clickuri:",
       "1. pagină, 10.12: 12",
       "2. preturimici, 10.12: 5",
+      "Cereri căutate cu fb:reply: 0",
       "Top anunțuri:",
       `1. #${a} Centru, 600 €: 11 clickuri`,
       `2. #${b} Buiucani, 450 €: 8 clickuri`,
       "Postări pe pagină: 2, reacții 42, comentarii 6, distribuiri 2",
       "Vizualizări postări: n/a",
     ].join("\n"));
-    expect(text.split("\n").length).toBeLessThanOrEqual(15);
+    expect(text.split("\n").length).toBeLessThanOrEqual(25);
     expect(textProblems(text)).toEqual([]);
   });
 
@@ -133,7 +135,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary and crons", () =
   it("/cron/fb-snapshot stores today's followers once (the last call wins)", async () => {
     expect((await get(appWith({}), "/cron/fb-snapshot")).body).toMatchObject({ saved: false, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
     const g = (n: number) => graphFromEnv(fakeFetch({ "123": { followers_count: n } }).f, ENV);
-    expect((await get(appWith({ graph: g(310) }), "/cron/fb-snapshot")).body).toEqual({ saved: true, day: "2026-12-14", followers: 310 });
+    expect((await get(appWith({ graph: g(310) }), "/cron/fb-snapshot")).body).toEqual({
+      saved: true, day: "2026-12-14", followers: 310,
+      telegram: { saved: false, reason: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is not set" },
+    });
     await get(appWith({ graph: g(312) }), "/cron/fb-snapshot");
     expect((await pool.query("SELECT to_char(date,'YYYY-MM-DD') d, followers FROM fb_daily")).rows).toEqual([{ d: "2026-12-14", followers: 312 }]);
     const failing = graphFromEnv(fakeFetch({}).f, ENV); // Facebook answers with an error
