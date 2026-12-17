@@ -9,6 +9,12 @@ export const SRC = /^[a-z0-9-]{1,64}$/;
 /** The same person, listing and src count once in this window. */
 export const DEDUPE_MINUTES = 30;
 
+/** Crawlers, link previews and headless browsers: never counted as clicks. */
+export const BOT_UA =
+  /bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|meta-externalagent|headless|lighthouse|phantom|python-requests|curl|wget|httpclient|go-http/i;
+
+export const isBotUA = (ua: string) => ua.trim() === "" || BOT_UA.test(ua);
+
 export const uaHash = (ua: string, ip: string) =>
   createHash("sha256").update(`${ua}\n${ip}`).digest("hex").slice(0, 32);
 
@@ -39,9 +45,14 @@ export function promoRouter(db: () => Pool): Router {
       res.status(400).json({ error: "bad_request" });
       return;
     }
+    const ua = String(req.headers["user-agent"] ?? "");
+    if (isBotUA(ua)) {
+      res.status(200).json({ saved: false });
+      return;
+    }
     const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim();
     try {
-      const saved = await recordClick(db(), id, src, uaHash(String(req.headers["user-agent"] ?? ""), ip));
+      const saved = await recordClick(db(), id, src, uaHash(ua, ip));
       res.status(saved ? 201 : 200).json({ saved });
     } catch (err: any) {
       console.error("promo click failed:", err?.message ?? err);
