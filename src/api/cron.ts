@@ -12,7 +12,7 @@ import { channelId, chisinauDate } from "../telegram/channel.js";
 import { dayOf, runChannelPost } from "../telegram/channelPosts.js";
 import { liveCheck, type Check, type Verify } from "../telegram/verify.js";
 import { graphFromEnv, type Graph } from "../promo/fbGraph.js";
-import { adminChat, snapshotFollowers, weeklySummary } from "../promo/stats.js";
+import { adminChat, snapshotFollowers, snapshotSubscribers, weeklySummary } from "../promo/stats.js";
 
 /** The channel posts from this hour on, Chișinău time (the summer/winter double cron fires an hour early half the year). */
 export const POST_FROM_HOUR = 9;
@@ -141,19 +141,34 @@ export function cronRouter(deps: CronDeps): Router {
     }
   });
 
-  // The Page's follower count, once a day (fb_daily), for the weekly change.
+  /** Today's channel subscribers into tg_channel_daily (028); never throws, the answer says why not. */
+  const telegramSnapshot = async (day: string): Promise<{ saved: boolean; subscribers?: number; reason?: string }> => {
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    if (!token || !channelId()) return { saved: false, reason: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is not set" };
+    try {
+      const n = await snapshotSubscribers(deps.db(), (deps.telegram ?? ((t) => new Api(t)))(token), day);
+      return n === null ? { saved: false, reason: "getChatMemberCount n/a" } : { saved: true, subscribers: n };
+    } catch (err: any) {
+      // Not the error object: it can carry the request URL with the token.
+      return { saved: false, reason: String(err?.description ?? err?.message ?? err) };
+    }
+  };
+
+  // Once a day: the Page's follower count (fb_daily) and the Telegram channel's
+  // subscribers (tg_channel_daily), for the weekly change. One cron for both (Hobby plan).
   r.get("/fb-snapshot", async (_req, res) => {
     const day = chisinauDate((deps.now ?? (() => new Date()))());
+    const telegram = await telegramSnapshot(day);
     const g = (deps.graph ?? (() => graphFromEnv(deps.fetch ?? fetch)))();
     if (!g) {
-      res.json({ saved: false, day, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
+      res.json({ saved: false, day, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set", telegram });
       return;
     }
     try {
       const n = await snapshotFollowers(deps.db(), g, day);
-      res.json({ saved: n !== null, day, followers: n, reason: n === null ? "followers_count n/a" : undefined });
+      res.json({ saved: n !== null, day, followers: n, reason: n === null ? "followers_count n/a" : undefined, telegram });
     } catch (err: any) {
-      res.status(500).json({ saved: false, day, reason: String(err?.message ?? err) });
+      res.status(500).json({ saved: false, day, reason: String(err?.message ?? err), telegram });
     }
   });
 
@@ -175,6 +190,7 @@ export function cronRouter(deps: CronDeps): Router {
     try {
       const g = (deps.graph ?? (() => graphFromEnv(deps.fetch ?? fetch)))();
       await snapshotFollowers(deps.db(), g, chisinauDate(now));
+      await telegramSnapshot(chisinauDate(now));
       const text = await weeklySummary(deps.db(), g, now);
       const api = (deps.telegram ?? ((t) => new Api(t)))(token);
       await api.sendMessage(chat, text, { link_preview_options: { is_disabled: true } });

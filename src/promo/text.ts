@@ -57,10 +57,10 @@ export function postText(shock: Pick, others: Pick[], o: TextOptions = { followL
   ].join("\n");
 }
 
-/** The first comment: the tracked links, then the RU line. */
-export function commentText(picks: Pick[], where: string, day: string): string {
+/** The first comment: the tracked links (src ends in -<variant> when given), then the RU line. */
+export function commentText(picks: Pick[], where: string, day: string, variant?: string | null): string {
   return [
-    ...picks.map((p, i) => `${i + 1}. ${p.zone}, ${roomsWord(p)}, ${num(p.price)} €/lună: ${trackedUrl(p.id, where, day)}`),
+    ...picks.map((p, i) => `${i + 1}. ${p.zone}, ${roomsWord(p)}, ${num(p.price)} €/lună: ${trackedUrl(p.id, where, day, variant)}`),
     "", RU_COMMENT,
   ].join("\n");
 }

@@ -161,11 +161,14 @@ Local commands (they read the database only; `.env` needs `DATABASE_URL`):
 |---|---|
 | `npm run fb:draft` | Today's post in `out/fb-YYYY-MM-DD/`: `page.png` (1080×1080), `page.txt`, `comment.txt` (the links, for the first comment), and one variant per `native` group in `src/config/fbGroups.json`. Every listing is checked live first. |
 | `npm run fb:reply "Botanica 2 camere 400"` | A short reply to a comment, with 2-3 checked listings, or `nimic potrivit`. |
-| `npm run fb:stats` | The weekly summary (followers, clicks, top posts and listings, the Page's reactions, comments and shares). `-- --send` also sends it to the admin chat. |
+| `npm run fb:stats` | The weekly summary (followers, Telegram channel subscribers, clicks by channel/group/variant, top posts and listings, group posts from `fb:log` with clicks per 100 views, `fb:reply` requests, the Page's reactions, comments and shares). `-- --send` also sends it to the admin chat. |
+| `npm run fb:log -- --group preturimici --variant lista --views 1.2K --comments 4 --reactions 15` | Records a group post by hand (`fb_group_post`): Facebook doesn't let the Page read group insights. Optional `--date YYYY-MM-DD` (default today, Chișinău), `--note "..."`. `npm run fb:log -- --list` shows the last 10. The group must be a slug from `src/config/fbGroups.json`. |
 
-Links carry `?src=fb-<page|group|reply>-<ddmm>`; the listing page counts each click once per person and 30 minutes (`promo_click`).
+Links carry `?src=fb-<page|group|reply>-<ddmm>[-<variant>]`; the listing page counts each click once per person and 30 minutes (`promo_click`). For an A/B test pass `-- --variant <slug>` (a letter, then up to 19 letters/digits) to `fb:draft` (files go to `out/fb-YYYY-MM-DD-<variant>/`) or `fb:reply` (`npm run fb:reply -- --variant scurt "Botanica 2 camere 400"`); the `--` is needed or npm eats the flag. `fb:reply` also logs each request (text, zone, rooms, max price, result count) in `fb_reply_query`, best-effort: a failed log never fails the reply.
 
-**Vercel crons:** `/cron/fb-snapshot` stores the follower count daily (`fb_daily`). `/cron/fb-weekly` sends the summary to Telegram on Mondays at 08:00 Chișinău.
+**Vercel crons:** `/cron/fb-snapshot` stores the Page follower count (`fb_daily`) and the Telegram channel's subscribers (`tg_channel_daily`, Bot API `getChatMemberCount` on `TELEGRAM_CHANNEL_ID`) daily: one cron for both. `/cron/fb-weekly` sends the summary to Telegram on Mondays at 08:00 Chișinău.
+
+Tables from migration `028_fb_measure.sql` are applied by hand (Supabase SQL Editor: paste the file and run it; it only creates tables and indexes and is safe to re-run). Until then the summary shows `n/a` for them and `fb:log` says to apply it.
 
 ### Getting the Page token
 

@@ -1,14 +1,14 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-14 (block 6: fb stats).
+Last update: 2026-12-16 (fb campaign measurement, migration 028).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
 - API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
 - Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
 - Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
-  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. **026** (promo_click) and **027** (fb_daily) applied on 2026-12-14, ahead of their PRs (#65, #68): they only add tables.
+  `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/migration/NNN.sql`. Applied up to **025**. **026** (promo_click) and **027** (fb_daily) applied on 2026-12-14, ahead of their PRs (#65, #68): they only add tables. **028** (`028_fb_measure.sql`: tg_channel_daily, fb_reply_query, fb_group_post) not applied yet: paste it into the Supabase SQL Editor and run (only CREATE TABLE/INDEX and RLS on, safe to re-run).
 
 ## Schedules
 | What | When | How |
@@ -16,7 +16,7 @@ Last update: 2026-12-14 (block 6: fb stats).
 | Channel post | 09:05 Chișinău (06:05 and 07:05 UTC crons, the earlier one no-ops in winter) | Vercel cron → `GET /cron/channel` |
 | Nightly scrape | 01:00 UTC start, ~3 h | Vercel cron → `GET /cron/scrape` → GitHub `workflow_dispatch` (`scrape.yml`); GitHub's 03:00 schedule is the fallback and skips if a run started in the last 20 h |
 | listing_card rebuild | end of every scrape | `refresh_listing_card()` builds a new table and swaps it in (023) |
-| FB follower snapshot | 20:50 UTC daily | Vercel cron → `GET /cron/fb-snapshot` → `fb_daily` (needs FB_PAGE_ID, FB_PAGE_TOKEN) |
+| FB follower + TG subscriber snapshot | 20:50 UTC daily | Vercel cron → `GET /cron/fb-snapshot` → `fb_daily` (needs FB_PAGE_ID, FB_PAGE_TOKEN) and `tg_channel_daily` (needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID; each part works without the other) |
 | FB weekly summary | Mondays 08:xx Chișinău (05:00 and 06:00 UTC crons, only the one at 08:xx sends) | Vercel cron → `GET /cron/fb-weekly` → Telegram admin chat |
 
 Hobby crons fire anywhere within the scheduled hour.
@@ -41,10 +41,16 @@ Facebook promo toolkit, one PR per block, each built on the previous one: merge 
 - DB ~223 MB of 500 MB on 2026-12-12. listing_card: 125 MB → 62 MB after the first swap rebuild (2026-12-13).
 
 ## Facebook groups
-Rules per group in `src/config/fbGroups.json` (validated on load). preturimici: native posts, max 500 €, no follow line, no hashtags, admin approval. chiriedirect: blocked (our shares deleted 2026-12-14). chiriechisinau: blocked (refuses the Page). Group names and URLs are placeholders from the slugs: confirm them.
+Rules per group in `src/config/fbGroups.json` (validated on load; names and URLs confirmed 2026-12-16, member counts in `notes`). Modes: `native` (our own post), `share`, `reply` (no own posts, only answers to requests with `fb:reply`), `blocked`.
+- preturimici (60.5K): native, max 500 €, no follow line, no hashtags, admin approval. Joined.
+- chiriedirect (76.3K): reply (Page shares deleted 2026-12-14). Joined.
+- chiriechisinau (112.7K): blocked (refuses the Page). Joined.
+- chiriechisinaugroupmd (259.5K), gazdachirie (116K), chirievinzare (149K): reply only (rules forbid self-promotion / only rental ads / admin approval). Not joined yet.
 
 ## Facebook posting (manual for now)
 `npm run fb:draft` (local, needs `.env` with DATABASE_URL; reads only) writes `out/fb-YYYY-MM-DD/`: page.png + page.txt + comment.txt, and one png/txt/comment per native group. Post the image with page.txt, then comment.txt as the first comment. To answer a comment: `npm run fb:reply "Botanica 2 camere 400"` prints a short reply with up to 3 live-checked links (or `nimic potrivit`). Ids go to `out/used.json` (gitignored, kept on this machine: don't delete it, or listings repeat).
+
+Measuring (after 028): tag A/B variants with `-- --variant <slug>` on `fb:draft` / `fb:reply` (src `fb-<where>-<ddmm>-<variant>`); after a group post, record its numbers with `npm run fb:log -- --group <slug> --variant <slug> --views N --comments N --reactions N`. The Monday summary shows clicks per variant, per group/variant posts, views and clicks per 100 views, channel subscribers and fb:reply requests.
 
 ## Known issues
 - `npx tsc --noEmit`: pre-existing errors only in `test/frontend/lib.test.ts` (import extensions) and `test/telegramChannelSetup.test.ts`.

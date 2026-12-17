@@ -16,7 +16,8 @@
     "channel:post": "tsx src/telegram/channelPosts.ts",
     "fb:draft": "tsx src/promo/draft.ts",
     "fb:reply": "tsx src/promo/reply.ts",
-    "fb:stats": "tsx src/promo/stats.ts"
+    "fb:stats": "tsx src/promo/stats.ts",
+    "fb:log": "tsx src/promo/log.ts"
   },
   "author": "",
   "license": "ISC",
