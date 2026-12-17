@@ -29,10 +29,10 @@ describe("post texts", () => {
       "• Botanica, garsonieră, 31 m²: 250 €/lună (de obicei ~300 €)",
       "",
       "Linkurile sunt în primul comentariu, verificate azi dimineață.",
-      "Punem pe pagină zilnic chiriile care ies sub prețul zonei.",
-      "Ce zonă și ce buget căutați? Scrieți aici și vă trimitem variante.",
+      "În zilele lucrătoare punem pe pagină chiriile care ies sub prețul zonei.",
       "",
-      "Ссылки в первом комментарии. Напишите район и бюджет, пришлём варианты.",
+      "Căutați chirie? Scrieți în comentarii zona, câte camere vă trebuie și bugetul, iar noi vă răspundem cu variante.",
+      "Ссылки в первом комментарии. Напишите в комментариях район, комнаты и бюджет.",
       "",
       "#chirie #chisinau #apartamente #botanica #centru",
     ].join("\n"));
@@ -40,7 +40,7 @@ describe("post texts", () => {
 
   it("drops the follow line and hashtags where a group doesn't allow them", () => {
     const t = postText(shock, others, { followLine: false, hashtags: false });
-    expect(t).not.toContain("Punem pe pagină");
+    expect(t).not.toContain("punem pe pagină");
     expect(t).not.toContain("#");
     expect(t).toContain("Linkurile sunt în primul comentariu");
   });
@@ -105,7 +105,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("buildDraft on the database", ()
     expect(checked.filter((x) => x === gone)).toHaveLength(1); // checked once, not again for the group
     // preturimici: at most 500 € → only b (480) among the page's; no follow line, no hashtags.
     const g = d.files.find((f) => f.name === "group-preturimici.txt")!.text!;
-    expect(g).not.toContain("Punem pe pagină");
+    expect(g).not.toContain("punem pe pagină");
     expect(g).not.toContain("#");
     expect(d.files.find((f) => f.name === "group-preturimici-comment.txt")!.text).toContain(`src=fb-preturimici-${ddmm(day)}`);
     expect(d.notes).toEqual(["preturimici: only 1 listing(s) at or under 500 €"]);

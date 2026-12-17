@@ -16,6 +16,8 @@ export const ro = {
       "• Sau alege din meniul de jos.",
     example: "2 camere Botanica 400",
     langPicked: "Limba e setată: română. Alege din meniul de jos ce vrei să faci.",
+    /** One line under the greeting and the help text: our Facebook Page. */
+    facebook: "Ne găsiți și pe Facebook: {url}",
     pickLang: "Limba botului:",
     /** Sent once, when the bot switches by itself to the language the person writes in. */
     autoSwitched: "Am trecut pe română. Schimbi limba: /limba",

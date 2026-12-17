@@ -8,6 +8,7 @@ import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import { Api, InputFile, InputMediaBuilder } from "grammy";
 import type { Pool } from "pg";
+import { FB_PAGE_URL } from "../config/facebook.js";
 import { BOT_FROM_CHANNEL, channelId, chisinauDate, savePost, type ChannelPostKind } from "./channel.js";
 import {
   findCandidates, firstChecked, pickChecked, roomsBucket, type Candidate, type CheckLog, type PostSvc, type Relaxed,
@@ -32,6 +33,8 @@ export const PLAN: Record<Day, DailyKind | null> = {
 export const dayOf = (date: string): Day => DAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]!;
 
 export const BOT_LINE = `Verifică orice anunț / Проверь любое объявление: <a href="${BOT_FROM_CHANNEL}">@RadarChirii_bot</a>`;
+/** The last line of every daily post: our Facebook Page. */
+export const FB_LINE = `Urmărește-ne pe Facebook / Мы в Facebook: <a href="${FB_PAGE_URL}">RentRadar Chirii Chișinău</a>`;
 
 export const TITLES: Record<PostSvc, string> = {
   r: "3 chirii bune azi · 3 хорошие аренды сегодня",
@@ -52,7 +55,7 @@ export function listingLine(r: Candidate): string {
 
 /** The caption on the first photo of the media group. */
 export function picksCaption(svc: PostSvc, picks: Candidate[]): string {
-  return [`<b>${TITLES[svc]}</b>`, "", ...picks.map((p, i) => `${i + 1}. ${listingLine(p)}`), "", BOT_LINE].join("\n");
+  return [`<b>${TITLES[svc]}</b>`, "", ...picks.map((p, i) => `${i + 1}. ${listingLine(p)}`), "", BOT_LINE, FB_LINE].join("\n");
 }
 
 // ── Saturday: the week in numbers ──
@@ -129,7 +132,7 @@ export function weeklyText(rows: SectorWeek[], record: Candidate | null): string
     "", ...one, "", ...two,
   ];
   if (record) out.push("", "<b>Recordul săptămânii / Рекорд недели</b>", listingLine(record));
-  out.push("", BOT_LINE);
+  out.push("", BOT_LINE, FB_LINE);
   return out.join("\n");
 }
 

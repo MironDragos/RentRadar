@@ -1,6 +1,9 @@
 // npm run fb:draft: today's Facebook post, ready to paste.
 //   npm run fb:draft -- --variant lista   tags every link: src=fb-<where>-<ddmm>-lista,
 //                                         written to out/fb-YYYY-MM-DD-lista/
+//   npm run fb:draft -- --variant piata   link-free "piața săptămânii" Page post (growth.ts)
+//   npm run fb:draft -- --variant sfat    link-free weekly tip Page post (growth.ts)
+//                                         both: out/fb-YYYY-MM-DD-<variant>/page.png, page.txt (no comment)
 //   out/fb-YYYY-MM-DD/page.png, page.txt, comment.txt
 //   out/fb-YYYY-MM-DD/group-<slug>.png, .txt, -comment.txt for each "native" group
 // Picks monthly flat rents new in the last 3 days, under similar ones, checks each
@@ -14,8 +17,9 @@ import type { Pool } from "pg";
 import { verifyAd } from "../api/verify.js";
 import { chisinauDate } from "../telegram/channel.js";
 import { nativeGroups, type FbGroup } from "./groups.js";
-import { postHtml, renderPng } from "./image.js";
+import { marketHtml, postHtml, renderPng, tipHtml } from "./image.js";
 import { takeVariant } from "./links.js";
+import { isGrowthVariant, marketText, marketWeek, tipOfWeek, tipText, type GrowthVariant } from "./growth.js";
 import { DRAFT_RULES, draftCandidates, pickVerified, shockOf, type CheckLog, type Pick, type VerifyFn } from "./pick.js";
 import { commentText, groupOptions, postText, textProblems } from "./text.js";
 
@@ -74,6 +78,33 @@ export async function buildDraft(
   return { files, usedIds: [...used], notes };
 }
 
+/** True when the text holds a link (growth posts must have none). */
+export const hasLink = (s: string) => /https?:\/\/|www\.|\b[a-z0-9-]+\.(md|com|ro|ru|app|me)\b/i.test(s);
+
+/**
+ * A link-free Page post: "piata" (the week's typical rents, reads the database) or
+ * "sfat" (this week's tip, no database). No comment file, no listings used.
+ */
+export async function buildGrowthDraft(db: Pool | null, variant: GrowthVariant, day: string): Promise<Draft> {
+  let text: string;
+  let html: string;
+  if (variant === "piata") {
+    if (!db) throw new Error("piata needs the database");
+    const m = await marketWeek(db, day);
+    if (!m) throw new Error("not enough listings this week: fewer than 3 sectors with 5+ listings for 1 or 2 rooms");
+    text = marketText(m);
+    html = marketHtml(m);
+  } else {
+    const tip = tipOfWeek(day);
+    text = tipText(tip);
+    html = tipHtml(tip);
+  }
+  const bad = textProblems(text);
+  if (hasLink(text)) bad.push("has a link");
+  if (bad.length) throw new Error(`page.txt: ${bad.join(", ")}`);
+  return { files: [{ name: "page.png", html }, { name: "page.txt", text }], usedIds: [], notes: [] };
+}
+
 export const USED_FILE = "out/used.json";
 
 export function readUsed(file = USED_FILE): number[] {
@@ -89,37 +120,59 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (args.rest.length) throw new Error(`unknown argument(s): ${args.rest.join(" ")}`);
     variant = args.variant;
   } catch (err: any) {
-    console.error(`fb:draft: ${err.message}\nUsage: npm run fb:draft [-- --variant lista]`);
+    console.error(`fb:draft: ${err.message}\nUsage: npm run fb:draft [-- --variant lista|piata|sfat]`);
     process.exit(1);
   }
-  const { DB } = await import("../db/db.js");
-  // Reads only: one read-only transaction (never a session SET through the pooler).
-  const client = await DB.connect();
-  await client.query("BEGIN TRANSACTION READ ONLY");
   const day = chisinauDate();
   const dir = join("out", `fb-${day}${variant ? `-${variant}` : ""}`);
-  try {
-    const used = readUsed();
-    const draft = await buildDraft(client as unknown as Pool, {
-      day, used, verify: verifyAd, groups: nativeGroups(), variant,
-      log: (id, res) => console.error(`  check ${id}: ${res}`),
-    });
+  /** Writes the texts (and prints them), then renders the images: a browser problem still leaves the texts. */
+  const write = async (files: DraftFile[]) => {
     mkdirSync(dir, { recursive: true });
-    for (const f of draft.files) {
+    for (const f of files) {
+      if (f.html) continue;
       const path = join(dir, f.name);
-      if (f.html) await renderPng(f.html, path);
-      else writeFileSync(path, `${f.text}\n`);
-      if (f.text) console.log(`\n── ${path}\n${f.text}`);
+      writeFileSync(path, `${f.text}\n`);
+      console.log(`\n── ${path}\n${f.text}`);
     }
-    writeFileSync(USED_FILE, `${JSON.stringify([...new Set([...used, ...draft.usedIds])])}\n`);
-    for (const n of draft.notes) console.error(`note: ${n}`);
-    console.log(`\nWritten to ${dir}/ (images: ${draft.files.filter((f) => f.html).map((f) => f.name).join(", ")}).`);
-  } catch (err: any) {
-    console.error(`fb:draft: ${err?.message ?? err}`);
-    process.exitCode = 1;
-  } finally {
-    await client.query("ROLLBACK").catch(() => {});
-    client.release();
-    await DB.end();
+    for (const f of files) if (f.html) await renderPng(f.html, join(dir, f.name));
+    console.log(`\nWritten to ${dir}/ (images: ${files.filter((f) => f.html).map((f) => f.name).join(", ")}).`);
+  };
+  const growthDone = () => console.log("No links and no first comment: post page.png with page.txt.");
+  if (variant === "sfat") {
+    // No database: this week's tip.
+    try {
+      await write((await buildGrowthDraft(null, variant, day)).files);
+      growthDone();
+    } catch (err: any) {
+      console.error(`fb:draft: ${err?.message ?? err}`);
+      process.exitCode = 1;
+    }
+  } else {
+    const { DB } = await import("../db/db.js");
+    // Reads only: one read-only transaction (never a session SET through the pooler).
+    const client = await DB.connect();
+    await client.query("BEGIN TRANSACTION READ ONLY");
+    try {
+      if (isGrowthVariant(variant)) {
+        await write((await buildGrowthDraft(client as unknown as Pool, variant, day)).files);
+        growthDone();
+      } else {
+        const used = readUsed();
+        const draft = await buildDraft(client as unknown as Pool, {
+          day, used, verify: verifyAd, groups: nativeGroups(), variant,
+          log: (id, res) => console.error(`  check ${id}: ${res}`),
+        });
+        await write(draft.files);
+        writeFileSync(USED_FILE, `${JSON.stringify([...new Set([...used, ...draft.usedIds])])}\n`);
+        for (const n of draft.notes) console.error(`note: ${n}`);
+      }
+    } catch (err: any) {
+      console.error(`fb:draft: ${err?.message ?? err}`);
+      process.exitCode = 1;
+    } finally {
+      await client.query("ROLLBACK").catch(() => {});
+      client.release();
+      await DB.end();
+    }
   }
 }

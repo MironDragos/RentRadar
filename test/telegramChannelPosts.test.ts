@@ -7,7 +7,7 @@ import { botHarness, type Call } from "./helpers/telegram.js";
 import { chisinauDate } from "../src/telegram/channel.js";
 import { findCandidates, pickChecked, pickThree, priceBand, roomsBucket, type Candidate } from "../src/telegram/channelPicks.js";
 import {
-  arrow, BOT_LINE, dayOf, parseArgs, picksCaption, PLAN, runChannelPost, weeklyText, type SectorWeek,
+  arrow, BOT_LINE, dayOf, FB_LINE, parseArgs, picksCaption, PLAN, runChannelPost, weeklyText, type SectorWeek,
 } from "../src/telegram/channelPosts.js";
 import { noCheck, type Verify } from "../src/telegram/verify.js";
 import { ownerStats, statsText } from "../src/telegram/stats.js";
@@ -88,8 +88,9 @@ describe("channel posts: rules and text", () => {
     expect(lines[2]).toBe('1. <a href="https://rent-radar-front.vercel.app/anunt/11">Botanica · 2 camere · 54 m² · 420 €/lună (−24%)</a>');
     expect(lines[3]).toContain("Centru · garsonieră · 30 m² · 300 €/lună (−24%)");
     expect(lines[4]).toContain("Ciocana · 3 camere · 70 m² · 520 €/lună (−31%)");
-    expect(lines.at(-1)).toBe(BOT_LINE);
+    expect(lines.slice(-2)).toEqual([BOT_LINE, FB_LINE]);
     expect(BOT_LINE).toContain("https://t.me/RadarChirii_bot?start=canal");
+    expect(FB_LINE).toBe('Urmărește-ne pe Facebook / Мы в Facebook: <a href="https://www.facebook.com/profile.php?id=61597597971491">RentRadar Chirii Chișinău</a>');
     expect(text).not.toMatch(/999/);
     const sale = picksCaption("s", [cand(1, "Botanica", 1, 62000, { offer_type: "Vând" })]);
     expect(sale).toContain("<b>3 apartamente bune de vânzare · 3 выгодные квартиры на продажу</b>");
@@ -117,7 +118,7 @@ describe("channel posts: rules and text", () => {
     expect(text).toContain("<b>1 cameră / 1 комната</b>\nCentru: 700 € =\nBotanica: 450 € ↑ 5%\nCiocana: 480 € ↓ 4%");
     expect(text).toContain("Râșcani: 800 € ↑ 5%");
     expect(text).toContain('<b>Recordul săptămânii / Рекорд недели</b>\n<a href="https://rent-radar-front.vercel.app/anunt/9">Botanica · 2 camere · 55 m² · 380 €/lună (−24%)</a>');
-    expect(text.split("\n").at(-1)).toBe(BOT_LINE);
+    expect(text.split("\n").slice(-2)).toEqual([BOT_LINE, FB_LINE]);
     expect(text).not.toMatch(/999/);
     expect(weeklyText(rows.slice(0, 5), null)).toBeNull();
     expect(weeklyText(rows, null)).not.toContain("Recordul");

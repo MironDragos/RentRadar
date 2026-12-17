@@ -35,7 +35,7 @@ export const ro = {
     about: "RentRadar strânge în fiecare noapte anunțurile de chirie și vânzare din Chișinău, unește anunțurile republicate și păstrează fiecare schimbare de preț.",
     method: "Prețul „de obicei” e mediana anunțurilor active asemănătoare.",
     source: "", updated: "Actualizat în fiecare noapte.",
-    channel: "Canalul pe Telegram", bot: "Verifică un anunț în bot",
+    channel: "Canalul pe Telegram", bot: "Verifică un anunț în bot", facebook: "Urmărește-ne pe Facebook",
   },
   services: {
     rent: "Chirie pe lună", sale: "Apartamente de vânzare", houses: "Case de vânzare", daily: "Pe zi",

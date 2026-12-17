@@ -155,16 +155,24 @@ The API's functions run in Paris (`cdg1`, `vercel.json`), next to the Supabase d
 
 ## Facebook promo
 
+The goal is growing the Facebook Page **RentRadar Chirii Chișinău** (followers, reach, interactions). Everything we own links to it: the site's footer and every listing page ("Urmărește-ne pe Facebook" / "Мы в Facebook"), the last line of each Telegram channel post, and the bot's `/start` and `/help` texts. The URL lives in one place per package: `src/config/facebook.ts` (API, bot, channel; env `FB_PAGE_URL` overrides it) and `frontend/app/lib/links.ts` (site; env `NEXT_PUBLIC_FB_PAGE_URL`). Both fall back to `https://www.facebook.com/profile.php?id=61597597971491`.
+
 Local commands (they read the database only; `.env` needs `DATABASE_URL`):
 
 | Command | What it does |
 |---|---|
 | `npm run fb:draft` | Today's post in `out/fb-YYYY-MM-DD/`: `page.png` (1080×1080), `page.txt`, `comment.txt` (the links, for the first comment), and one variant per `native` group in `src/config/fbGroups.json`. Every listing is checked live first. |
+| `npm run fb:draft -- --variant piata` | A link-free "piața săptămânii" Page post in `out/fb-YYYY-MM-DD-piata/`: `page.png` and `page.txt` with the typical monthly rent (median, last 7 days) for 1 and 2 rooms in Botanica, Buiucani, Râșcani, Ciocana, Centru and Telecentru, the count of new monthly rents up to 400 € that week, and the comment invitation. No links, no comment file. |
+| `npm run fb:draft -- --variant sfat` | A link-free practical tip (`page.png`, `page.txt`), one a week in turn from the fixed list `TIPS` in `src/promo/growth.ts`, with the same comment invitation. Needs no database. |
 | `npm run fb:reply "Botanica 2 camere 400"` | A short reply to a comment, with 2-3 checked listings, or `nimic potrivit`. |
-| `npm run fb:stats` | The weekly summary (followers, Telegram channel subscribers, clicks by channel/group/variant, top posts and listings, group posts from `fb:log` with clicks per 100 views, `fb:reply` requests, the Page's reactions, comments and shares). `-- --send` also sends it to the admin chat. |
+| `npm run fb:stats` | The weekly summary, follower-first: Page followers now, the change over the week and per day (`fb_daily`), the Page's week from Insights (new follows, unfollows, reach, views, interactions), the week's posts with reach and interactions (top 3); then Telegram channel subscribers, clicks by channel/group/variant, top posts and listings, group posts from `fb:log` with clicks per 100 views, `fb:reply` requests. Any figure Facebook doesn't give is `n/a`. `-- --send` also sends it to the admin chat. |
 | `npm run fb:log -- --group preturimici --variant lista --views 1.2K --comments 4 --reactions 15` | Records a group post by hand (`fb_group_post`): Facebook doesn't let the Page read group insights. Optional `--date YYYY-MM-DD` (default today, Chișinău), `--note "..."`. `npm run fb:log -- --list` shows the last 10. The group must be a slug from `src/config/fbGroups.json`. |
 
 Links carry `?src=fb-<page|group|reply>-<ddmm>[-<variant>]`; the listing page counts each click once per person and 30 minutes (`promo_click`). For an A/B test pass `-- --variant <slug>` (a letter, then up to 19 letters/digits) to `fb:draft` (files go to `out/fb-YYYY-MM-DD-<variant>/`) or `fb:reply` (`npm run fb:reply -- --variant scurt "Botanica 2 camere 400"`); the `--` is needed or npm eats the flag. `fb:reply` also logs each request (text, zone, rooms, max price, result count) in `fb_reply_query`, best-effort: a failed log never fails the reply.
+
+**Posting rhythm.** Offers posts (the default `fb:draft`, links in the first comment) go out on weekdays; the text says so ("În zilele lucrătoare punem pe pagină..."). Meta may limit some Pages to **2 posts or comments with links a month**: `piata` and `sfat` carry no link at all, so most weeks need only 2 linked posts and the rest of the week is `piata`, `sfat` and answers in the comments. Every post ends with the invitation to write zone, rooms and budget in the comments.
+
+**Graph metrics used** (Meta retired `page_fans`, `page_impressions*` and `post_impressions*` in 2025): `followers_count` (else `page_follows`), `page_daily_follows_unique`, `page_daily_unfollows_unique`, `page_total_media_view_unique` (reach, period `week`), `page_media_view`, `page_post_engagements`, and per post (`/{page}/published_posts`, falling back to `/posts`) `post_total_media_view_unique`, `post_media_view`, `post_clicks`. Each is asked for on its own, so a metric Meta drops later only turns its own figure into `n/a`.
 
 **Vercel crons:** `/cron/fb-snapshot` stores the Page follower count (`fb_daily`) and the Telegram channel's subscribers (`tg_channel_daily`, Bot API `getChatMemberCount` on `TELEGRAM_CHANNEL_ID`) daily: one cron for both. `/cron/fb-weekly` sends the summary to Telegram on Mondays at 08:00 Chișinău.
 

@@ -1,7 +1,9 @@
-// The weekly Facebook summary: followers, Telegram channel subscribers, clicks on our
-// tracked links (by channel, group and variant), group posts logged with fb:log, fb:reply
-// requests, the Page's posts. At most ~25 lines, Romanian, "n/a" wherever Facebook
-// doesn't answer or a table from migration 028 isn't there yet.
+// The weekly Facebook summary, follower-first (the goal is growing the Page): followers
+// now, new this week and per day (fb_daily), the Page's week from Insights (new follows,
+// reach, interactions) and each post's reach and interactions; then Telegram channel
+// subscribers, clicks on our tracked links (by channel, group and variant), group posts
+// logged with fb:log, fb:reply requests. At most 25 lines, Romanian, "n/a" wherever
+// Facebook doesn't answer or a table from migration 028 isn't there yet.
 //   npm run fb:stats          prints it (reads only)
 //   npm run fb:stats -- --send   also sends it to the admin chat via the bot
 // GET /cron/fb-weekly sends it every Monday at 08:00 Chișinău; GET /cron/fb-snapshot
@@ -12,7 +14,9 @@ import type { Api } from "grammy";
 import type { Pool } from "pg";
 import { chisinauDate } from "../telegram/channel.js";
 import { channelSubscribers } from "../telegram/stats.js";
-import { followers, graphFromEnv, postTotals, type Graph } from "./fbGraph.js";
+import {
+  followers, graphFromEnv, interactions, pageWeek, postTotals, weekPosts, type Graph, type PageWeek, type PostWeek,
+} from "./fbGraph.js";
 
 export const WEEK_DAYS = 7;
 
@@ -119,15 +123,17 @@ export const postLine = (p: PostStat) =>
 
 type Clicks = { total: number; bySrc: { src: string; n: number }[]; listings: { id: number; zone: string | null; price: number | null; n: number }[] };
 
-async function clicks(db: Pool): Promise<Clicks> {
-  const since = `now() - interval '${WEEK_DAYS} days'`;
+/** Clicks since WEEK_DAYS before `now` (the summary's own clock, not the database's: tests pin it). */
+async function clicks(db: Pool, now: Date): Promise<Clicks> {
+  const inWeek = (col: string) => `${col} >= $1::timestamptz - make_interval(days => ${WEEK_DAYS})`;
   // One after the other: the CLI runs on a single client (pg rejects overlapping queries there).
-  const bySrc = await db.query(`SELECT src, count(*)::int AS n FROM promo_click WHERE created_at >= ${since} GROUP BY src ORDER BY n DESC, src`);
+  const bySrc = await db.query(`SELECT src, count(*)::int AS n FROM promo_click WHERE ${inWeek("created_at")} GROUP BY src ORDER BY n DESC, src`, [now]);
   const listings = await db.query(
     `SELECT c.listing_id AS id, l.zone, round(l.price)::int AS price, count(*)::int AS n
      FROM promo_click c LEFT JOIN listing l ON l.id = c.listing_id
-     WHERE c.created_at >= ${since}
+     WHERE ${inWeek("c.created_at")}
      GROUP BY c.listing_id, l.zone, l.price ORDER BY n DESC, c.listing_id DESC LIMIT 3`,
+    [now],
   );
   return { total: bySrc.rows.reduce((s, r) => s + r.n, 0), bySrc: bySrc.rows, listings: listings.rows };
 }
@@ -140,16 +146,67 @@ export function deltaText(now: number, rows: { date: string; n: number }[], toda
   return `${head} (${signed(now - first.n)} față de ${dm(first.date)})`;
 }
 
-/** Follower count now (live, else the latest stored) and its change against 7 days ago (or the oldest row since). */
-async function followerLine(db: Pool, g: Graph | null, today: string): Promise<string> {
+type DayCount = { date: string; n: number };
+
+/** The stored rows with today's live count in place of (or after) today's row. */
+export function withLive(rows: DayCount[], live: number | null, today: string): DayCount[] {
+  if (live === null) return rows;
+  return [...rows.filter((r) => r.date !== today), { date: today, n: live }];
+}
+
+/** Change from each row to the next: "10.12 +3" is the change since the row before 10.12. */
+export function dailyDeltas(rows: DayCount[]): { date: string; delta: number }[] {
+  return rows.slice(1).map((r, i) => ({ date: r.date, delta: r.n - rows[i]!.n }));
+}
+
+/** "Pe zile: 09.12 +2, 10.12 0, 11.12 +1" (the last 7 changes), or null with fewer than 2 rows. */
+export function perDayLine(rows: DayCount[]): string | null {
+  const d = dailyDeltas(rows).slice(-WEEK_DAYS);
+  return d.length ? `Pe zile: ${d.map((x) => `${dm(x.date)} ${x.delta ? signed(x.delta) : "0"}`).join(", ")}` : null;
+}
+
+/** Followers now (live, else the latest stored), the week's change, and the change per day. */
+async function followerLines(db: Pool, g: Graph | null, today: string): Promise<string[]> {
   const live = await followers(g);
-  const rows = (await db.query(
+  const stored = (await db.query(
     `SELECT to_char(date, 'YYYY-MM-DD') AS date, followers AS n FROM fb_daily
-     WHERE date >= $1::date - $2::int ORDER BY date`,
+     WHERE date >= $1::date - $2::int AND date <= $1::date ORDER BY date`,
     [today, WEEK_DAYS],
-  )).rows as { date: string; n: number }[];
-  const now = live ?? rows.at(-1)?.n ?? null;
-  return now === null ? "Urmăritori: n/a" : `Urmăritori: ${deltaText(now, rows, today)}`;
+  )).rows as DayCount[];
+  const rows = withLive(stored, live, today);
+  const now = rows.at(-1)?.n ?? null;
+  if (now === null) return ["Urmăritori pagină: n/a"];
+  const perDay = perDayLine(rows);
+  return [`Urmăritori pagină: ${deltaText(now, rows, today)}`, ...(perDay ? [perDay] : [])];
+}
+
+const orNA = (n: number | null) => (n === null ? "n/a" : num(n));
+
+/** "Insights: urmăriri noi 25, dezabonări 3, acoperire 1 200, vizualizări 3 400, interacțiuni 80", or null when nothing answered. */
+export function insightsLine(w: PageWeek | null): string | null {
+  if (!w || Object.values(w).every((v) => v === null)) return null;
+  return `Insights: urmăriri noi ${orNA(w.follows)}, dezabonări ${orNA(w.unfollows)}, acoperire ${orNA(w.reach)}, ` +
+    `vizualizări ${orNA(w.views)}, interacțiuni ${orNA(w.engagements)}`;
+}
+
+/** Most single-post lines in the summary. */
+const MAX_PAGE_POSTS = 3;
+
+/** The Page's posts this week: one total line, then the best posts by reach (else by interactions). */
+export function pagePostLines(posts: PostWeek[] | null): string[] {
+  if (!posts) return ["Postări pe pagină: n/a"];
+  const t = postTotals(posts);
+  const head = `Postări pe pagină: ${t.posts}, acoperire ${orNA(t.reach)}, interacțiuni ${num(t.reactions + t.comments + t.shares)} ` +
+    `(reacții ${num(t.reactions)}, comentarii ${num(t.comments)}, distribuiri ${num(t.shares)})`;
+  const best = [...posts]
+    .sort((a, b) => (b.reach ?? -1) - (a.reach ?? -1) || interactions(b) - interactions(a) || b.created.localeCompare(a.created))
+    .slice(0, MAX_PAGE_POSTS);
+  return [head, ...best.map((p, i) => {
+    const when = p.created ? `${p.created.slice(8, 10)}.${p.created.slice(5, 7)}` : "?";
+    const title = p.title ? ` „${p.title}”` : "";
+    return `${i + 1}. ${when}${title}: acoperire ${orNA(p.reach)}, interacțiuni ${num(interactions(p))}` +
+      (p.clicks !== null ? `, clickuri ${num(p.clicks)}` : "");
+  })];
 }
 
 /** The channel's subscribers (latest stored row) and their change over the week. */
@@ -174,28 +231,34 @@ async function groupPosts(db: Pool, from: string, today: string): Promise<GroupP
 }
 
 /** fb:reply runs this week: all, and how many found nothing; null without the table. */
-async function replyQueries(db: Pool): Promise<{ n: number; empty: number } | null> {
+async function replyQueries(db: Pool, now: Date): Promise<{ n: number; empty: number } | null> {
   if (!(await hasTable(db, "fb_reply_query"))) return null;
   return (await db.query(
     `SELECT count(*)::int AS n, count(*) FILTER (WHERE results = 0)::int AS empty
-     FROM fb_reply_query WHERE created_at >= now() - make_interval(days => $1)`,
-    [WEEK_DAYS],
+     FROM fb_reply_query WHERE created_at >= $2::timestamptz - make_interval(days => $1)`,
+    [WEEK_DAYS, now],
   )).rows[0];
 }
+
+/** The summary never runs longer than this (a Telegram message read on a phone). */
+export const MAX_LINES = 25;
 
 /** Most group/variant lines in the summary. */
 const MAX_POST_LINES = 5;
 
-/** The summary text, ≤ 25 lines. Never throws for Facebook errors (they become "n/a"). */
+/** The summary text, at most MAX_LINES lines. Never throws for Facebook errors (they become "n/a"). */
 export async function weeklySummary(db: Pool, g: Graph | null, now = new Date()): Promise<string> {
   const today = chisinauDate(now);
   const from = chisinauDate(new Date(now.getTime() - (WEEK_DAYS - 1) * 86_400_000));
-  const posts = postTotals(g, new Date(now.getTime() - WEEK_DAYS * 86_400_000)); // Facebook, in parallel
-  const fLine = await followerLine(db, g, today);
+  const weekAgo = new Date(now.getTime() - WEEK_DAYS * 86_400_000);
+  // Facebook, in parallel with the database reads.
+  const fbPosts = weekPosts(g, weekAgo);
+  const fbWeek = pageWeek(g, weekAgo, now);
+  const fLines = await followerLines(db, g, today);
   const tLine = await subscriberLine(db, today);
-  const c = await clicks(db);
+  const c = await clicks(db, now);
   const logged = await groupPosts(db, from, today);
-  const queries = await replyQueries(db);
+  const queries = await replyQueries(db, now);
 
   const byWhere = new Map<string, number>();
   for (const r of c.bySrc) {
@@ -207,9 +270,12 @@ export async function weeklySummary(db: Pool, g: Graph | null, now = new Date())
   // A "post" is one tracked link set: the Page or a group on a given day (replies aren't posts).
   const topPosts = c.bySrc.filter((r) => splitSrc(r.src).where !== "reply").slice(0, 3);
 
+  const insights = insightsLine(await fbWeek);
   const lines = [
     `Facebook, ultimele ${WEEK_DAYS} zile (${dm(from)}-${dm(today)})`,
-    fLine,
+    ...fLines,
+    ...(insights ? [insights] : []),
+    ...pagePostLines(await fbPosts),
     tLine,
     `Clickuri pe linkuri: ${c.total}${perWhere ? ` (${perWhere})` : ""}`,
   ];
@@ -238,12 +304,7 @@ export async function weeklySummary(db: Pool, g: Graph | null, now = new Date())
       lines.push(`${i + 1}. #${l.id}${what ? ` ${what}` : ""}: ${l.n} clickuri`);
     });
   }
-  const p = await posts;
-  lines.push(p
-    ? `Postări pe pagină: ${p.posts}, reacții ${num(p.reactions)}, comentarii ${num(p.comments)}, distribuiri ${num(p.shares)}`
-    : "Postări pe pagină: n/a");
-  lines.push(`Vizualizări postări: ${p?.views != null ? num(p.views) : "n/a"}`);
-  return lines.join("\n");
+  return lines.slice(0, MAX_LINES).join("\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
