@@ -4,6 +4,7 @@
 import { Bot, InlineKeyboard, type BotConfig, type Context } from "grammy";
 import type { Pool } from "pg";
 import { cardText, cheaperSimilar, findCard } from "./card.js";
+import { FB_PAGE_URL } from "../config/facebook.js";
 import { coverPhoto, esc, SITE_URL } from "./format.js";
 import { fmt, isLang, t, type Dict, type Lang } from "./i18n/index.js";
 import { langKeyboard, menuAction, menuKeyboard } from "./keyboards.js";
@@ -153,19 +154,23 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     ctx.d = t(lang);
   };
 
+  /** The greeting or help text, then one line with our Facebook Page. */
+  const withFacebook = (ctx: BotContext, text: string) => `${text}\n\n${fmt(ctx.d.start.facebook, { url: FB_PAGE_URL })}`;
+
   const langPicker = (ctx: BotContext) => ctx.reply(ctx.d.start.pickLang, { reply_markup: langKeyboard(ctx.lang) });
 
   // The greeting comes with the menu at once; the language (already guessed from
   // Telegram) can be changed in a short second message.
   pm.command("start", async (ctx) => {
     await logEvent(db, ctx.chat.id, "start", { source: parseSource(ctx.match || undefined) });
-    await showMenu(ctx, fmt(ctx.d.start.greeting, { example: ctx.d.start.example }));
+    await showMenu(ctx, withFacebook(ctx, fmt(ctx.d.start.greeting, { example: ctx.d.start.example })));
     await langPicker(ctx);
   });
 
   pm.command("limba", (ctx) => langPicker(ctx));
 
-  pm.command(["ajutor", "help"], (ctx) => showMenu(ctx, fmt(ctx.d.help, { url: SITE_URL, example: ctx.d.start.example })));
+  pm.command(["ajutor", "help"], (ctx) =>
+    showMenu(ctx, withFacebook(ctx, fmt(ctx.d.help, { url: SITE_URL, example: ctx.d.start.example }))));
 
   // The price check: a 999.md ad link -> the verdict card.
   /** The card as message options: HTML, buttons, cover photo as a large preview above the text. */

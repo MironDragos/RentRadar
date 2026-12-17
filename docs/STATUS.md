@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-16 (fb campaign measurement, migration 028).
+Last update: 2026-12-17 (Page growth: Facebook links everywhere, follower-first weekly summary, `fb:draft --variant piata|sfat`).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
@@ -52,8 +52,15 @@ Rules per group in `src/config/fbGroups.json` (validated on load; names and URLs
 
 Measuring (after 028): tag A/B variants with `-- --variant <slug>` on `fb:draft` / `fb:reply` (src `fb-<where>-<ddmm>-<variant>`); after a group post, record its numbers with `npm run fb:log -- --group <slug> --variant <slug> --views N --comments N --reactions N`. The Monday summary shows clicks per variant, per group/variant posts, views and clicks per 100 views, channel subscribers and fb:reply requests.
 
+## Facebook Page growth (current goal)
+The priority is the Page's followers, reach and interactions, not site or bot traffic.
+- Page link everywhere we own traffic: site footer and listing page, last line of every Telegram channel post, bot `/start` and `/help`. One constant per package: `src/config/facebook.ts` (`FB_PAGE_URL` env) and `frontend/app/lib/links.ts` (`NEXT_PUBLIC_FB_PAGE_URL`).
+- Weekly rhythm: 2 linked offers posts (Meta may cap some Pages at 2 link posts/comments a month), plus link-free `npm run fb:draft -- --variant piata` (typical rent per sector, new rents up to 400 €) and `-- --variant sfat` (weekly tip, fixed list in `src/promo/growth.ts`). Every post ends with "Scrieți în comentarii zona, câte camere vă trebuie și bugetul...".
+- The Monday summary leads with followers (now, week, per day from `fb_daily`), then Insights (new follows, reach, interactions) and per-post reach/interactions; `n/a` where the token lacks a permission.
+
 ## Known issues
 - `npx tsc --noEmit`: pre-existing errors only in `test/frontend/lib.test.ts` (import extensions) and `test/telegramChannelSetup.test.ts`.
+- `test/promoClick.test.ts` "accepts plain JSON too..." fails against a real test database (200 instead of 201), since #70; not touched by the Page-growth PR.
 - Frontend lint: two pre-existing errors (SearchShell refs, SavedList setState).
 - Studio flag: rows flagged only by their description fill in at each ad's next full read (within 7 days of 2026-12-12).
 - 6 house sales over 1,000 m² stay active (house limits unchanged on purpose; a 1,000 m² cap is one line if wanted).

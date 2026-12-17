@@ -34,9 +34,13 @@ export const bullet = (p: Pick) =>
   `• ${p.zone}, ${roomsWord(p)}, ${num(p.m2)} m²: ${num(p.price)} €/lună (de obicei ~${num(usual(p))} €)`;
 
 export const LINKS_LINE = "Linkurile sunt în primul comentariu, verificate azi dimineață.";
-export const FOLLOW_LINE = "Punem pe pagină zilnic chiriile care ies sub prețul zonei.";
-export const ASK_LINE = "Ce zonă și ce buget căutați? Scrieți aici și vă trimitem variante.";
-export const RU_LINE = "Ссылки в первом комментарии. Напишите район и бюджет, пришлём варианты.";
+/** The Page posts offers Monday to Friday (never "zilnic"). */
+export const FOLLOW_LINE = "În zilele lucrătoare punem pe pagină chiriile care ies sub prețul zonei.";
+/** The comment invitation every post ends with (the offers post, piata, sfat). */
+export const COMMENT_CTA = "Căutați chirie? Scrieți în comentarii zona, câte camere vă trebuie și bugetul, iar noi vă răspundem cu variante.";
+/** Its Russian half, in the posts' one Russian line. */
+export const RU_CTA = "Напишите в комментариях район, комнаты и бюджет.";
+export const RU_LINE = `Ссылки в первом комментарии. ${RU_CTA}`;
 export const RU_COMMENT = "Все объявления проверены сегодня утром.";
 
 const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -45,13 +49,14 @@ export const hashtags = (picks: Pick[]) =>
 
 export type TextOptions = { followLine: boolean; hashtags: boolean };
 
-/** The post: shock line, its details, two bullets, the fixed lines, RU line, hashtags. */
+/** The post: shock line, its details, two bullets, the fixed lines, the comment invitation, RU line, hashtags. */
 export function postText(shock: Pick, others: Pick[], o: TextOptions = { followLine: true, hashtags: true }): string {
   const all = [shock, ...others];
   return [
     shockLine(shock), detailsLine(shock), "",
     ...others.map(bullet), ...(others.length ? [""] : []),
-    LINKS_LINE, ...(o.followLine ? [FOLLOW_LINE] : []), ASK_LINE, "",
+    LINKS_LINE, ...(o.followLine ? [FOLLOW_LINE] : []), "",
+    COMMENT_CTA,
     RU_LINE,
     ...(o.hashtags ? ["", hashtags(all)] : []),
   ].join("\n");

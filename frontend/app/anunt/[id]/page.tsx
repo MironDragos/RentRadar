@@ -11,7 +11,7 @@ import { getT } from "../../lib/i18n/server";
 import { photoUrl } from "../../lib/photos";
 import { daysSince, isHouse, isSale, per, place, relDate, roomsLabel, shortDate, title, zoneName } from "../../lib/text";
 import { comparedLine, verdictOf, where } from "../../lib/verdict";
-import { zoneSearchHref } from "../../lib/links";
+import { FB_PAGE_URL, zoneSearchHref } from "../../lib/links";
 import Gallery from "./Gallery";
 import MiniMap from "./MiniMap";
 import JsonLd from "../../components/JsonLd";
@@ -253,6 +253,9 @@ export default async function ListingPage({ params }: Props) {
               <ShareButton title={what} />
             </div>
             {x.active && <GroupTextButton ro={groupText("ro", x)} ru={groupText("ru", x)} />}
+            <p className="mt-4 text-center text-[14px] text-ink-3">
+              <a className="underline underline-offset-2 hover:text-ink" href={FB_PAGE_URL} rel="noopener">{t.footer.facebook}</a>
+            </p>
           </div>
         </aside>
       </div>

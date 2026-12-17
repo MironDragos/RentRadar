@@ -240,7 +240,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     await b.say("/start fb_ads");
     // The greeting comes with the menu right away; the language picker is a second, short message.
     const [greeting, picker] = b.sent().map((c) => c.payload);
-    expect(greeting.text).toBe(fmt(ru.start.greeting, { example: ru.start.example }));
+    expect(greeting.text).toBe(
+      `${fmt(ru.start.greeting, { example: ru.start.example })}\n\nМы в Facebook: https://www.facebook.com/profile.php?id=61597597971491`,
+    );
     expect(menuRows(greeting)).toEqual([["Проверить цену", "Найти выгодные"], ["Мой бюджет", "Отслеживаемые"]]);
     expect(picker.text).toBe(ru.start.pickLang);
     expect(picker.reply_markup.inline_keyboard[0].map((x: any) => [x.text, x.callback_data])).toEqual([

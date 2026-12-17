@@ -253,7 +253,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary with 028 data", 
     const text = await weeklySummary(pool, null, MONDAY_8);
     expect(text).toBe([
       "Facebook, ultimele 7 zile (08.12-14.12)",
-      "Urmăritori: n/a",
+      "Urmăritori pagină: n/a",
+      "Postări pe pagină: n/a",
       "Canal Telegram: 131 abonați (+11 față de 07.12)",
       "Clickuri pe linkuri: 9 (preturimici 8, răspunsuri 1)",
       "Pe variante: preturimici/lista 6, preturimici/unul 2, răspunsuri 1",
@@ -266,8 +267,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary with 028 data", 
       "Cereri căutate cu fb:reply: 2, fără rezultat 1",
       "Top anunțuri:",
       `1. #${a} Botanica, 400 €: 9 clickuri`,
-      "Postări pe pagină: n/a",
-      "Vizualizări postări: n/a",
     ].join("\n"));
     expect(textProblems(text)).toEqual([]);
   });
