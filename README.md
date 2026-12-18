@@ -190,12 +190,18 @@ FB_GRAPH_VERSION=v23.0         # optional
 ```
 
 1. At [developers.facebook.com](https://developers.facebook.com/apps) create an app (type **Business**) with your Facebook account. You must be an admin of the Page.
-2. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), choose the app, and under **User or Page** pick **Get User Access Token**. Tick `pages_show_list`, `pages_read_engagement` and `read_insights`, then generate it and allow the Page.
+2. Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), choose the app, and under **User or Page** pick **Get User Access Token**. Tick `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_posts`, `pages_manage_engagement` and `read_insights`, then generate it and allow the Page.
 3. Turn it into a long-lived user token (about 60 days): open the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/), paste the token and click **Extend Access Token**.
 4. With that long-lived user token, call `GET /me/accounts` in the Explorer. The `access_token` next to your Page is a **Page token that doesn't expire** (as long as you stay admin and don't change your password). That's `FB_PAGE_TOKEN`, and `id` is `FB_PAGE_ID`.
-5. Check it in the Debugger: Type **Page**, Expires **Never**, scopes include `pages_read_engagement` and `read_insights`.
+5. Check it in the Debugger: Type **Page**, Expires **Never**, scopes include all six permissions above.
 
-If the token stops working, the summary shows `n/a` for Facebook figures (clicks still work) until you repeat steps 2-4. The app can stay in development mode: it only reads your own Page.
+If the token stops working, the summary shows `n/a` for Facebook figures (clicks still work) until you repeat steps 2-4. The app can stay in development mode: it only works on your own Page, and you are its admin.
+
+### The Page on autopilot (Vercel crons, `src/promo/pageAuto.ts`)
+- `GET /cron/fb-post` (05:47 and 06:47 UTC, Mon-Fri; only the one at 08:xx Chișinău posts): Mon piața săptămânii, Tue/Thu 3 offers with the links in the first comment, Wed the weekly tip, Fri 3 offers without links. Listings are checked live (active, same price) right before, and never reused within 30 days (`fb_page_post`). The image is drawn without a browser (satori + resvg, `cardImage.ts`, fonts in `assets/`). `?force=1&kind=links|nolinks|piata|sfat` posts now (still once a day).
+- `GET /cron/fb-comments` (5 times a day): new comments on the Page's posts (last 48 h). A clear request with verified matches gets a reply as the Page (src `fb-reply-<ddmm>-pagina`); anything else goes to the Telegram admin chat with a proposed answer. `FB_AUTO_REPLY=0` sends everything to the admin chat. Handled comments are kept in `fb_page_comment`.
+- `GET /cron/fb-snapshot` also stores yesterday's Insights (reach, views, engagements, follows) in `fb_insights_daily`.
+- Missing permissions don't break anything: without `pages_manage_posts` the post text goes to the admin chat, without `pages_manage_engagement` the links comment and the replies do, without `read_insights` the figures stay empty. Needs migration 029.
 
 ## Notes on scope
 

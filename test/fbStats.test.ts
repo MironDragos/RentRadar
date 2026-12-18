@@ -249,7 +249,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary and crons", () =
     expect((await get(appWith({}), "/cron/fb-snapshot")).body).toMatchObject({ saved: false, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
     const g = (n: number) => graphFromEnv(fakeFetch({ "123": { followers_count: n } }).f, ENV);
     expect((await get(appWith({ graph: g(310) }), "/cron/fb-snapshot")).body).toEqual({
-      saved: true, day: "2026-12-14", followers: 310,
+      saved: true, day: "2026-12-14", followers: 310, insights: null,
       telegram: { saved: false, reason: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHANNEL_ID is not set" },
     });
     await get(appWith({ graph: g(312) }), "/cron/fb-snapshot");
