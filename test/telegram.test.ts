@@ -3,6 +3,7 @@ import type pg from "pg";
 import { Api, GrammyError } from "grammy";
 import { botHarness, fakeApi, type Call } from "./helpers/telegram.js";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
+import { seed } from "./helpers/seed.js";
 import { isBlocked } from "../src/telegram/send.js";
 import { fmt, langFromTelegram, plural, t } from "../src/telegram/i18n/index.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -315,6 +316,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("telegram with the database", ()
     expect(owner.last().text).toContain("Utilizatori: 1");
     const other = await botWith({ id: 7 });
     await other.say("/stats");
+    expect(other.last().text).toBe(ro.menu.hint);
+  });
+
+  it("/raspuns: a ready comment for a group request, for the owner only", async () => {
+    await pool.query("TRUNCATE listing, price_history, fb_reply_query RESTART IDENTITY CASCADE");
+    const rent = (price: number) => seed(pool, { price, m2: 50, offer: "De închiriat lunar", rooms: 2, lat: 46.98, lon: 28.87 });
+    for (let i = 0; i < 6; i++) await rent(700);
+    const cheap = await rent(450);
+    await pool.query("SELECT refresh_listing_card()");
+    process.env.TELEGRAM_ADMIN_CHAT_ID = "42";
+    const verifyAd = async () => ({ active: true, price: 0, sameAsDb: true, isRoom: false });
+    const owner = await botHarness(pool, { id: 42 }, { verifyAd });
+    await owner.say("/raspuns Caut 2 camere Botanica până la 500 euro");
+    expect(owner.last().text).toMatch(/^Bună ziua/);
+    expect(owner.last().text).toContain(`/anunt/${cheap}?src=fb-reply-`);
+    expect(owner.last().text).toMatch(/-tel\b/);
+    expect(owner.last().link_preview_options).toEqual({ is_disabled: true });
+    expect((await pool.query("SELECT variant, results FROM fb_reply_query")).rows).toEqual([{ variant: "tel", results: 1 }]);
+    await owner.say("/raspuns Centru 3 camere 200");
+    expect(owner.last().text).toBe("Nimic verificat pentru cererea asta acum.");
+    await owner.say("/raspuns");
+    expect(owner.last().text).toMatch(/^Scrie cererea/);
+    const other = await botHarness(pool, { id: 7 }, { verifyAd });
+    await other.say("/raspuns Botanica 2 camere 500");
     expect(other.last().text).toBe(ro.menu.hint);
   });
 });
