@@ -29,7 +29,11 @@ import { timeBot, timedPool, timeUpdate } from "./timing.js";
 import { parseSource } from "./source.js";
 import { channelSubscribers, isAdmin, ownerStats, statsText } from "./stats.js";
 import { channelHintToday, lastBudgetAsk, liveChecksLastHour, logEvent, setLang, setRoStreak, touchUser } from "./users.js";
-import { channelHandle } from "./channel.js";
+import { channelHandle, chisinauDate } from "./channel.js";
+import { verifyAd } from "../api/verify.js";
+import { budgeted, type VerifyFn } from "../promo/pick.js";
+import { logReplyQuery, NOTHING, queryLogRow, replyFor } from "../promo/reply.js";
+import { adminChat } from "../promo/stats.js";
 
 /** Every handler knows the person's language and its dictionary. */
 export type BotContext = Context & {
@@ -50,7 +54,14 @@ export const LIVE_CHECKS_PER_HOUR = 20;
 export type BotOptions = {
   /** Reads an ad live from 999.md (tests pass a fake). */
   scrape?: Scrape;
+  /** The live check behind /raspuns (tests pass a fake); default: verifyAd. */
+  verifyAd?: VerifyFn;
 };
+
+/** The src variant of links made with /raspuns: fb-reply-<ddmm>-tel. */
+export const RASPUNS_VARIANT = "tel";
+/** The owner: ADMIN_CHAT_ID (as /stats) or TELEGRAM_ADMIN_CHAT_ID (the Facebook messages). */
+const isOwner = (chatId: number) => isAdmin(chatId) || String(chatId) === adminChat();
 
 /**
  * The bot's own account from TELEGRAM_BOT_INFO (the JSON getMe returns, printed
@@ -404,6 +415,34 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   pm.command("stats", async (ctx) => {
     if (!isAdmin(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
     await ctx.reply(statsText(await ownerStats(db, await channelSubscribers(ctx.api)), ctx.d), { parse_mode: "HTML" });
+  });
+
+  // The owner only: a rental request copied from a Facebook group → the comment to paste
+  // back, with 2-3 listings checked live and tracked links (npm run fb:reply, from the phone).
+  // "/raspuns Botanica 2 camere 400", or /raspuns as a reply to a message holding the request.
+  pm.command(["raspuns", "r"], async (ctx) => {
+    if (!isOwner(ctx.chat.id)) return showMenu(ctx, ctx.d.menu.hint);
+    const quoted = ctx.message?.reply_to_message;
+    const text = (ctx.match || (quoted && ("text" in quoted ? quoted.text : quoted.caption)) || "").trim();
+    if (!text) {
+      await ctx.reply("Scrie cererea după comandă, de exemplu: /raspuns Botanica 2 camere 400. Sau răspunde cu /raspuns la mesajul cu cererea.");
+      return;
+    }
+    try {
+      const r = await replyFor(db, text, {
+        day: chisinauDate(), verify: budgeted(opts.verifyAd ?? ((l) => verifyAd(l)), 40_000), variant: RASPUNS_VARIANT,
+      });
+      await logReplyQuery(db, queryLogRow(text, r, RASPUNS_VARIANT));
+      // Plain text, no preview: long-press, copy, paste in the group.
+      await ctx.reply(
+        r.text === NOTHING
+          ? r.search ? "Nimic verificat pentru cererea asta acum." : "Nu înțeleg cererea: scrie zona, camerele sau bugetul."
+          : r.text,
+        noPreview,
+      );
+    } catch (err: any) {
+      await ctx.reply(`N-a mers: ${String(err?.message ?? err).slice(0, 200)}`);
+    }
   });
 
   // Language picked: the picker turns into that language, then the menu in it appears.

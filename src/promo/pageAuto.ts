@@ -15,12 +15,13 @@
 // admin chat (text + why), without pages_manage_engagement the links comment and the
 // replies go there to paste by hand, without read_insights the figures stay null.
 import type { Pool } from "pg";
-import { VerifyUnknown, type Stored, type Verified } from "../api/verify.js";
 import { fetchPhoto, marketNode, offersFooter, offersNode, photoUrl, renderCard, tipNode } from "./cardImage.js";
 import { isPermissionError, type Graph, type GraphWrite } from "./fbGraph.js";
 import { hasLink } from "./draft.js";
 import { marketText, marketWeek, tipOfWeek, tipText } from "./growth.js";
-import { DRAFT_RULES, draftCandidates, pickVerified, shockOf, type Pick, type VerifyFn } from "./pick.js";
+import { budgeted, DRAFT_RULES, draftCandidates, pickVerified, shockOf, type Pick, type VerifyFn } from "./pick.js";
+
+export { budgeted };
 import { logReplyQuery, queryLogRow, replyFor } from "./reply.js";
 import { commentText, postText, textProblems } from "./text.js";
 import { ownerIntent, readSearch } from "../telegram/intent.js";
@@ -32,8 +33,6 @@ export const PAGE_PLAN: readonly (PageKind | null)[] = [null, "piata", "links", 
 
 /** Listings posted on the Page in the last N days are not posted again. */
 export const REUSE_DAYS = 30;
-/** Live checks stop after this long (the function has 300 s). */
-const VERIFY_BUDGET_MS = 150_000;
 /** Comments older than this are left alone (the first run must not answer old ones). */
 export const COMMENT_MAX_AGE_H = 48;
 /** At most this many replies as the Page per run. */
@@ -43,15 +42,6 @@ export const REPLY_VARIANT = "pagina";
 
 /** Sends a plain text to the Telegram admin chat; resolves false when it can't. */
 export type Notify = (text: string) => Promise<boolean>;
-
-/** A verify that gives up ("unknown") once the budget is spent. */
-export function budgeted(verify: VerifyFn, budgetMs = VERIFY_BUDGET_MS, now: () => number = Date.now): VerifyFn {
-  const start = now();
-  return (l: Stored): Promise<Verified> => {
-    if (now() - start > budgetMs) return Promise.reject(new VerifyUnknown("budget"));
-    return verify(l);
-  };
-}
 
 export type PostContent = {
   kind: PageKind;

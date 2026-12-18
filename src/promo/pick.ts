@@ -77,3 +77,12 @@ export async function pickVerified(
 /** The "shock" offer: the biggest % under the similar listings' median. */
 export const shockOf = (picks: Pick[]): Pick =>
   [...picks].sort((a, b) => a.sim_diff_pct - b.sim_diff_pct || b.sim_saving - a.sim_saving)[0]!;
+
+/** A verify that gives up ("unknown") once the budget is spent. */
+export function budgeted(verify: VerifyFn, budgetMs = 150_000, now: () => number = Date.now): VerifyFn {
+  const start = now();
+  return (l: Stored): Promise<Verified> => {
+    if (now() - start > budgetMs) return Promise.reject(new VerifyUnknown("budget"));
+    return verify(l);
+  };
+}
