@@ -47,7 +47,11 @@ const slug = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 export const hashtags = (picks: Pick[]) =>
   ["#chirie", "#chisinau", "#apartamente", ...[...new Set(picks.map((p) => `#${slug(p.zone)}`))]].join(" ");
 
-export type TextOptions = { followLine: boolean; hashtags: boolean };
+/**
+ * links: false for an offers post without a links comment (the Page's Friday post): no
+ * "links in the first comment" line, and the Russian line is only the invitation.
+ */
+export type TextOptions = { followLine: boolean; hashtags: boolean; links?: boolean };
 
 /** The post: shock line, its details, two bullets, the fixed lines, the comment invitation, RU line, hashtags. */
 export function postText(shock: Pick, others: Pick[], o: TextOptions = { followLine: true, hashtags: true }): string {
@@ -55,9 +59,9 @@ export function postText(shock: Pick, others: Pick[], o: TextOptions = { followL
   return [
     shockLine(shock), detailsLine(shock), "",
     ...others.map(bullet), ...(others.length ? [""] : []),
-    LINKS_LINE, ...(o.followLine ? [FOLLOW_LINE] : []), "",
+    ...(o.links === false ? [] : [LINKS_LINE]), ...(o.followLine ? [FOLLOW_LINE] : []), "",
     COMMENT_CTA,
-    RU_LINE,
+    o.links === false ? RU_CTA : RU_LINE,
     ...(o.hashtags ? ["", hashtags(all)] : []),
   ].join("\n");
 }

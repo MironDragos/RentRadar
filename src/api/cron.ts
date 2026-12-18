@@ -13,6 +13,11 @@ import { dayOf, runChannelPost } from "../telegram/channelPosts.js";
 import { liveCheck, type Check, type Verify } from "../telegram/verify.js";
 import { graphFromEnv, type Graph } from "../promo/fbGraph.js";
 import { adminChat, snapshotFollowers, snapshotSubscribers, weeklySummary } from "../promo/stats.js";
+import { verifyAd } from "./verify.js";
+import type { VerifyFn } from "../promo/pick.js";
+import {
+  budgeted, PAGE_PLAN, runPageComments, runPagePost, snapshotInsights, type Notify, type PageKind,
+} from "../promo/pageAuto.js";
 
 /** The channel posts from this hour on, Chișinău time (the summer/winter double cron fires an hour early half the year). */
 export const POST_FROM_HOUR = 9;
@@ -23,6 +28,9 @@ const CHECKS_BUDGET_MS = 180_000;
 
 /** The weekly Facebook summary goes out at this hour on Mondays, Chișinău time. */
 export const FB_WEEKLY_HOUR = 8;
+/** The Page's daily post goes out at this hour, Chișinău time (two crons cover summer and winter). */
+export const FB_POST_HOUR = 8;
+const PAGE_KINDS: readonly PageKind[] = ["piata", "links", "sfat", "nolinks"];
 
 export const SCRAPE_WORKFLOW = "scrape.yml";
 const REPO = () => process.env.GITHUB_REPOSITORY?.trim() || "MironDragos/RentRadar";
@@ -36,6 +44,8 @@ export type CronDeps = {
   now?: () => Date;
   /** The Facebook Graph client (tests pass a fake); default: from FB_PAGE_ID / FB_PAGE_TOKEN. */
   graph?: () => Graph | null;
+  /** The live check of a listing for the Facebook posts (tests pass a fake); default: verifyAd. */
+  verifyAd?: VerifyFn;
 };
 
 /** Hour of the day in Chișinău (0–23). */
@@ -166,7 +176,9 @@ export function cronRouter(deps: CronDeps): Router {
     }
     try {
       const n = await snapshotFollowers(deps.db(), g, day);
-      res.json({ saved: n !== null, day, followers: n, reason: n === null ? "followers_count n/a" : undefined, telegram });
+      // Insights need read_insights: without it they stay null, the followers still count.
+      const insights = await snapshotInsights(deps.db(), g, (deps.now ?? (() => new Date()))()).catch((err: any) => ({ error: String(err?.message ?? err) }));
+      res.json({ saved: n !== null, day, followers: n, reason: n === null ? "followers_count n/a" : undefined, insights, telegram });
     } catch (err: any) {
       res.status(500).json({ saved: false, day, reason: String(err?.message ?? err), telegram });
     }
@@ -200,6 +212,80 @@ export function cronRouter(deps: CronDeps): Router {
       const reason = String(err?.description ?? err?.message ?? err);
       console.error("FB weekly summary failed:", reason);
       res.status(500).json({ sent: false, reason });
+    }
+  });
+
+  const graphOf = () => (deps.graph ?? (() => graphFromEnv(deps.fetch ?? fetch)))();
+  /** A text to the Telegram admin chat; false when it isn't set up or Telegram refuses. */
+  const notify: Notify = async (text) => {
+    const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const chat = adminChat();
+    if (!token || !chat) return false;
+    try {
+      await (deps.telegram ?? ((t) => new Api(t)))(token).sendMessage(chat, text.slice(0, 4000), { link_preview_options: { is_disabled: true } });
+      return true;
+    } catch (err: any) {
+      console.error("Admin notify failed:", String(err?.description ?? err?.message ?? err));
+      return false;
+    }
+  };
+  const factVerify = () => budgeted(deps.verifyAd ?? ((l) => verifyAd(l, deps.fetch ?? fetch)));
+
+  // The Page's post of the day (src/promo/pageAuto.ts). Two crons (05:47 and 06:47 UTC)
+  // cover summer and winter time; only the one landing at 08:xx in Chișinău posts, and
+  // only Monday to Friday. ?force=1 posts now (once a day still); &kind= picks the post.
+  r.get("/fb-post", async (req, res) => {
+    const now = (deps.now ?? (() => new Date()))();
+    const day = chisinauDate(now);
+    const forced = req.query.force === "1";
+    const asked = typeof req.query.kind === "string" ? req.query.kind : null;
+    if (asked && !PAGE_KINDS.includes(asked as PageKind)) {
+      res.status(400).json({ posted: false, reason: `kind must be one of ${PAGE_KINDS.join(", ")}` });
+      return;
+    }
+    const kind = (forced && asked ? asked : PAGE_PLAN[chisinauWeekday(now)]) as PageKind | null;
+    if (!forced && chisinauHour(now) !== FB_POST_HOUR) {
+      res.json({ posted: false, day, reason: `only at ${String(FB_POST_HOUR).padStart(2, "0")}:xx in Chișinău` });
+      return;
+    }
+    if (!kind) {
+      res.json({ posted: false, day, reason: "no Page post on this weekday" });
+      return;
+    }
+    const g = graphOf();
+    if (!g) {
+      res.status(500).json({ posted: false, day, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
+      return;
+    }
+    try {
+      const out = await runPagePost(deps.db(), g, { day, kind, verify: factVerify(), notify, fetch: deps.fetch });
+      res.status(out.status === "failed" ? 502 : 200).json({ posted: out.status === "posted", day, ...out });
+    } catch (err: any) {
+      const reason = String(err?.message ?? err);
+      console.error("FB post failed:", reason);
+      res.status(500).json({ posted: false, day, reason });
+    }
+  });
+
+  // New comments on the Page's posts, a few times a day: clear requests get a reply with
+  // verified listings as the Page; the rest go to the admin chat with a proposed answer.
+  // FB_AUTO_REPLY=0: everything goes to the admin chat.
+  r.get("/fb-comments", async (_req, res) => {
+    const now = (deps.now ?? (() => new Date()))();
+    const g = graphOf();
+    if (!g) {
+      res.status(500).json({ ok: false, reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set" });
+      return;
+    }
+    try {
+      const out = await runPageComments(deps.db(), g, {
+        day: chisinauDate(now), now, verify: factVerify(), notify, autoReply: process.env.FB_AUTO_REPLY?.trim() !== "0",
+      });
+      res.json(out);
+    } catch (err: any) {
+      const reason = String(err?.message ?? err);
+      console.error("FB comments failed:", reason);
+      res.status(500).json({ ok: false, reason });
     }
   });
 

@@ -16,8 +16,20 @@ export const DEFAULT_GRAPH_VERSION = "v23.0";
 export type Graph = {
   /** GET /{path}?{params}; null on any error. The token goes in a header, never in the URL. */
   get(path: string, params?: Record<string, string>): Promise<any | null>;
+  /**
+   * POST /{path} as multipart form (strings, or a Blob for an image). Never throws: the
+   * answer says what Meta said. Optional so read-only fakes in tests stay valid.
+   */
+  post?(path: string, form: Record<string, string | Blob>): Promise<GraphWrite>;
   pageId: string;
 };
+
+/** A write's outcome. `code` is Meta's error code (190 bad token, 10 / 200-299 missing permission). */
+export type GraphWrite = { ok: boolean; data?: any; code?: number | null; message?: string };
+
+/** True when Meta refused for a token or permission reason (not worth retrying until the token changes). */
+export const isPermissionError = (w: GraphWrite) =>
+  !w.ok && typeof w.code === "number" && (w.code === 10 || w.code === 190 || w.code === 3 || (w.code >= 200 && w.code < 300));
 
 /** A Graph client from env, or null when FB_PAGE_ID / FB_PAGE_TOKEN aren't set. */
 export function graphFromEnv(fetchImpl: typeof fetch = fetch, env = process.env): Graph | null {
@@ -39,6 +51,28 @@ export function graphFromEnv(fetchImpl: typeof fetch = fetch, env = process.env)
         return body && typeof body === "object" && !("error" in body) ? body : null;
       } catch {
         return null;
+      }
+    },
+    async post(path, form) {
+      try {
+        const body = new FormData();
+        for (const [k, v] of Object.entries(form)) {
+          if (typeof v === "string") body.append(k, v);
+          else body.append(k, v, "image.png");
+        }
+        const res = await fetchImpl(`https://graph.facebook.com/${version}/${path}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body,
+          signal: AbortSignal.timeout(30_000),
+        });
+        const data: any = await res.json().catch(() => null);
+        if (res.ok && data && typeof data === "object" && !("error" in data)) return { ok: true, data };
+        const e = data?.error;
+        // Meta's message only (never the request: the token is in a header, but stay safe).
+        return { ok: false, code: Number.isInteger(e?.code) ? e.code : null, message: String(e?.message ?? `http_${res.status}`).slice(0, 300) };
+      } catch (err: any) {
+        return { ok: false, code: null, message: String(err?.name === "TimeoutError" ? "timeout" : err?.message ?? err).slice(0, 300) };
       }
     },
   };

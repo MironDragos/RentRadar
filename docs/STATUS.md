@@ -17,6 +17,8 @@ Last update: 2026-12-17 (Page growth: Facebook links everywhere, follower-first 
 | Nightly scrape | 01:00 UTC start, ~3 h | Vercel cron → `GET /cron/scrape` → GitHub `workflow_dispatch` (`scrape.yml`); GitHub's 03:00 schedule is the fallback and skips if a run started in the last 20 h |
 | listing_card rebuild | end of every scrape | `refresh_listing_card()` builds a new table and swaps it in (023) |
 | FB follower + TG subscriber snapshot | 20:50 UTC daily | Vercel cron → `GET /cron/fb-snapshot` → `fb_daily` (needs FB_PAGE_ID, FB_PAGE_TOKEN) and `tg_channel_daily` (needs TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID; each part works without the other) |
+| FB Page post | Mon-Fri 08:xx Chișinău (05:47 and 06:47 UTC crons) | Vercel cron → `GET /cron/fb-post` → Graph API (needs `pages_manage_posts`, `pages_manage_engagement`; migration 029) |
+| FB Page comments | 07:15, 10:15, 13:15, 16:15, 19:15 UTC | Vercel cron → `GET /cron/fb-comments` → reply as the Page or proposal to the Telegram admin chat |
 | FB weekly summary | Mondays 08:xx Chișinău (05:00 and 06:00 UTC crons, only the one at 08:xx sends) | Vercel cron → `GET /cron/fb-weekly` → Telegram admin chat |
 
 Hobby crons fire anywhere within the scheduled hour.

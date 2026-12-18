@@ -32,6 +32,39 @@
     {
       "path": "/cron/fb-weekly?summer=1",
       "schedule": "0 6 * * 1"
+    },
+    {
+      "path": "/cron/fb-post",
+      "schedule": "47 5 * * 1-5"
+    },
+    {
+      "path": "/cron/fb-post?summer=1",
+      "schedule": "47 6 * * 1-5"
+    },
+    {
+      "path": "/cron/fb-comments?h=7",
+      "schedule": "15 7 * * *"
+    },
+    {
+      "path": "/cron/fb-comments?h=10",
+      "schedule": "15 10 * * *"
+    },
+    {
+      "path": "/cron/fb-comments?h=13",
+      "schedule": "15 13 * * *"
+    },
+    {
+      "path": "/cron/fb-comments?h=16",
+      "schedule": "15 16 * * *"
+    },
+    {
+      "path": "/cron/fb-comments?h=19",
+      "schedule": "15 19 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "assets/**"
+    }
+  }
 }
