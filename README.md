@@ -176,6 +176,8 @@ Links carry `?src=fb-<page|group|reply>-<ddmm>[-<variant>]`; the listing page co
 
 **Vercel crons:** `/cron/fb-snapshot` stores the Page follower count (`fb_daily`) and the Telegram channel's subscribers (`tg_channel_daily`, Bot API `getChatMemberCount` on `TELEGRAM_CHANNEL_ID`) daily: one cron for both. `/cron/fb-weekly` sends the summary to Telegram on Mondays at 08:00 Chișinău.
 
+Migration `030_cron_run.sql` adds `cron_run`: one row per Vercel cron call (path, start, HTTP status, short detail), because Hobby keeps request logs for one hour. `SELECT * FROM cron_run ORDER BY started_at DESC LIMIT 20;` shows what ran.
+
 Tables from migration `028_fb_measure.sql` are applied by hand (Supabase SQL Editor: paste the file and run it; it only creates tables and indexes and is safe to re-run). Until then the summary shows `n/a` for them and `fb:log` says to apply it.
 
 ### Getting the Page token
