@@ -86,6 +86,48 @@ function boundedVerify(verify: Verify, now: () => number): Verify {
   };
 }
 
+/** A short line from a cron's JSON answer for cron_run.detail (never the whole body). */
+export function runDetail(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const keep = ["sent", "posted", "saved", "ok", "status", "reason", "error", "github", "detail"];
+  const parts = keep.filter((k) => b[k] !== undefined && b[k] !== null).map((k) => `${k}=${String(b[k])}`);
+  return parts.length ? parts.join(" ").slice(0, 500) : null;
+}
+
+/**
+ * Writes every cron call to cron_run (030): a row when it starts, status and a short
+ * detail when it answers. Best effort: a missing table or a database error never
+ * blocks the cron itself.
+ */
+function logRuns(db: () => Pool) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const name = req.originalUrl.replace(/^\/cron/, "") || req.path;
+    let id: Promise<number | null>;
+    try {
+      id = db().query<{ id: string }>("INSERT INTO cron_run (name) VALUES ($1) RETURNING id", [name])
+        .then((r) => Number(r.rows[0]?.id ?? 0) || null)
+        .catch(() => null);
+    } catch {
+      id = Promise.resolve(null);
+    }
+    // The row is closed before the answer goes out: on Vercel the function may be
+    // frozen right after it answers, so work left for later can be lost.
+    const json = res.json.bind(res);
+    res.json = (b: unknown) => {
+      void id
+        .then((rowId) => rowId && db().query(
+          "UPDATE cron_run SET finished_at = now(), status = $2, detail = $3 WHERE id = $1",
+          [rowId, res.statusCode, runDetail(b)],
+        ))
+        .catch(() => undefined)
+        .finally(() => json(b));
+      return res;
+    };
+    next();
+  };
+}
+
 export function cronRouter(deps: CronDeps): Router {
   const r = Router();
   r.use(requireSecret);
@@ -93,6 +135,7 @@ export function cronRouter(deps: CronDeps): Router {
     res.set("Cache-Control", "no-store");
     next();
   });
+  r.use(logRuns(deps.db));
 
   // The channel's daily post. Idempotent: the database allows one post per Chișinău day.
   r.get("/channel", async (_req, res) => {

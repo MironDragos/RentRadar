@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } 
 import express from "express";
 import request from "supertest";
 import type pg from "pg";
-import { chisinauHour, cronRouter, type CronDeps } from "../src/api/cron.js";
+import { chisinauHour, cronRouter, runDetail, type CronDeps } from "../src/api/cron.js";
 import { chisinauDate } from "../src/telegram/channel.js";
 import { scrapedWithin } from "../src/scraper/runScrape.js";
 import { getTestPool, resetTestDb } from "./helpers/db.js";
@@ -139,5 +139,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("cron routes on the database", (
     await pool.query("INSERT INTO scrape_run (started_at, links_found) VALUES (now() - interval '3 hours', 1)");
     expect(await scrapedWithin(pool as any, 20)).toBe(true);
     expect(await scrapedWithin(pool as any, 2)).toBe(false);
+  });
+});
+
+describe("runDetail", () => {
+  it("keeps the flags and the reason, not the whole answer", () => {
+    expect(runDetail({ sent: false, reason: "only on Mondays", lines: 12 })).toBe("sent=false reason=only on Mondays");
+    expect(runDetail({ lines: 3 })).toBeNull();
+    expect(runDetail(undefined)).toBeNull();
   });
 });
