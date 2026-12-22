@@ -17,6 +17,7 @@ const STATIC: [string, MetadataRoute.Sitemap[number]["changeFrequency"], number]
   ["/statistici?tab=vanzare", "weekly", 0.6],
   ["/statistici?tab=case", "weekly", 0.5],
   ["/statistici?tab=zi", "weekly", 0.5],
+  ["/confidentialitate", "yearly", 0.2],
 ];
 
 const both = (path: string) => ({ languages: { ro: `${SITE_URL}${path}`, ru: `${SITE_URL}${localize("ru", path)}` } });
