@@ -28,6 +28,7 @@ export default async function Footer() {
         <div className="space-y-1">
           <p>{t.footer.updated}</p>
           <p className="text-ink-3">{t.footer.method}</p>
+          <p><Link className="hover:text-ink" href={l("/confidentialitate")}>{t.footer.privacy}</Link></p>
         </div>
       </div>
     </footer>
