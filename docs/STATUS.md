@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-25 (`fb:inbox`: the Page's private messages without a browser; reading works, sending to people without an app role not proven yet).
+Last update: 2026-12-25 (`fb:inbox`: the Page's private messages without a browser; reading and answering ordinary people both work from a cloud session, with the Page token kept as a network secret for `graph.facebook.com`).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
