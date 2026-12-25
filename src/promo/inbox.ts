@@ -28,8 +28,26 @@ export type InboxClient = {
   post(path: string, params: Record<string, string>): Promise<any>;
 };
 
-export type Message = { id: string; at: string; fromPage: boolean; text: string };
-export type Conversation = { id: string; personId: string; name: string; /** Oldest first. */ messages: Message[] };
+export type Message = { id: string; at: string; fromPage: boolean; /** Written by Facebook in our name. */ notice: boolean; text: string };
+export type Conversation = {
+  id: string; personId: string; name: string;
+  /** Oldest first, Facebook's notices included. */
+  messages: Message[];
+  /** The newest message somebody wrote, them or us; null when there are only notices. */
+  last: Message | null;
+};
+
+/**
+ * Notices that Facebook posts as the Page. Graph marks them exactly like our own messages,
+ * so only the text tells them apart. Each pattern covers the whole text: an answer of ours
+ * that merely mentions a post or a label must still count as ours, or we would write twice.
+ * The language varies; the English label is a guess, the other three were seen.
+ */
+const NOTICES = [
+  /^.{1,100} (?:a răspuns la o postare\. Vezi postarea|replied to a post\. View post)\(https:\/\/www\.facebook\.com\/[^\s)]+\)$/,
+  /^(?:Etichetă automată adăugată|Automat(?:ed|ic) label added): [^\n]+$/,
+];
+const isNotice = (text: string) => NOTICES.some((x) => x.test(text.normalize("NFC").trim()));
 
 /** Graph client from env. Throws with Meta's code and message; the token is only ever in the header. */
 export function clientFromEnv(fetchImpl: typeof fetch = fetch, env = process.env): InboxClient {
@@ -58,15 +76,18 @@ export function clientFromEnv(fetchImpl: typeof fetch = fetch, env = process.env
 function toConversation(raw: any, ownIds: Set<string>): Conversation | null {
   const person = raw?.participants?.data?.find((p: any) => !ownIds.has(p.id));
   if (!raw?.id || !person?.id) return null;
-  const messages: Message[] = (raw.messages?.data ?? []).map((m: any) => {
+  // Graph lists newest first and its times are whole seconds: reversed before the stable
+  // sort, messages from the same second keep their real order.
+  const messages: Message[] = [...(raw.messages?.data ?? [])].reverse().map((m: any) => {
     const attached = m.attachments?.data?.length ?? 0;
+    const fromPage = m.from?.id !== person.id;
     return {
-      id: m.id, at: m.created_time, fromPage: m.from?.id !== person.id,
+      id: m.id, at: m.created_time, fromPage, notice: fromPage && isNotice(m.message ?? ""),
       text: m.message || (attached ? `[${attached} atașament(e)]` : "[fără text]"),
     };
   });
   messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { id: raw.id, personId: person.id, name: person.name ?? person.username ?? "?", messages };
+  return { id: raw.id, personId: person.id, name: person.name ?? person.username ?? "?", messages, last: messages.findLast((m) => !m.notice) ?? null };
 }
 
 async function ownIds(c: InboxClient, platform: Platform): Promise<Set<string>> {
@@ -79,7 +100,7 @@ async function ownIds(c: InboxClient, platform: Platform): Promise<Set<string>> 
 
 /** Why the Page may not write now, or null when it may. */
 export function refusal(conv: Conversation, now: Date): string | null {
-  const last = conv.messages.at(-1);
+  const { last } = conv;
   if (!last) return "no message in this conversation";
   if (last.fromPage) return "the last message is ours: never write twice or first";
   if (now.getTime() - Date.parse(last.at) >= WINDOW_MS) return "the person wrote more than 24 hours ago";
@@ -95,7 +116,7 @@ export async function waiting(c: InboxClient, now: Date, platform: Platform = "m
   return (r.data ?? [])
     .map((x: any) => toConversation(x, own))
     .filter((x: Conversation | null): x is Conversation => x !== null && refusal(x, now) === null)
-    .sort((a: Conversation, b: Conversation) => Date.parse(a.messages.at(-1)!.at) - Date.parse(b.messages.at(-1)!.at));
+    .sort((a: Conversation, b: Conversation) => Date.parse(a.last!.at) - Date.parse(b.last!.at));
 }
 
 /**
@@ -115,7 +136,7 @@ export async function reply(
   if (!conv) throw new Error("not sent: conversation not readable");
   const why = refusal(conv, now);
   if (why) throw new Error(`not sent: ${why}`);
-  if (conv.messages.at(-1)!.id !== after) throw new Error("not sent: there is a newer message, read the conversation again");
+  if (conv.last!.id !== after) throw new Error("not sent: there is a newer message, read the conversation again");
   const sent = await c.post(`${c.pageId}/messages`, {
     recipient: JSON.stringify({ id: conv.personId }), messaging_type: "RESPONSE", message: JSON.stringify({ text: body }),
   });
@@ -150,8 +171,8 @@ export function formatWaiting(list: Conversation[]): string {
   }).format(new Date(iso));
   return list.map((c) => [
     `## ${c.name}`,
-    `--reply ${c.id} --after ${c.messages.at(-1)!.id}`,
-    ...c.messages.map((m) => `${time(m.at)} ${m.fromPage ? "NOI" : "OM"}: ${m.text}`),
+    `--reply ${c.id} --after ${c.last!.id}`,
+    ...c.messages.map((m) => `${time(m.at)} ${m.notice ? "AUTO" : m.fromPage ? "NOI" : "OM"}: ${m.text}`),
   ].join("\n")).join("\n\n");
 }
 

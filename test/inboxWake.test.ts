@@ -68,6 +68,15 @@ describe("inbox wake", () => {
     expect((await saved()).signalled).toEqual(["m2"]);
   });
 
+  it("signals the person's message under a notice from Facebook, once", async () => {
+    const t = conv("t1", "m1");
+    t.messages.data.unshift({ id: "n1", from: { id: "PAGE" }, created_time: "2026-12-25T09:51:00Z", message: "Etichetă automată adăugată: Test." });
+    const a = setup({ fb: [t] });
+    expect((await a.call()).body).toEqual({ status: "signalled" });
+    expect((await saved()).signalled).toEqual(["m1"]);
+    expect((await a.call()).body).toEqual({ status: "already signalled" });
+  });
+
   it("stays quiet when nobody waits, at night, without a pull request or a token", async () => {
     const quiet = setup({ fb: [conv("t1", "m1", true)] });
     expect((await quiet.call()).body).toEqual({ status: "nobody waiting" });
