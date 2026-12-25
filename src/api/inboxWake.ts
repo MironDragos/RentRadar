@@ -70,7 +70,7 @@ export function inboxWakeRouter(deps: InboxWakeDeps): Router {
     // One platform failing must not hide a message on the other.
     const reads = await Promise.allSettled(PLATFORMS.map((p) => waiting(client, now, p)));
     const errors = reads.flatMap((x, i) => (x.status === "rejected" ? [`${PLATFORMS[i]}: ${String(x.reason?.message ?? x.reason).slice(0, 200)}`] : []));
-    const ids = reads.flatMap((x) => (x.status === "fulfilled" ? x.value.map((c) => c.messages.at(-1)!.id) : []));
+    const ids = reads.flatMap((x) => (x.status === "fulfilled" ? x.value.map((c) => c.last!.id) : []));
     const fresh = ids.some((id) => !row.signalled.includes(id));
     if (!fresh) {
       return errors.length ? finish(502, errors.join("; ")) : finish(200, ids.length ? "already signalled" : "nobody waiting", ids);

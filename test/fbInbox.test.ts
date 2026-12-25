@@ -34,6 +34,47 @@ describe("fb:inbox", () => {
     expect(formatWaiting([])).toBe("nimeni nu așteaptă");
   });
 
+  // Invented names, the real wording of Facebook's notices.
+  const replied = "Ana Exemplu a răspuns la o postare. Vezi postarea(https://www.facebook.com/story.php?story_fbid=pfbid0abc&id=1)";
+  const repliedEn = "Ana Exemplu replied to a post. View post(https://www.facebook.com/permalink.php?story_fbid=pfbid0abc&id=1)";
+  const label = "Etichetă automată adăugată: Etapa de client potenţial a fost setată la Înregistrare.";
+  const AT = "2026-12-25T11:50:00Z";
+
+  it.each([
+    ["in the same second, before it", [msg("p", "p1", AT, "Bună"), msg("n", "PAGE", AT, replied)]],
+    ["in the same second, after it", [msg("n", "PAGE", AT, repliedEn), msg("p", "p1", AT, "Bună")]],
+    ["later", [msg("n", "PAGE", "2026-12-25T11:51:00Z", label), msg("p", "p1", AT, "Bună")]],
+  ])("a notice from Facebook does not hide the person's message: %s", async (_, messages) => {
+    const { c, posts } = fake([conv("t1", "p1", ...messages)]);
+    const list = await waiting(c, NOW);
+    expect(list.map((x) => x.last!.id)).toEqual(["p"]);
+    expect(formatWaiting(list)).toContain("--after p\n");
+    expect(formatWaiting(list)).toMatch(/AUTO: (Ana|Etichetă)/);
+    await reply(c, "t1", "p", "Bună", NOW);
+    expect(posts).toHaveLength(1);
+  });
+
+  it("our own answer counts as ours, in the same second, under a notice, or when it talks about a post or a label", async () => {
+    const person = msg("p", "p1", AT, "Bună");
+    const later = "2026-12-25T11:52:00Z";
+    for (const messages of [
+      [msg("o", "PAGE", AT, "Bună ziua"), person],
+      [msg("n", "PAGE", later, label), msg("o", "PAGE", "2026-12-25T11:51:00Z", "Bună ziua"), person],
+      [msg("o", "PAGE", later, "Proprietarul a răspuns la o postare. Vezi postarea și spuneți-ne."), person],
+      [msg("o", "PAGE", later, `${replied}\nDespre asta ați întrebat?`), person],
+      [msg("o", "PAGE", later, "Nu avem Etichetă automată adăugată: scriem noi."), person],
+    ]) {
+      const { c } = fake([conv("t1", "p1", ...messages)]);
+      expect(await waiting(c, NOW)).toEqual([]);
+      await expect(reply(c, "t1", "p", "x", NOW)).rejects.toThrow("last message is ours");
+    }
+  });
+
+  it("a person writing the words of a notice is still a person; only notices means nobody waits", async () => {
+    expect(await waiting(fake([conv("t1", "p1", msg("p", "p1", AT, label))]).c, NOW)).toHaveLength(1);
+    expect(await waiting(fake([conv("t1", "p1", msg("n", "PAGE", AT, replied))]).c, NOW)).toEqual([]);
+  });
+
   it("answers the newest message as a RESPONSE to that person", async () => {
     const { c, posts } = fake([fresh]);
     expect(await reply(c, "t1", "m2", " Bună ", NOW)).toEqual({ messageId: "sent1", name: "Nume p1" });
