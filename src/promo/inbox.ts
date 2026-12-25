@@ -1,0 +1,170 @@
+// The Page's private messages through the Graph API, for a session without a browser:
+//   npm run fb:inbox                                       who is waiting for an answer
+//   npm run fb:inbox -- --reply <conversation> --after <message id> "text"
+//
+// Nothing here writes an answer: a person (or Claude) reads the list and writes each one.
+// The code only refuses what must never happen: writing first, answering twice, answering
+// a message that is no longer the newest, or writing outside Meta's 24-hour window.
+//
+// Env: FB_PAGE_ID (default: our Page), FB_INBOX_TOKEN (a Page token with pages_messaging).
+// In a cloud session the proxy adds the real Authorization header, so the token may be
+// unset there; run it with NODE_USE_ENV_PROXY=1. No imports from the repo on purpose:
+// `node src/promo/inbox.ts` works without npm install.
+import { pathToFileURL } from "node:url";
+
+const DEFAULT_PAGE_ID = "1429540623583682";
+const DEFAULT_VERSION = "v23.0";
+/** Meta's standard messaging window, counted from the person's last message. */
+export const WINDOW_MS = 24 * 3600_000;
+/** Meta's limit for a text message. */
+export const MAX_TEXT = 2000;
+const MESSAGE_FIELDS = "id,created_time,from,message,attachments";
+const PLATFORMS = ["messenger", "instagram"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
+export type InboxClient = {
+  pageId: string;
+  get(path: string, params: Record<string, string>): Promise<any>;
+  post(path: string, params: Record<string, string>): Promise<any>;
+};
+
+export type Message = { id: string; at: string; fromPage: boolean; text: string };
+export type Conversation = { id: string; personId: string; name: string; /** Oldest first. */ messages: Message[] };
+
+/** Graph client from env. Throws with Meta's code and message; the token is only ever in the header. */
+export function clientFromEnv(fetchImpl: typeof fetch = fetch, env = process.env): InboxClient {
+  const pageId = env.FB_PAGE_ID?.trim() || DEFAULT_PAGE_ID;
+  const token = env.FB_INBOX_TOKEN?.trim() || "set-by-proxy";
+  const base = `https://graph.facebook.com/${env.FB_GRAPH_VERSION?.trim() || DEFAULT_VERSION}/`;
+  const call = async (url: string, init: RequestInit) => {
+    const res = await fetchImpl(url, {
+      ...init, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000),
+    });
+    const body: any = await res.json().catch(() => null);
+    if (!res.ok || !body || body.error) {
+      const e = body?.error;
+      throw new Error(e ? `Meta ${e.code}${e.error_subcode ? `/${e.error_subcode}` : ""}: ${e.message}` : `HTTP ${res.status}`);
+    }
+    return body;
+  };
+  return {
+    pageId,
+    get: (path, params) => call(`${base}${path}?${new URLSearchParams(params)}`, { method: "GET" }),
+    post: (path, params) => call(`${base}${path}`, { method: "POST", body: new URLSearchParams(params) }),
+  };
+}
+
+/** The Page has one id on Facebook and another on Instagram: the person is whoever isn't us. */
+function toConversation(raw: any, ownIds: Set<string>): Conversation | null {
+  const person = raw?.participants?.data?.find((p: any) => !ownIds.has(p.id));
+  if (!raw?.id || !person?.id) return null;
+  const messages: Message[] = (raw.messages?.data ?? []).map((m: any) => {
+    const attached = m.attachments?.data?.length ?? 0;
+    return {
+      id: m.id, at: m.created_time, fromPage: m.from?.id !== person.id,
+      text: m.message || (attached ? `[${attached} atașament(e)]` : "[fără text]"),
+    };
+  });
+  messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return { id: raw.id, personId: person.id, name: person.name ?? person.username ?? "?", messages };
+}
+
+async function ownIds(c: InboxClient, platform: Platform): Promise<Set<string>> {
+  if (platform === "messenger") return new Set([c.pageId]);
+  const page = await c.get(c.pageId, { fields: "instagram_business_account" });
+  const id = page?.instagram_business_account?.id;
+  if (!id) throw new Error("no Instagram account is linked to the Page");
+  return new Set([c.pageId, id]);
+}
+
+/** Why the Page may not write now, or null when it may. */
+export function refusal(conv: Conversation, now: Date): string | null {
+  const last = conv.messages.at(-1);
+  if (!last) return "no message in this conversation";
+  if (last.fromPage) return "the last message is ours: never write twice or first";
+  if (now.getTime() - Date.parse(last.at) >= WINDOW_MS) return "the person wrote more than 24 hours ago";
+  return null;
+}
+
+/** The conversations waiting for us, the longest wait first. */
+export async function waiting(c: InboxClient, now: Date, platform: Platform = "messenger"): Promise<Conversation[]> {
+  const own = await ownIds(c, platform);
+  const r = await c.get(`${c.pageId}/conversations`, {
+    platform, limit: "25", fields: `id,participants,messages.limit(15){${MESSAGE_FIELDS}}`,
+  });
+  return (r.data ?? [])
+    .map((x: any) => toConversation(x, own))
+    .filter((x: Conversation | null): x is Conversation => x !== null && refusal(x, now) === null)
+    .sort((a: Conversation, b: Conversation) => Date.parse(a.messages.at(-1)!.at) - Date.parse(b.messages.at(-1)!.at));
+}
+
+/**
+ * Sends one answer. `after` is the id of the message being answered: when it isn't the
+ * newest any more (the person wrote again, or someone answered), nothing is sent.
+ */
+export async function reply(
+  c: InboxClient, conversationId: string, after: string, text: string, now: Date, platform: Platform = "messenger",
+): Promise<{ messageId: string; name: string }> {
+  const body = text.trim();
+  if (!body) throw new Error("not sent: empty text");
+  if (body.length > MAX_TEXT) throw new Error(`not sent: ${body.length} characters, the limit is ${MAX_TEXT}`);
+  const own = await ownIds(c, platform);
+  const conv = toConversation(
+    await c.get(conversationId, { fields: `id,participants,messages.limit(5){${MESSAGE_FIELDS}}` }), own,
+  );
+  if (!conv) throw new Error("not sent: conversation not readable");
+  const why = refusal(conv, now);
+  if (why) throw new Error(`not sent: ${why}`);
+  if (conv.messages.at(-1)!.id !== after) throw new Error("not sent: there is a newer message, read the conversation again");
+  const sent = await c.post(`${c.pageId}/messages`, {
+    recipient: JSON.stringify({ id: conv.personId }), messaging_type: "RESPONSE", message: JSON.stringify({ text: body }),
+  });
+  return { messageId: sent.message_id, name: conv.name };
+}
+
+export type Args = { platform: Platform; reply: string | null; after: string | null; text: string };
+
+export function parseArgs(argv: string[]): Args {
+  const out: Args = { platform: "messenger", reply: null, after: null, text: "" };
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--instagram") out.platform = "instagram";
+    else if (a === "--reply" || a === "--after") {
+      const v = argv[++i];
+      if (!v || v.startsWith("--")) throw new Error(`${a} needs a value`);
+      out[a === "--reply" ? "reply" : "after"] = v;
+    } else if (a.startsWith("--")) throw new Error(`unknown option ${a}`);
+    else rest.push(a);
+  }
+  out.text = rest.join(" ").trim();
+  if (out.reply ? !out.after || !out.text : out.after || out.text) throw new Error("--reply, --after and the text go together");
+  return out;
+}
+
+/** The list as printed: names, times in Chișinău, and the ids an answer needs. */
+export function formatWaiting(list: Conversation[]): string {
+  if (!list.length) return "nimeni nu așteaptă";
+  const time = (iso: string) => new Intl.DateTimeFormat("ro-RO", {
+    timeZone: "Europe/Chisinau", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(iso));
+  return list.map((c) => [
+    `## ${c.name}`,
+    `--reply ${c.id} --after ${c.messages.at(-1)!.id}`,
+    ...c.messages.map((m) => `${time(m.at)} ${m.fromPage ? "NOI" : "OM"}: ${m.text}`),
+  ].join("\n")).join("\n\n");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const args = parseArgs(process.argv.slice(2));
+    const client = clientFromEnv();
+    if (args.reply) {
+      const r = await reply(client, args.reply, args.after!, args.text, new Date(), args.platform);
+      console.log(`trimis lui ${r.name} (${r.messageId})`);
+    } else console.log(formatWaiting(await waiting(client, new Date(), args.platform)));
+  } catch (err: any) {
+    console.error(`fb:inbox: ${err?.message ?? err}`);
+    process.exitCode = 1;
+  }
+}

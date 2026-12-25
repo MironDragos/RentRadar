@@ -1,7 +1,7 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-17 (Page growth: Facebook links everywhere, follower-first weekly summary, `fb:draft --variant piata|sfat`).
+Last update: 2026-12-25 (`fb:inbox`: the Page's private messages without a browser; reading works, sending to people without an app role not proven yet).
 
 ## Live
 - Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
