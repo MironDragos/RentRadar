@@ -17,7 +17,8 @@
     "fb:draft": "tsx src/promo/draft.ts",
     "fb:reply": "tsx src/promo/reply.ts",
     "fb:stats": "tsx src/promo/stats.ts",
-    "fb:log": "tsx src/promo/log.ts"
+    "fb:log": "tsx src/promo/log.ts",
+    "fb:inbox": "tsx src/promo/inbox.ts"
   },
   "author": "",
   "license": "ISC",
