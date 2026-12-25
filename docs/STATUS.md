@@ -29,7 +29,7 @@ Hobby crons fire anywhere within the scheduled hour.
 ## Open PRs
 Facebook promo toolkit, one PR per block, each built on the previous one: merge in order.
 - #62 docs/STATUS.md
-- #63 Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h)
+- #63 Block 1: `GET /v2/listings/:id/verify` (live check of the source ad, cached 1 h; also the ad's description and what it says about children, pets, deposit and term, without contacts)
 - #64 Block 2: Facebook groups config `src/config/fbGroups.json`
 - #65 Block 3: click tracking (`promo_click`, migration 026, `POST /v2/promo/click`)
 - #66 Block 4: `npm run fb:draft`

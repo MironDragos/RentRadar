@@ -39,7 +39,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("promo clicks", () => {
   });
 
   it("accepts plain JSON too, refuses bad input, ignores unknown listings", async () => {
-    expect((await request(app).post("/v2/promo/click").send({ listing_id: id, src: "fb-reply-1412" })).status).toBe(201);
+    expect((await request(app).post("/v2/promo/click").set("User-Agent", "Phone A").send({ listing_id: id, src: "fb-reply-1412" })).status).toBe(201);
     expect((await beacon({ listing_id: id, src: "bad src!" })).status).toBe(400);
     expect((await beacon({ listing_id: "x", src: "fb-a" })).status).toBe(400);
     expect((await request(app).post("/v2/promo/click").set("Content-Type", "text/plain").send("not json")).status).toBe(400);

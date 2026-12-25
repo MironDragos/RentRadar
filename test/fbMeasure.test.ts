@@ -201,9 +201,10 @@ describe("/cron/fb-snapshot: Telegram channel subscribers", () => {
       saved: false, day: "2026-12-16", reason: "FB_PAGE_ID or FB_PAGE_TOKEN is not set",
       telegram: { saved: true, subscribers: 140 },
     });
-    expect(queries).toHaveLength(1);
-    expect(String(queries[0]![0])).toMatch(/INSERT INTO tg_channel_daily/);
-    expect(queries[0]![1]).toEqual(["2026-12-16", 140]);
+    // The run itself is logged to cron_run too (030).
+    const saved = queries.filter(([sql]) => /INSERT INTO tg_channel_daily/.test(String(sql)));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]![1]).toEqual(["2026-12-16", 140]);
   });
 
   it("answers why not when Telegram or the table fails, and still answers 200", async () => {
