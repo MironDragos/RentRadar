@@ -51,12 +51,13 @@ export async function verifyAd(l: Stored, fetchImpl: typeof fetch = fetch): Prom
   if (res.status === 429 || res.url.includes("request_limit")) throw new VerifyUnknown("rate_limited");
   if (res.status !== 200) throw new VerifyUnknown(`http_${res.status}`);
 
-  const a: any = extractAdView(await res.text());
+  const html = await res.text();
+  const a: any = extractAdView(html);
   // A 200 page without ad data is the "ad removed" page.
   if (!a) return gone;
   if (a.isExpired === true || (a.state && a.state !== "AD_STATE_PUBLIC")) return gone;
 
-  const text = adText(a);
+  const text = adText(a, html);
   const parsed = parseAdView(a);
   if (parsed.ok) {
     const now = parsed.listing;

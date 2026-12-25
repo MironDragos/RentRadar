@@ -50,6 +50,11 @@ describe("conditionsIn", () => {
     expect(conditionsIn("Teren de joacă pentru copii, dar fără copii mici").children).toHaveLength(1);
   });
 
+  it("tells a deposit from «we guarantee» and a contract from «by agreement»", () => {
+    expect(conditionsIn("Мы гарантируем безопасность\nТорг по договоренности")).toEqual(none);
+    expect(conditionsIn("Гарантия 500 €\nПо договору")).toMatchObject({ deposit: ["Гарантия 500 €"], term: ["По договору"] });
+  });
+
   it("cuts a very long sentence around the match", () => {
     const [q] = conditionsIn(`${"foarte frumos ".repeat(40)}fără animale ${"aproape de parc ".repeat(40)}`).pets!;
     expect(q!.length).toBeLessThanOrEqual(202);
@@ -64,5 +69,18 @@ describe("adText", () => {
     expect(r.description).toBe("Gaj o lună\nЗалог месяц");
     expect(r.conditions).toMatchObject({ pets: ["Animale: Nu se acceptă"], deposit: ["Gaj o lună", "Залог месяц"] });
     expect(adText({}).description).toBeNull();
+  });
+
+  it("gives a text repeated per language once", () => {
+    expect(adText({ body: { value: { ro: "Cald", ru: "Тепло", translated: "Cald" } } }).description).toBe("Cald\nТепло");
+  });
+
+  it("finds a long text the page streams apart from the ad", () => {
+    const long = "Fără animale, căldură \"autonomă\".\nGaj 300 €";
+    const push = (s: string) => `<script>self.__next_f.push([1,${JSON.stringify(s)}])</script>`;
+    const html = push(`1:["$","p"]\n187:T3,abc87:T${Buffer.byteLength(long).toString(16)},`) + push(`${long}88:["$","div"]`);
+    const ad = { body: { value: { ro: "$87", ru: "$99" } } };
+    expect(adText(ad, html)).toMatchObject({ description: long, conditions: { deposit: ["Gaj 300 €"] } });
+    expect(adText(ad).description).toBeNull();
   });
 });

@@ -1,7 +1,5 @@
 // An ad's own words, safe to show on our public API: the description without contacts,
 // links or the source site's name, and the sentences about the renting conditions.
-import { description } from "./parse.js";
-
 /** What the ad says about each condition, quoted; null when it doesn't mention it. */
 export type Conditions = {
   children: string[] | null;
@@ -54,9 +52,9 @@ const TOPICS: Record<keyof Conditions, RegExp> = {
   children: new RegExp(`${START}(?:copii|copil|дет(?:и|ей|ям|ьми|ях|ок|ками)(?!\\p{L})|реб[её]н)`, "iu"),
   pets: new RegExp(`${START}(?:animal|c[aâî]in[ei]|pisic|животн|питом|собак|кошк|кот(?:а|ы|ов|ом|ами)?(?!\\p{L}))`, "iu"),
   deposit: new RegExp(
-    `${START}(?:gaj|garan[tțţ]i|depozit|avans|залог|депозит|предоплат|гаранти|(?:prima|ultima) (?:[sșş]i|lun)|(?:перв|последн)\\p{L}+ (?:и|месяц))`, "iu"),
+    `${START}(?:gaj|garan[tțţ]i|depozit|avans|залог|депозит|предоплат|гаранти(?:я|и|ю|йн\\p{L}+)(?!\\p{L})|(?:prima|ultima) (?:[sșş]i|lun)|(?:перв|последн)\\p{L}+ (?:и|месяц))`, "iu"),
   term: new RegExp(
-    `${START}(?:termen|perioad|contract|срок|долгосроч|краткосроч|длительн|договор|minim\\p{L}*[^.,\\n]{0,15}(?:lun|an(?!\\p{L}))|(?:минимум|от|на)[^.,\\n]{0,12}(?:месяц|год|полгода)|до (?:весны|лета|осени|зимы))|(?<!\\d)\\d+\\s*luni(?!\\p{L})`, "iu"),
+    `${START}(?:termen|perioad|durat|contract|срок|долгосроч|краткосроч|длительн|договор(?!\\p{L}*[её]нн)|minim\\p{L}*[^.,\\n]{0,15}(?:lun|an(?!\\p{L}))|(?:минимум|от|на)[^.,\\n]{0,12}(?:месяц|год|полгода)|до (?:весны|лета|осени|зимы))|(?<!\\d)\\d+\\s*luni(?!\\p{L})`, "iu"),
 };
 /** A playground, a kindergarten or a kids' room says nothing about who may rent. */
 const NOT_CHILDREN = /(?:joac[aă]|gr[aă]dini[tțţ]\p{L}*|camer\p{L}*|dormitor\p{L}*)(?: (?:pentru|de|a|al))? copi\p{L}*|площадк\p{L}* для детей|комнат\p{L}* для детей/giu;
@@ -94,9 +92,43 @@ function formFields(a: any): string {
     .join("\n");
 }
 
-/** Description (null when the ad has none) and conditions of a 999.md adView object. */
-export function adText(a: any): { description: string | null; conditions: Conditions } {
-  const text = publicText(description(a));
+/**
+ * The page streams a long text apart from the ad, which then only holds "$87"; the text is in
+ * the row "87:T<length in bytes, hex>,<text>". Null when the row isn't there.
+ */
+function streamedText(ref: string, html: string): string | null {
+  let stream = "";
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) {
+    try { stream += JSON.parse(m[1]!); } catch { /* not a text chunk */ }
+  }
+  // Rows end with a newline, except texts, which end after their length.
+  const bytes = Buffer.from(stream, "utf8");
+  for (let at = 0; at < bytes.length;) {
+    const head = /^([\da-f]*):T([\da-f]+),/.exec(bytes.toString("latin1", at, at + 40));
+    if (head) {
+      const start = at + head[0].length;
+      at = start + Number.parseInt(head[2]!, 16);
+      if (head[1] === ref.slice(1)) return bytes.toString("utf8", start, at);
+    } else {
+      const end = bytes.indexOf(10, at);
+      if (end === -1) return null;
+      at = end + 1;
+    }
+  }
+  return null;
+}
+
+/** The description in every language it has, each different text once. */
+function fullDescription(a: any, html: string): string {
+  const v = a?.body?.value;
+  const values = typeof v === "string" ? [v] : Object.values(v ?? {}).filter((x): x is string => typeof x === "string");
+  const texts = values.map((x) => (/^\$[\da-f]+$/.test(x) ? streamedText(x, html) : x)).filter((x) => x !== null);
+  return [...new Set(texts.map((x) => x.trim()))].join("\n");
+}
+
+/** Description (null when the ad has none) and conditions of a 999.md adView object; html is the page it came from. */
+export function adText(a: any, html = ""): { description: string | null; conditions: Conditions } {
+  const text = publicText(fullDescription(a, html));
   return {
     description: text === "" ? null : text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION)}…` : text,
     conditions: conditionsIn(`${publicText(formFields(a))}\n${text}`),
