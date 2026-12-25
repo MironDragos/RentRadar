@@ -34,7 +34,20 @@ describe("verifyAd", () => {
   });
 
   it("says active and same when the ad is online as stored", async () => {
-    expect(await verifyAd(stored, respond(200, page(ad)))).toEqual({ active: true, price: 750, sameAsDb: true, isRoom: false });
+    expect(await verifyAd(stored, respond(200, page(ad)))).toEqual({
+      active: true, price: 750, sameAsDb: true, isRoom: false,
+      description: null, conditions: { children: null, pets: null, deposit: null, term: null },
+    });
+  });
+
+  it("gives the description and conditions of an online ad, without contacts", async () => {
+    const body = { value: "Chirie Centru. Fără animale.\nGaj 1 lună. Tel: 069 123 456, vezi și 999.md/ro/123" };
+    expect(await verifyAd(stored, respond(200, page({ ...ad, body })))).toMatchObject({
+      active: true,
+      description: "Chirie Centru. Fără animale.\nGaj 1 lună. Tel: , vezi și",
+      conditions: { children: null, pets: ["Fără animale."], deposit: ["Gaj 1 lună."], term: null },
+    });
+    expect(await verifyAd(stored, respond(200, page({ ...ad, body, isExpired: true })))).toMatchObject({ description: null, conditions: null });
   });
 
   it("says not the same when the price changed", async () => {
