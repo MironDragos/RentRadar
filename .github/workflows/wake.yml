@@ -1,0 +1,30 @@
+name: Wake
+# Leaves a short comment on a pull request. The API starts it when a private message
+# waits for an answer (GET /inbox-wake, src/api/inboxWake.ts); the Claude thread that
+# watches that pull request wakes up and reads the inbox itself.
+# This repository is public: never put a name, an id or any message text here.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to comment on"
+        required: true
+
+concurrency:
+  group: wake
+  cancel-in-progress: false
+
+permissions:
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          case "$PR" in ''|*[!0-9]*) echo "pr must be a number"; exit 1;; esac
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="Inbox check requested." --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}

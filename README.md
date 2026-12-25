@@ -207,6 +207,14 @@ If the token stops working, the summary shows `n/a` for Facebook figures (clicks
 - Group requests (Meta has no Groups API): copy the request into the bot as the owner, `/raspuns Botanica 2 camere 400` (or `/raspuns` as a reply to the message), and paste back the answer: 2-3 listings checked live, links with src `fb-reply-<ddmm>-tel`, logged in `fb_reply_query`. Owner = `ADMIN_CHAT_ID` or `TELEGRAM_ADMIN_CHAT_ID`.
 - Missing permissions don't break anything: without `pages_manage_posts` the post text goes to the admin chat, without `pages_manage_engagement` the links comment and the replies do, without `read_insights` the figures stay empty. Needs migration 029.
 
+### Waking the messages thread
+
+`GET /inbox-wake` (`src/api/inboxWake.ts`) tells a Claude thread that a private message is waiting, so nobody has to poll the inbox. Supabase calls it every 5 minutes (migration `031_inbox_wake.sql`: pg_cron + pg_net), it reads Messenger and Instagram, and for a message not signalled yet it starts the `Wake` workflow, which leaves a neutral comment on the pull request the thread watches. It never answers anybody.
+
+- Vercel env: `FB_INBOX_TOKEN` (a Page token with `pages_messaging`, plus `instagram_manage_messages` for Instagram) and `GITHUB_DISPATCH_TOKEN`.
+- Which pull request: `UPDATE inbox_wake SET pr = <number>;` (`NULL` turns it off). It must stay open.
+- Last check: `SELECT checked_at, status FROM inbox_wake;`
+
 ## Notes on scope
 
 This is a portfolio project, not a production service — a few things are intentionally left as-is or deferred:
