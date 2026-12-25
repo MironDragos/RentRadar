@@ -9,9 +9,6 @@ on:
       pr:
         description: "Pull request number to comment on"
         required: true
-  # TEMPORARY, removed before merge: proves that a bot comment wakes the thread.
-  pull_request:
-    types: [opened]
 
 concurrency:
   group: wake
@@ -27,9 +24,7 @@ jobs:
     steps:
       - run: |
           case "$PR" in ''|*[!0-9]*) echo "pr must be a number"; exit 1;; esac
-          [ "$EVENT" = pull_request ] && sleep 45
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="Inbox check requested." --silent
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          PR: ${{ inputs.pr }}

@@ -13,6 +13,7 @@ import { dayOf, runChannelPost } from "../telegram/channelPosts.js";
 import { liveCheck, type Check, type Verify } from "../telegram/verify.js";
 import { graphFromEnv, type Graph } from "../promo/fbGraph.js";
 import { adminChat, snapshotFollowers, snapshotSubscribers, weeklySummary } from "../promo/stats.js";
+import { dispatchWorkflow } from "./github.js";
 import { verifyAd } from "./verify.js";
 import type { VerifyFn } from "../promo/pick.js";
 import {
@@ -33,7 +34,6 @@ export const FB_POST_HOUR = 8;
 const PAGE_KINDS: readonly PageKind[] = ["piata", "links", "sfat", "nolinks"];
 
 export const SCRAPE_WORKFLOW = "scrape.yml";
-const REPO = () => process.env.GITHUB_REPOSITORY?.trim() || "MironDragos/RentRadar";
 
 export type CronDeps = {
   db: () => Pool;
@@ -168,27 +168,14 @@ export function cronRouter(deps: CronDeps): Router {
 
   // Starts the nightly scrape on GitHub Actions (a run takes hours: too long for a function).
   r.get("/scrape", async (_req, res) => {
-    const token = process.env.GITHUB_DISPATCH_TOKEN?.trim();
-    if (!token) {
-      res.status(500).json({ error: "GITHUB_DISPATCH_TOKEN is not set" });
-      return;
-    }
-    const url = `https://api.github.com/repos/${REPO()}/actions/workflows/${SCRAPE_WORKFLOW}/dispatches`;
     try {
-      const gh = await (deps.fetch ?? fetch)(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "Content-Type": "application/json",
-          "User-Agent": "rentradar-cron",
-        },
-        // auto: the run skips itself if a scrape already started in the last hours (src/index.ts).
-        body: JSON.stringify({ ref: "main", inputs: { auto: "true" } }),
-      });
-      const detail = gh.ok ? undefined : (await gh.text()).slice(0, 300);
-      res.status(gh.ok ? 200 : 502).json({ github: gh.status, detail });
+      // auto: the run skips itself if a scrape already started in the last hours (src/index.ts).
+      const gh = await dispatchWorkflow(SCRAPE_WORKFLOW, { auto: "true" }, deps.fetch ?? fetch);
+      if (!gh) {
+        res.status(500).json({ error: "GITHUB_DISPATCH_TOKEN is not set" });
+        return;
+      }
+      res.status(gh.ok ? 200 : 502).json({ github: gh.status, detail: gh.detail });
     } catch (err: any) {
       res.status(502).json({ error: String(err?.message ?? err) });
     }
