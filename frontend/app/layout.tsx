@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import JsonLd from "./components/JsonLd";
 import { SITE_NAME, SITE_URL } from "./lib/seo";
 import { FB_PAGE_URL, TELEGRAM_BOT, TELEGRAM_CHANNEL } from "./lib/links";
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="flex-1">{children}</div>
           <Footer />
         </LangProvider>
+        <Analytics />
       </body>
     </html>
   );

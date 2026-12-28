@@ -18,7 +18,7 @@ const TEXT: Record<Lang, Text> = {
   ro: {
     title: "Confidențialitate",
     description: "Ce date păstrează RentRadar pe site, în botul de Telegram și pe pagina de Facebook și cum ceri ștergerea lor.",
-    updated: "Actualizat pe 22 decembrie 2026.",
+    updated: "Actualizat pe 28 decembrie 2026.",
     lead: "RentRadar compară anunțurile imobiliare din Chișinău. Păstrăm doar datele de care avem nevoie ca să funcționeze. Nu le vindem și nu le folosim pentru reclame.",
     sections: [
       {
@@ -26,6 +26,7 @@ const TEXT: Record<Lang, Text> = {
         items: [
           "Nu ai nevoie de cont. Anunțurile salvate rămân în browserul tău.",
           "Un cookie ține minte limba aleasă.",
+          "Numărăm vizitele cu Vercel Web Analytics, fără cookie-uri. Se notează pagina deschisă, de unde ai venit, țara și tipul de dispozitiv și browser. Vedem doar cifre totale, fără nume.",
           "Când deschizi un anunț dintr-un link distribuit de noi, notăm anunțul, sursa linkului și un cod calculat din browser și adresa IP, ca să nu numărăm de două ori aceeași vizită. Adresa IP nu o păstrăm în baza noastră de date.",
         ],
       },
@@ -64,7 +65,7 @@ const TEXT: Record<Lang, Text> = {
   ru: {
     title: "Конфиденциальность",
     description: "Какие данные RentRadar хранит на сайте, в Telegram-боте и на странице в Facebook и как попросить их удалить.",
-    updated: "Обновлено 22 декабря 2026 года.",
+    updated: "Обновлено 28 декабря 2026 года.",
     lead: "RentRadar сравнивает объявления о недвижимости в Кишинёве. Мы храним только те данные, которые нужны для работы. Мы их не продаём и не используем для рекламы.",
     sections: [
       {
@@ -72,6 +73,7 @@ const TEXT: Record<Lang, Text> = {
         items: [
           "Аккаунт не нужен. Сохранённые объявления остаются в вашем браузере.",
           "Файл cookie запоминает выбранный язык.",
+          "Мы считаем посещения с помощью Vercel Web Analytics, без файлов cookie. Записываются открытая страница, откуда вы пришли, страна, тип устройства и браузер. Мы видим только общие цифры, без имён.",
           "Когда вы открываете объявление по нашей ссылке, мы записываем объявление, источник ссылки и код, вычисленный из данных браузера и IP-адреса, чтобы не считать один визит дважды. Сам IP-адрес в нашей базе данных не хранится.",
         ],
       },
