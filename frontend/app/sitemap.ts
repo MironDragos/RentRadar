@@ -20,12 +20,14 @@ const STATIC: [string, MetadataRoute.Sitemap[number]["changeFrequency"], number]
   ["/confidentialitate", "yearly", 0.2],
 ];
 
-const both = (path: string) => ({ languages: { ro: `${SITE_URL}${path}`, ru: `${SITE_URL}${localize("ru", path)}` } });
+// Next writes these straight into the XML, so a bare "&" breaks the whole file.
+const abs = (path: string) => `${SITE_URL}${path}`.replaceAll("&", "&amp;");
+const both = (path: string) => ({ languages: { ro: abs(path), ru: abs(localize("ru", path)) } });
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const out: MetadataRoute.Sitemap = STATIC.map(([path, changeFrequency, priority]) => ({
-    url: `${SITE_URL}${path}`, lastModified: now, changeFrequency, priority, alternates: both(path),
+    url: abs(path), lastModified: now, changeFrequency, priority, alternates: both(path),
   }));
 
   const [zones, listings] = await Promise.all([
