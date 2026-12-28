@@ -53,6 +53,6 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Pages only: not the Next internals, the image proxy or files with an extension.
-  matcher: ["/((?!_next/|api/|favicon|.*\\..*).*)"],
+  // Pages only: not the Next or Vercel internals (analytics beacons), the image proxy or files with an extension.
+  matcher: ["/((?!_next/|_vercel/|api/|favicon|.*\\..*).*)"],
 };
