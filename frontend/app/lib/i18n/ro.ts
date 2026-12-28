@@ -75,6 +75,7 @@ export const ro = {
     contact: "Contactează proprietarul", view999: "Vezi anunțul original",
     perM2: "{v} pe m²",
     retiredNote: "Anunțul a fost retras{d}.", lastSeen: " (ultima dată văzut pe {d})",
+    fbText: "Punem chirii ieftine și pe Facebook", fbButton: "Vezi pagina",
     map: "Pe hartă", share: "Distribuie", copied: "Link copiat",
     groupText: "Text pentru grupuri de chirii", groupCopyRo: "Copiază RO", groupCopyRu: "Copiază RU",
     groupCopied: "Text copiat", groupCopyFailed: "Nu s-a putut copia",

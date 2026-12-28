@@ -33,7 +33,7 @@ export default function PromoClick({ id }: { id: number }) {
   return null;
 }
 
-function beacon(id: number, src: string) {
+export function beacon(id: number, src: string) {
   const url = `${API_URL}/v2/promo/click`;
   // text/plain: a "simple" request, so no CORS preflight.
   const body = new Blob([JSON.stringify({ listing_id: id, src })], { type: "text/plain" });

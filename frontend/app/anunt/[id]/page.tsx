@@ -18,6 +18,7 @@ import JsonLd from "../../components/JsonLd";
 import { SITE_URL, pageMeta } from "../../lib/seo";
 import ShareButton from "./ShareButton";
 import PromoClick from "./PromoClick";
+import FbPromo from "./FbPromo";
 import GroupTextButton from "./GroupTextButton";
 import { groupText } from "../../lib/groupText";
 
@@ -194,6 +195,8 @@ export default async function ListingPage({ params }: Props) {
             </p>
           )}
 
+          {!isSale(x.offer_type) && <FbPromo id={x.id} className="panel mt-6 p-5 lg:hidden" />}
+
           <section className="panel mt-6 p-5 sm:p-6">
             <h2 className="text-[19px]">{t.listing.history}</h2>
             <ol className="mt-2">
@@ -253,9 +256,15 @@ export default async function ListingPage({ params }: Props) {
               <ShareButton title={what} />
             </div>
             {x.active && <GroupTextButton ro={groupText("ro", x)} ru={groupText("ru", x)} />}
-            <p className="mt-4 text-center text-[14px] text-ink-3">
-              <a className="underline underline-offset-2 hover:text-ink" href={FB_PAGE_URL} rel="noopener">{t.footer.facebook}</a>
-            </p>
+            {(() => {
+              const link = (
+                <p className="mt-4 text-center text-[14px] text-ink-3">
+                  <a className="underline underline-offset-2 hover:text-ink" href={FB_PAGE_URL} rel="noopener">{t.footer.facebook}</a>
+                </p>
+              );
+              // On phones the block sits higher up, under the price verdict.
+              return isSale(x.offer_type) ? link : <FbPromo id={x.id} className="mt-4 hidden border-t border-rule pt-4 lg:block">{link}</FbPromo>;
+            })()}
           </div>
         </aside>
       </div>
