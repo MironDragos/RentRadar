@@ -77,6 +77,7 @@ export const ru: Dict = {
     contact: "Связаться с владельцем", view999: "Открыть исходное объявление",
     perM2: "{v} за м²",
     retiredNote: "Объявление снято{d}.", lastSeen: " (последний раз видели {d})",
+    fbText: "Недорогую аренду выкладываем и в Facebook", fbButton: "Открыть страницу",
     map: "На карте", share: "Поделиться", copied: "Ссылка скопирована",
     groupText: "Текст для групп аренды", groupCopyRo: "Копировать RO", groupCopyRu: "Копировать RU",
     groupCopied: "Текст скопирован", groupCopyFailed: "Не удалось скопировать",

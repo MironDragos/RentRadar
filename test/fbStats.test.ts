@@ -203,6 +203,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary and crons", () =
     await click(b, "fb-preturimici-1012", 4, 5);
     await click(a, "fb-reply-1112", 3, 2);
     await click(a, "fb-page-0112", 13, 50); // older than 7 days
+    await click(a, "buton-fb-page-1012", 4, 3); // button presses, not visits
     await pool.query("INSERT INTO fb_daily (date, followers) VALUES ('2026-12-07', 290), ('2026-12-10', 300)");
     const { f } = fakeFetch({ "123": { followers_count: 312 }, "123/published_posts": POSTS, ...POST_INSIGHTS, ...PAGE_INSIGHTS });
     const text = await weeklySummary(pool, graphFromEnv(f, ENV), MONDAY_8);
@@ -216,6 +217,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("weekly summary and crons", () =
       "2. 12.12 „Sfat”: acoperire 200, interacțiuni 13",
       "Canal Telegram: n/a",
       "Clickuri pe linkuri: 19 (pagină 12, preturimici 5, răspunsuri 2)",
+      "Apăsări pe butonul de Facebook de pe site: 3",
       "Top postări după clickuri:",
       "1. pagină, 10.12: 12",
       "2. preturimici, 10.12: 5",

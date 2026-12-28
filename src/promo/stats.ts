@@ -121,7 +121,7 @@ export const postLine = (p: PostStat) =>
   `${p.views !== null ? `${num(p.views)} vizualizări` : "vizualizări n/a"}, ${p.clicks} clickuri` +
   (p.per100 !== null ? `, ${dec(p.per100)} la 100 vizualizări` : "");
 
-type Clicks = { total: number; bySrc: { src: string; n: number }[]; listings: { id: number; zone: string | null; price: number | null; n: number }[] };
+type Clicks = { total: number; buttons: number; bySrc: { src: string; n: number }[]; listings: { id: number; zone: string | null; price: number | null; n: number }[] };
 
 /** Clicks since WEEK_DAYS before `now` (the summary's own clock, not the database's: tests pin it). */
 async function clicks(db: Pool, now: Date): Promise<Clicks> {
@@ -131,11 +131,16 @@ async function clicks(db: Pool, now: Date): Promise<Clicks> {
   const listings = await db.query(
     `SELECT c.listing_id AS id, l.zone, round(l.price)::int AS price, count(*)::int AS n
      FROM promo_click c LEFT JOIN listing l ON l.id = c.listing_id
-     WHERE ${inWeek("c.created_at")}
+     WHERE ${inWeek("c.created_at")} AND c.src NOT LIKE 'buton-%'
      GROUP BY c.listing_id, l.zone, l.price ORDER BY n DESC, c.listing_id DESC LIMIT 3`,
     [now],
   );
-  return { total: bySrc.rows.reduce((s, r) => s + r.n, 0), bySrc: bySrc.rows, listings: listings.rows };
+  // "buton-…" rows are presses on the site's Facebook button, not visits.
+  const all = bySrc.rows as Clicks["bySrc"];
+  const isButton = (src: string) => src.startsWith("buton-");
+  const sum = (rows: Clicks["bySrc"]) => rows.reduce((s, r) => s + r.n, 0);
+  const visits = all.filter((r) => !isButton(r.src));
+  return { total: sum(visits), buttons: sum(all.filter((r) => isButton(r.src))), bySrc: visits, listings: listings.rows };
 }
 
 /** "312 (+22 față de 07.12)" (or "312 abonați (...)" with a unit): now against the first row of the window, if older than today. */
@@ -278,6 +283,7 @@ export async function weeklySummary(db: Pool, g: Graph | null, now = new Date())
     ...pagePostLines(await fbPosts),
     tLine,
     `Clickuri pe linkuri: ${c.total}${perWhere ? ` (${perWhere})` : ""}`,
+    ...(c.buttons ? [`Apăsări pe butonul de Facebook de pe site: ${c.buttons}`] : []),
   ];
   if (breakdown.some((b) => b.variant)) {
     lines.push(`Pe variante: ${breakdown.map((b) => `${label(b.where, b.variant)} ${b.n}`).join(", ")}`);

@@ -3,6 +3,16 @@ import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
 import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
 import { photoUrl } from "../../frontend/app/lib/photos";
 import { fairness } from "../../frontend/app/lib/fairness";
+import { fbButtonSrc } from "../../frontend/app/lib/promo";
+
+describe("Facebook button on a listing page", () => {
+  it("shows only for our Facebook links and keeps the src within 64 characters", () => {
+    expect(fbButtonSrc("?src=fb-dm-2812")).toBe("buton-fb-dm-2812");
+    expect(fbButtonSrc("?src=tg-canal")).toBeNull();
+    expect(fbButtonSrc("")).toBeNull();
+    expect(fbButtonSrc(`?src=fb-${"a".repeat(61)}`)).toHaveLength(64);
+  });
+});
 
 describe("search params", () => {
   it("round-trips a full filter set", () => {
