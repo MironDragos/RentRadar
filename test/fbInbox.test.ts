@@ -1,6 +1,6 @@
 // fb:inbox: who is waiting, and the cases where nothing may be sent.
 import { describe, it, expect, vi } from "vitest";
-import { clientFromEnv, formatWaiting, parseArgs, reply, waiting, type InboxClient } from "../src/promo/inbox.js";
+import { clientFromEnv, formatWaiting, invite, INVITE, parseArgs, reply, waiting, type InboxClient } from "../src/promo/inbox.js";
 
 const NOW = new Date("2026-12-25T12:00:00Z");
 const msg = (id: string, from: string, at: string, message = id) => ({ id, from: { id: from }, created_time: at, message });
@@ -93,6 +93,38 @@ describe("fb:inbox", () => {
     expect(posts).toEqual([]);
   });
 
+  const person = msg("p", "p1", "2026-12-25T11:50:00Z", "Caut chirie");
+  const answer = (text = "Botanica, 300 € https://example.md/1", at = "2026-12-25T11:55:00Z") => msg("o", "PAGE", at, text);
+
+  it("sends the invitation as one second message, in the language of our answer", async () => {
+    for (const [text, expected] of [[undefined, INVITE.ro], ["Ботаника, 300 € https://example.md/1", INVITE.ru]] as const) {
+      const { c, posts } = fake([conv("t1", "p1", answer(text), person)]);
+      await invite(c, "t1", "o", NOW);
+      expect(posts.map((x) => JSON.parse(x[1].message).text)).toEqual([expected]);
+    }
+  });
+
+  it("refuses every other second message", async () => {
+    const earlier = msg("e", "PAGE", "2026-12-25T10:00:00Z", `Uite. ${INVITE.ro}`);
+    for (const [messages, why] of [
+      [[person], "one answer"],
+      [[answer()], "one answer"],
+      [[msg("o2", "PAGE", "2026-12-25T11:56:00Z", "încă"), answer(), person], "one answer"],
+      [[answer(), person, earlier], "already invited"],
+      [[msg("o", "PAGE", "2026-12-25T11:55:00Z", INVITE.ru), answer(), person], "one answer"],
+      [[answer("Ce zonă căutați?"), person], "no link"],
+      [[answer(undefined, "2026-12-25T11:40:00Z"), msg("p", "p1", "2026-12-25T11:39:00Z")], "too old"],
+    ] as const) {
+      const { c, posts } = fake([conv("t1", "p1", ...messages)]);
+      await expect(invite(c, "t1", "o", NOW)).rejects.toThrow(why);
+      expect(posts).toEqual([]);
+    }
+    const { c } = fake([conv("t1", "p1", answer(), person)]);
+    await expect(invite(c, "t1", "p", NOW)).rejects.toThrow("newer message");
+    expect(() => parseArgs(["--invite", "t1", "--after", "o", "alt text"])).toThrow();
+    expect(() => parseArgs(["--invite", "t1"])).toThrow();
+  });
+
   it("keeps the token in the header and reports Meta's error", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ error: { code: 200, error_subcode: 2018028, message: "Cannot message" } }), { status: 403 }));
     const c = clientFromEnv(f as any, { FB_INBOX_TOKEN: "tok" } as any);
@@ -106,7 +138,7 @@ describe("fb:inbox", () => {
   it("parses arguments, refusing half an answer", () => {
     expect(parseArgs([])).toMatchObject({ platform: "messenger", reply: null });
     expect(parseArgs(["--instagram", "--reply", "t1", "--after", "m2", "Bună", "ziua"])).toEqual({
-      platform: "instagram", reply: "t1", after: "m2", text: "Bună ziua",
+      platform: "instagram", reply: "t1", invite: null, after: "m2", text: "Bună ziua",
     });
     for (const bad of [["--reply", "t1", "x"], ["x"], ["--reply"], ["--foo"], ["--reply", "t1", "--after", "m2"]])
       expect(() => parseArgs(bad)).toThrow();
