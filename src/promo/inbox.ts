@@ -1,10 +1,12 @@
 // The Page's private messages through the Graph API, for a session without a browser:
 //   npm run fb:inbox                                       who is waiting for an answer
 //   npm run fb:inbox -- --reply <conversation> --after <message id> "text"
+//   npm run fb:inbox -- --invite <conversation> --after <id of our answer>
 //
 // Nothing here writes an answer: a person (or Claude) reads the list and writes each one.
 // The code only refuses what must never happen: writing first, answering twice, answering
 // a message that is no longer the newest, or writing outside Meta's 24-hour window.
+// The one second message allowed is --invite: a fixed invitation to follow the Page.
 //
 // Env: FB_PAGE_ID (default: our Page), FB_INBOX_TOKEN (a Page token with pages_messaging).
 // In a cloud session the proxy adds the real Authorization header, so the token may be
@@ -18,6 +20,15 @@ const DEFAULT_VERSION = "v23.0";
 export const WINDOW_MS = 24 * 3600_000;
 /** Meta's limit for a text message. */
 export const MAX_TEXT = 2000;
+/** The invitation's only texts (Dragos, 28 December: its own message, after the links). */
+export const INVITE = {
+  ro: "Punem chirii și pe pagină, dacă vreți să ne dați follow.",
+  ru: "Мы публикуем варианты аренды и на нашей странице, подписывайтесь, если хотите.",
+};
+/** An invitation inside any earlier message of ours counts, also as the last sentence of an answer. */
+const INVITED = ["Punem chirii și pe pagină", "на нашей странице, подписывайтесь"];
+/** "Right after": how old our answer may be when the invitation follows it. */
+export const INVITE_WITHIN_MS = 15 * 60_000;
 const MESSAGE_FIELDS = "id,created_time,from,message,attachments";
 const PLATFORMS = ["messenger", "instagram"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -107,6 +118,18 @@ export function refusal(conv: Conversation, now: Date): string | null {
   return null;
 }
 
+/** Why the invitation may not follow our answer now, or null when it may. */
+export function inviteRefusal(conv: Conversation, now: Date): string | null {
+  const written = conv.messages.filter((m) => !m.notice);
+  const [theirs, ours] = [written.at(-2), written.at(-1)];
+  if (!theirs || !ours || theirs.fromPage || !ours.fromPage) return "only right after our one answer to the person's message";
+  if (written.some((m) => m.fromPage && INVITED.some((t) => m.text.normalize("NFC").includes(t)))) return "already invited";
+  if (!ours.text.includes("https://")) return "our answer has no link";
+  if (now.getTime() - Date.parse(ours.at) >= INVITE_WITHIN_MS) return "our answer is too old, the invitation only goes right after it";
+  if (now.getTime() - Date.parse(theirs.at) >= WINDOW_MS) return "the person wrote more than 24 hours ago";
+  return null;
+}
+
 /** The conversations waiting for us, the longest wait first. */
 export async function waiting(c: InboxClient, now: Date, platform: Platform = "messenger"): Promise<Conversation[]> {
   const own = await ownIds(c, platform);
@@ -137,29 +160,54 @@ export async function reply(
   const why = refusal(conv, now);
   if (why) throw new Error(`not sent: ${why}`);
   if (conv.last!.id !== after) throw new Error("not sent: there is a newer message, read the conversation again");
+  return send(c, conv, body);
+}
+
+/**
+ * Sends the fixed invitation as a second message. `after` is the id of our answer: it must
+ * still be the newest. Russian when that answer is written in Russian.
+ */
+export async function invite(
+  c: InboxClient, conversationId: string, after: string, now: Date, platform: Platform = "messenger",
+): Promise<{ messageId: string; name: string }> {
+  const own = await ownIds(c, platform);
+  // The whole history, to know whether this person was ever invited.
+  const raw = await c.get(conversationId, { fields: `id,participants,messages.limit(100){${MESSAGE_FIELDS}}` });
+  const conv = toConversation(raw, own);
+  if (!conv) throw new Error("not sent: conversation not readable");
+  if (raw.messages?.paging?.next) throw new Error("not sent: too long to check for an earlier invitation");
+  const why = inviteRefusal(conv, now);
+  if (why) throw new Error(`not sent: ${why}`);
+  if (conv.last!.id !== after) throw new Error("not sent: there is a newer message, read the conversation again");
+  return send(c, conv, /\p{Script=Cyrillic}/u.test(conv.last!.text) ? INVITE.ru : INVITE.ro);
+}
+
+async function send(c: InboxClient, conv: Conversation, text: string): Promise<{ messageId: string; name: string }> {
   const sent = await c.post(`${c.pageId}/messages`, {
-    recipient: JSON.stringify({ id: conv.personId }), messaging_type: "RESPONSE", message: JSON.stringify({ text: body }),
+    recipient: JSON.stringify({ id: conv.personId }), messaging_type: "RESPONSE", message: JSON.stringify({ text }),
   });
   return { messageId: sent.message_id, name: conv.name };
 }
 
-export type Args = { platform: Platform; reply: string | null; after: string | null; text: string };
+export type Args = { platform: Platform; reply: string | null; invite: string | null; after: string | null; text: string };
 
 export function parseArgs(argv: string[]): Args {
-  const out: Args = { platform: "messenger", reply: null, after: null, text: "" };
+  const out: Args = { platform: "messenger", reply: null, invite: null, after: null, text: "" };
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--instagram") out.platform = "instagram";
-    else if (a === "--reply" || a === "--after") {
+    else if (a === "--reply" || a === "--invite" || a === "--after") {
       const v = argv[++i];
       if (!v || v.startsWith("--")) throw new Error(`${a} needs a value`);
-      out[a === "--reply" ? "reply" : "after"] = v;
+      out[a.slice(2) as "reply" | "invite" | "after"] = v;
     } else if (a.startsWith("--")) throw new Error(`unknown option ${a}`);
     else rest.push(a);
   }
   out.text = rest.join(" ").trim();
-  if (out.reply ? !out.after || !out.text : out.after || out.text) throw new Error("--reply, --after and the text go together");
+  if (out.invite) {
+    if (out.reply || out.text || !out.after) throw new Error("--invite takes only --after");
+  } else if (out.reply ? !out.after || !out.text : out.after || out.text) throw new Error("--reply, --after and the text go together");
   return out;
 }
 
@@ -180,8 +228,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const args = parseArgs(process.argv.slice(2));
     const client = clientFromEnv();
-    if (args.reply) {
-      const r = await reply(client, args.reply, args.after!, args.text, new Date(), args.platform);
+    if (args.reply || args.invite) {
+      const r = args.invite
+        ? await invite(client, args.invite, args.after!, new Date(), args.platform)
+        : await reply(client, args.reply!, args.after!, args.text, new Date(), args.platform);
       console.log(`trimis lui ${r.name} (${r.messageId})`);
     } else console.log(formatWaiting(await waiting(client, new Date(), args.platform)));
   } catch (err: any) {
