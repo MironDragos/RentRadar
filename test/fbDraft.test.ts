@@ -49,7 +49,7 @@ describe("post texts", () => {
     expect(ddmm("2026-12-14")).toBe("1412");
     const c = commentText([shock, ...others], "preturimici", "2026-12-14");
     expect(c.split("\n")[0]).toBe(`1. Botanica, 2 camere, 350 €/lună: ${trackedUrl(7, "preturimici", "2026-12-14")}`);
-    expect(c).toContain("https://rent-radar-front.vercel.app/anunt/7?src=fb-preturimici-1412");
+    expect(c).toContain("https://vreauchirie.md/anunt/7?src=fb-preturimici-1412");
     expect(c.trim().split("\n").at(-1)).toBe("Все объявления проверены сегодня утром.");
   });
 
@@ -58,7 +58,7 @@ describe("post texts", () => {
     expect(textProblems("Super ofertă!")).toEqual(["exclamation mark"]);
     expect(textProblems("a — b")).toEqual(["em dash"]);
     expect(textProblems("Văzut pe 999")).toEqual(["mentions 999"]);
-    expect(textProblems("https://rent-radar-front.vercel.app/anunt/99912?src=fb-page-1412")).toEqual([]);
+    expect(textProblems("https://vreauchirie.md/anunt/99912?src=fb-page-1412")).toEqual([]);
     expect(shockLine(pick({ price: 1200, sim_median: 1500 }))).toContain("1 200 €/lună");
   });
 });

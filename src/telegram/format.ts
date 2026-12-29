@@ -1,7 +1,7 @@
 // Small helpers for bot text. Messages use Telegram's HTML mode, so every value
 // that comes from a listing goes through esc().
 
-export const SITE_URL = (process.env.SITE_URL ?? "https://rent-radar-front.vercel.app").replace(/\/$/, "");
+export const SITE_URL = (process.env.SITE_URL ?? "https://vreauchirie.md").replace(/\/$/, "");
 const PHOTO_BASE = "https://i.simpalsmedia.com/999.md/BoardImages/900x900";
 
 export const esc = (s: string) =>

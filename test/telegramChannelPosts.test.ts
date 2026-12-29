@@ -85,7 +85,7 @@ describe("channel posts: rules and text", () => {
     const text = picksCaption("r", picks);
     const lines = text.split("\n");
     expect(lines[0]).toBe("<b>3 chirii bune azi · 3 хорошие аренды сегодня</b>");
-    expect(lines[2]).toBe('1. <a href="https://rent-radar-front.vercel.app/anunt/11">Botanica · 2 camere · 54 m² · 420 €/lună (−24%)</a>');
+    expect(lines[2]).toBe('1. <a href="https://vreauchirie.md/anunt/11">Botanica · 2 camere · 54 m² · 420 €/lună (−24%)</a>');
     expect(lines[3]).toContain("Centru · garsonieră · 30 m² · 300 €/lună (−24%)");
     expect(lines[4]).toContain("Ciocana · 3 camere · 70 m² · 520 €/lună (−31%)");
     expect(lines.slice(-2)).toEqual([BOT_LINE, FB_LINE]);
@@ -117,7 +117,7 @@ describe("channel posts: rules and text", () => {
     expect(text.split("\n")[0]).toBe("<b>Săptămâna în cifre / Неделя в цифрах</b>");
     expect(text).toContain("<b>1 cameră / 1 комната</b>\nCentru: 700 € =\nBotanica: 450 € ↑ 5%\nCiocana: 480 € ↓ 4%");
     expect(text).toContain("Râșcani: 800 € ↑ 5%");
-    expect(text).toContain('<b>Recordul săptămânii / Рекорд недели</b>\n<a href="https://rent-radar-front.vercel.app/anunt/9">Botanica · 2 camere · 55 m² · 380 €/lună (−24%)</a>');
+    expect(text).toContain('<b>Recordul săptămânii / Рекорд недели</b>\n<a href="https://vreauchirie.md/anunt/9">Botanica · 2 camere · 55 m² · 380 €/lună (−24%)</a>');
     expect(text.split("\n").slice(-2)).toEqual([BOT_LINE, FB_LINE]);
     expect(text).not.toMatch(/999/);
     expect(weeklyText(rows.slice(0, 5), null)).toBeNull();

@@ -1,10 +1,10 @@
 # RentRadar status
 
 One page, kept current: every PR updates it before merge.
-Last update: 2026-12-25 (`fb:inbox`: the Page's private messages without a browser; reading and answering ordinary people both work from a cloud session, with the Page token kept as a network secret for `graph.facebook.com`).
+Last update: 2026-12-29 (the site moved to vreauchirie.md; before that, `fb:inbox`: the Page's private messages without a browser; reading and answering ordinary people both work from a cloud session, with the Page token kept as a network secret for `graph.facebook.com`).
 
 ## Live
-- Site: https://rent-radar-front.vercel.app (Vercel project `rent-radar`, deploys from `main`).
+- Site: https://vreauchirie.md (Vercel project `rent-radar`, deploys from `main`). The old address, rent-radar-front.vercel.app, redirects there with the same path and query (`frontend/app/lib/oldHost.ts`); keep it at least until the end of 2027.
 - API: https://rentradar-api.vercel.app (Vercel project `rentradar-api`, Fluid compute, Hobby plan, 300 s per function).
 - Bot @RadarChirii_bot (webhook on the API), channel @rentradar_md.
 - Database: Supabase Postgres (500 MB plan, 5 GB egress). Migrations are applied by hand after merge:
