@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 import { BLOCKED_BOTS } from "./app/lib/bots";
+import { OLD_HOST } from "./app/lib/oldHost";
+import { SITE_URL } from "./app/lib/seo";
 
 const nextConfig: NextConfig = {
   // Old addresses keep working (shared links, search engines).
@@ -11,6 +13,19 @@ const nextConfig: NextConfig = {
         has: [{ type: "header", key: "user-agent", value: `.*(?:${BLOCKED_BOTS.join("|")}).*` }],
         destination: "/robots.txt",
         permanent: false,
+      },
+      // The usual move to the new address, also without a function call; the query (?src=) is kept.
+      // proxy.ts handles the rest: Russian readers, ?hl= and the saved-ads handover (?muta=1).
+      {
+        source: "/:path((?!_next/|_vercel/|api/|favicon|.*\\..*).*)",
+        has: [{ type: "host", value: OLD_HOST.replaceAll(".", "\\.") }],
+        missing: [
+          { type: "cookie", key: "lang", value: "ru" },
+          { type: "query", key: "hl" },
+          { type: "query", key: "muta" },
+        ],
+        destination: `${SITE_URL}/:path`,
+        permanent: true,
       },
       { source: "/listings", destination: "/cauta", permanent: true },
       { source: "/listings/:id", destination: "/anunt/:id", permanent: true },
