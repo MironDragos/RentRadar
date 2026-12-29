@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./Link";
 import { localize } from "../lib/i18n";
 import { getT } from "../lib/i18n/server";
 import Logo from "./Logo";

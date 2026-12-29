@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./Link";
 
 /** Underlined section tabs driven by one URL param (first tab = no param). */
 export default function Tabs({ path, name, current, tabs, keep = {} }: {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "../components/Link";
 import { apiGet, type MarketResponse, type MarketTab } from "../lib/api";
 import { eur, num } from "../lib/format";
 import { fmt, localize, plural, type Dict, type Lang } from "../lib/i18n";

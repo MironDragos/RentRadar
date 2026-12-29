@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./Link";
 
 export default function SectionHead({ title, sub, href, link = "Vezi toate", as: H = "h2" }: {
   title: string; sub?: string; href?: string; link?: string; as?: "h1" | "h2";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "./components/Link";
 import { pageMeta } from "./lib/seo";
 import ListingCard from "./components/ListingCard";
 import PhotoOrPlaceholder from "./components/PhotoOrPlaceholder";

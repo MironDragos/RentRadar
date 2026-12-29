@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./Link";
 import { useT } from "../lib/i18n/client";
 
 /** Page links that keep every other URL param; `pagina` is left out on page 1. */

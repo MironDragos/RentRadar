@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./Link";
 import { useSearchParams } from "next/navigation";
 import Logo from "./Logo";
 import { useSaved } from "../lib/saved";

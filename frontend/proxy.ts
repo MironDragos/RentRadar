@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isBlockedBot } from "./app/lib/bots";
 import { movedUrl } from "./app/lib/oldHost";
 
 /**
@@ -15,16 +16,11 @@ function withLang(req: NextRequest, lang: "ro" | "ru") {
   return headers;
 }
 
-/**
- * AI-training crawlers also disallowed in robots.ts. They may keep a stale
- * robots.txt for a day, so turn them away here before a page hits the API.
- */
-const BLOCKED_BOTS = /meta-externalagent|GPTBot|ClaudeBot|CCBot|Bytespider|Amazonbot|PetalBot/i;
-
 export function proxy(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
 
-  if (BLOCKED_BOTS.test(req.headers.get("user-agent") ?? "")) {
+  // They may keep a stale robots.txt for a day, so turn them away before a page hits the API.
+  if (isBlockedBot(req.headers.get("user-agent"))) {
     return new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 

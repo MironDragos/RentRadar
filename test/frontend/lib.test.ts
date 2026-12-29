@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { isBlockedBot } from "../../frontend/app/lib/bots";
 import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
 import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
 import { photoUrl } from "../../frontend/app/lib/photos";
@@ -297,5 +298,21 @@ describe("the old site address", () => {
     expect(to("/salvate", "?muta=1", "ru")).toBeNull();
     expect(movedIds("#s=5,7")).toEqual([5, 7]);
     expect(movedIds("#s=<x>")).toEqual([]);
+  });
+});
+
+describe("blocked crawlers", () => {
+  it("turns away crawlers that only burn function calls", () => {
+    expect(isBlockedBot("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; GoogleOther)")).toBe(true);
+    expect(isBlockedBot("meta-externalagent/1.1")).toBe(true);
+  });
+  it("lets in Google Search, link previews and people", () => {
+    for (const ua of [
+      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+      "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)",
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 [FBAN/FBIOS;FBAV/591.0]",
+      null,
+    ]) expect(isBlockedBot(ua)).toBe(false);
   });
 });
