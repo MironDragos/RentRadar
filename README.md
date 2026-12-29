@@ -3,7 +3,7 @@
 A real estate price tracker for the Chișinău / Moldova market. RentRadar scrapes listings from [999.md](https://999.md) every day, stores them in Postgres, and surfaces price trends, below-market deals, and per-listing price history through a web UI.
 
 **Live:**
-- Frontend: [rent-radar-front.vercel.app](https://rent-radar-front.vercel.app)
+- Frontend: [vreauchirie.md](https://vreauchirie.md)
 - API: [rentradar-api.vercel.app](https://rentradar-api.vercel.app)
 
 > Built as a portfolio project, not a commercial product — see [Notes on scope](#notes-on-scope) below.
@@ -122,7 +122,7 @@ Setup:
 TELEGRAM_BOT_TOKEN=...          # from @BotFather
 TELEGRAM_WEBHOOK_SECRET=...     # any long random string
 API_URL=https://rentradar-api.vercel.app
-SITE_URL=https://rent-radar-front.vercel.app
+SITE_URL=https://vreauchirie.md
 ADMIN_CHAT_ID=...               # your chat id: /stats answers only you
 TELEGRAM_BOT_INFO=...           # optional: the getMe JSON printed by bot:webhook; skips getMe on cold starts
 BOT_TIMING=1                    # optional: log durations (cold start, API calls, queries, updates) to find slow taps

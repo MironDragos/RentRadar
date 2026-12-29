@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import { localize, type Lang } from "./i18n";
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://rent-radar-front.vercel.app").replace(/\/$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://vreauchirie.md").replace(/\/$/, "");
 export const SITE_NAME = "RentRadar";
 const LOCALE: Record<Lang, string> = { ro: "ro_MD", ru: "ru_MD" };
 

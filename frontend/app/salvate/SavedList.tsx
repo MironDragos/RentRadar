@@ -6,7 +6,9 @@ import EmptyState from "../components/EmptyState";
 import ListingCard from "../components/ListingCard";
 import type { CardItem, DetailResponse, ListingDetail } from "../lib/api";
 import { eur, eurM2, listingLine, pct, relDate } from "../lib/format";
-import { removeSaved, replaceSaved, useSaved } from "../lib/saved";
+import { MOVE_SAVED_URL, OLD_HOST, movedIds } from "../lib/oldHost";
+import { addSaved, removeSaved, replaceSaved, savedNow, useSaved } from "../lib/saved";
+import { SITE_URL } from "../lib/seo";
 
 type Row = { id: number; state: "ok"; item: ListingDetail } | { id: number; state: "gone" } | { id: number; state: "error" };
 type Loaded = { from: number; row: Row };
@@ -35,6 +37,19 @@ export default function SavedList() {
   const [compare, setCompare] = useState<number[]>([]);
   const [ready, setReady] = useState(false);
 
+  // Moving saved ads from the old address: there, send the ids along; here, keep them.
+  useEffect(() => {
+    if (window.location.host === OLD_HOST) {
+      const saved = savedNow();
+      window.location.replace(`${SITE_URL}/salvate${saved.length ? `#s=${saved.join(",")}` : ""}`);
+      return;
+    }
+    const moved = movedIds(window.location.hash);
+    if (!moved.length) return;
+    addSaved(moved);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const missing = ids.filter((id) => !rows[id]);
@@ -59,6 +74,9 @@ export default function SavedList() {
         <EmptyState title="Nu ai salvat încă nimic" action={{ href: "/cauta", label: "Caută anunțuri" }}>
           Apasă inimioara de pe orice anunț ca să-l găsești aici mai târziu.
         </EmptyState>
+        <p className="mt-4 text-sm text-ink-2">
+          Ai salvat anunțuri pe adresa veche a site-ului? <a className="underline" href={MOVE_SAVED_URL}>Adu-le aici</a>
+        </p>
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { movedUrl } from "./app/lib/oldHost";
 
 /**
  * Language: Russian pages live under /ru (shareable), Romanian at the root.
@@ -26,6 +27,12 @@ export function proxy(req: NextRequest) {
   if (BLOCKED_BOTS.test(req.headers.get("user-agent") ?? "")) {
     return new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
+
+  const lang = req.cookies.get("lang")?.value;
+  const moved = movedUrl(req.headers.get("host"), pathname, req.nextUrl.search, lang);
+  if (moved) return NextResponse.redirect(moved, 308);
+  // The saved-ads handover on the old address: no language redirect on top.
+  if (searchParams.get("muta") === "1") return NextResponse.next({ request: { headers: withLang(req, "ro") } });
 
   if (pathname === "/ru" || pathname.startsWith("/ru/")) {
     const url = req.nextUrl.clone();

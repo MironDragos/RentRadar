@@ -3,6 +3,7 @@ import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
 import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
 import { photoUrl } from "../../frontend/app/lib/photos";
 import { fairness } from "../../frontend/app/lib/fairness";
+import { movedIds, movedUrl } from "../../frontend/app/lib/oldHost";
 import { fbButtonSrc } from "../../frontend/app/lib/promo";
 
 describe("Facebook button on a listing page", () => {
@@ -275,5 +276,26 @@ describe("tracked link source", async () => {
     expect(promoSrc("")).toBeNull();
     expect(promoSrc("?src=<script>")).toBeNull();
     expect(promoSrc(`?src=${"a".repeat(65)}`)).toBeNull();
+  });
+});
+
+describe("the old site address", () => {
+  const old = "rent-radar-front.vercel.app";
+  const to = (path: string, search = "", lang?: string) => movedUrl(old, path, search, lang);
+  it("sends every page to the new one with the same path and query", () => {
+    expect(to("/anunt/7", "?src=fb-dm-2812&fbclid=x")).toBe("https://vreauchirie.md/anunt/7?src=fb-dm-2812&fbclid=x");
+    expect(to("/ru/anunt/7")).toBe("https://vreauchirie.md/ru/anunt/7");
+    expect(to("//evil.example/x")!.startsWith("https://vreauchirie.md/")).toBe(true);
+  });
+  it("keeps Russian readers in Russian", () => {
+    expect(to("/", "", "ru")).toBe("https://vreauchirie.md/ru");
+    expect(to("/anunt/7", "?hl=ro", "ru")).toBe("https://vreauchirie.md/anunt/7?hl=ro");
+  });
+  it("leaves the new address, previews and the saved-ads handover alone", () => {
+    expect(movedUrl("vreauchirie.md", "/", "")).toBeNull();
+    expect(movedUrl("rent-radar-git-x.vercel.app", "/", "")).toBeNull();
+    expect(to("/salvate", "?muta=1", "ru")).toBeNull();
+    expect(movedIds("#s=5,7")).toEqual([5, 7]);
+    expect(movedIds("#s=<x>")).toEqual([]);
   });
 });

@@ -61,7 +61,7 @@ describe("search state in button data", () => {
 
   it("links to the same search on the site", () => {
     expect(siteSearchUrl({ svc: "s", zones: 0b1000010, rooms: 2, price: 3, page: 0 })).toBe(
-      "https://rent-radar-front.vercel.app/cauta?tip=vanzare&proprietate=apartament&sub_pret=1&sort=valoare&zona=botanica,posta-veche&camere=2&pret_max=100000",
+      "https://vreauchirie.md/cauta?tip=vanzare&proprietate=apartament&sub_pret=1&sort=valoare&zona=botanica,posta-veche&camere=2&pret_max=100000",
     );
   });
 });

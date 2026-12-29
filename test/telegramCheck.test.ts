@@ -172,7 +172,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     // Past 15%, the closest first: −20% before −28%.
     expect((await cheaperSimilar(pool, card)).map((x) => [x.id, x.vs_pct])).toEqual([[best, -14], [close, -6], [next, -20]]);
     const t = await text(target);
-    expect(t).toContain(`Asemănătoare și mai ieftine decât acesta:\n1. <a href="https://rent-radar-front.vercel.app/anunt/${best}">`);
+    expect(t).toContain(`Asemănătoare și mai ieftine decât acesta:\n1. <a href="https://vreauchirie.md/anunt/${best}">`);
     // The difference in money: €/m² for sales (the card's flat is 1 000 €/m²).
     expect(t).toContain("43 000 € · 860 €/m² (cu 140 €/m² mai ieftin)");
   });
@@ -210,8 +210,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("price check with the database",
     const card = (await findCard(pool, await extOf(id)))!;
     const rows = cardButtons(card, ro, "ro").inline_keyboard.map((r) => r.map((b: any) => [b.text, b.url]));
     expect(rows[0]![0]![0]).toBe("Trimite cuiva");
-    expect(decodeURIComponent(rows[0]![0]![1])).toContain(`url=https://rent-radar-front.vercel.app/anunt/${id}&text=Apartament cu 2 camere, Botanica · Preț bun`);
-    expect(rows[0]![1]).toEqual(["Analiza completă", `https://rent-radar-front.vercel.app/anunt/${id}`]);
+    expect(decodeURIComponent(rows[0]![0]![1])).toContain(`url=https://vreauchirie.md/anunt/${id}&text=Apartament cu 2 camere, Botanica · Preț bun`);
+    expect(rows[0]![1]).toEqual(["Analiza completă", `https://vreauchirie.md/anunt/${id}`]);
     expect(rows[1]![0]![0]).toBe("Anunțul original");
   });
 

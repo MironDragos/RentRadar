@@ -64,3 +64,11 @@ export function replaceSaved(redirects: Map<number, number>) {
 export function removeSaved(id: number) {
   write(read().filter((x) => x !== id));
 }
+
+/** The saved ids right now, outside React. */
+export const savedNow = () => read();
+
+/** Adds ids after the ones already saved here. */
+export function addSaved(ids: number[]) {
+  if (ids.length) write([...new Set([...read(), ...ids])]);
+}

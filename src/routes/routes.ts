@@ -10,6 +10,8 @@ export const app = express();
 
 const allowedOrigins = [
   "http://localhost:3000",
+  "https://vreauchirie.md",
+  "https://rent-radar-front.vercel.app",
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 

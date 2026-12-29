@@ -111,7 +111,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("watching an apartment", () => {
     await setPrice(id, 48000);
     await refresh();
     await b.say("Urmărite");
-    expect(b.last().text).toContain(`1. <a href="https://rent-radar-front.vercel.app/anunt/${id}">Apartament cu 2 camere, Botanica</a> – 48 000 € (−2 000 € de când urmărești)`);
+    expect(b.last().text).toContain(`1. <a href="https://vreauchirie.md/anunt/${id}">Apartament cu 2 camere, Botanica</a> – 48 000 € (−2 000 € de când urmărești)`);
     expect(buttons(b.last())).toEqual([["1", `o:${id}`], ["Scoate 1", `f:x:${id}`]]);
 
     await b.press(`f:x:${id}`);

@@ -22,7 +22,7 @@ describe("variant-tagged links", () => {
     expect(trackedSrc("preturimici", "2026-12-17", "lista")).toBe("fb-preturimici-1712-lista");
     expect(trackedSrc("preturimici", "2026-12-17")).toBe("fb-preturimici-1712");
     expect(trackedSrc("reply", "2026-12-17", null)).toBe("fb-reply-1712");
-    expect(trackedUrl(5, "page", "2026-12-17", "unul")).toBe("https://rent-radar-front.vercel.app/anunt/5?src=fb-page-1712-unul");
+    expect(trackedUrl(5, "page", "2026-12-17", "unul")).toBe("https://vreauchirie.md/anunt/5?src=fb-page-1712-unul");
     // Still fits POST /v2/promo/click's src rule (and the frontend's).
     expect(trackedSrc("chiriechisinaugroupmd", "2026-12-17", "abcdefghij0123456789")).toMatch(/^[a-z0-9-]{1,64}$/);
   });
