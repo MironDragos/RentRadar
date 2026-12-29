@@ -2,6 +2,27 @@
   "regions": [
     "cdg1"
   ],
+  "redirects": [
+    {
+      "source": "/v2/:path((?!promo/).*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(?:compatible;|https?://|[Cc]rawl|[Ss]pider|[Ss]crap|[Ss]lurp|GoogleOther|meta-external|[^Uu][Bb]ot).*"
+        }
+      ],
+      "missing": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(?:Googlebot|Google-InspectionTool|Google-Site-Verification|bingbot|YandexBot|DuckDuckBot|Applebot|facebookexternalhit|Facebot|TelegramBot|WhatsApp|Viber|Twitterbot|LinkedInBot|Slackbot|Discordbot|redditbot|vkShare|OdklBot|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "https://vreauchirie.md/robots.txt",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

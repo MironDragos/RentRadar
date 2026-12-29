@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isBlockedBot } from "./app/lib/bots";
+import { isUnwantedBot } from "./app/lib/bots";
 import { movedUrl } from "./app/lib/oldHost";
 
 /**
@@ -19,8 +19,8 @@ function withLang(req: NextRequest, lang: "ro" | "ru") {
 export function proxy(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
 
-  // They may keep a stale robots.txt for a day, so turn them away before a page hits the API.
-  if (isBlockedBot(req.headers.get("user-agent"))) {
+  // Normally already turned away by next.config.ts, before this runs.
+  if (isUnwantedBot(req.headers.get("user-agent"))) {
     return new NextResponse("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
 

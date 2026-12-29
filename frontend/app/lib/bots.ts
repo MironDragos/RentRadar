@@ -1,21 +1,30 @@
 /**
- * Crawlers that walk every ad without bringing anyone to the site. Each page they
- * open costs several function calls, out of 1,000,000 free ones a month, plus
- * CPU time out of 4 free hours.
- * - meta-externalagent alone was 99.9% of all site traffic on 2026-12-09.
- * - GoogleOther was 97% of the site's function calls on the evening of 2026-12-29. It is
- *   Google's internal research crawler; Google documents that blocking it does not affect Search.
- * - meta-webindexer feeds Meta AI answers; it was nearly all function calls and CPU late on 2026-12-29.
- * - The last ones sell SEO reports to other sites.
- * next.config.ts turns them away on the CDN; proxy.ts is the fallback for odd spellings.
- * Googlebot (Search) and facebookexternalhit (link previews) must stay allowed.
+ * Which robots may open the site. Everyone who says they are a robot is turned away, unless
+ * listed here: a crawler that walks all ~26,000 ads uses up Vercel's free monthly CPU and
+ * calls, and on 2026-12-29 blocking them one by one only made room for the next.
+ *
+ * next.config.ts applies this on the CDN, before any code runs; proxy.ts is the fallback.
+ * The API has the same rule in the root vercel.json (keep them in step, there is a test).
+ * A robot that pretends to be an ordinary browser is not caught here.
  */
-export const BLOCKED_BOTS = [
-  "GoogleOther", "meta-externalagent", "meta-webindexer", "meta-externalads",
-  "GPTBot", "ClaudeBot", "CCBot", "Bytespider", "Amazonbot", "PetalBot",
-  "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot", "DataForSeoBot",
+export const ALLOWED_BOTS = [
+  // Search
+  "Googlebot", "Google-InspectionTool", "Google-Site-Verification", "bingbot", "YandexBot", "DuckDuckBot", "Applebot",
+  // Link previews in chats and social apps (Instagram uses facebookexternalhit)
+  "facebookexternalhit", "Facebot", "TelegramBot", "WhatsApp", "Viber", "Twitterbot", "LinkedInBot",
+  "Slackbot", "Discordbot", "redditbot", "vkShare", "OdklBot", "SkypeUriPreview",
 ];
 
-const BLOCKED_RE = new RegExp(BLOCKED_BOTS.join("|"), "i");
+/** Regexes for the whole user-agent header, as `has` / `missing` in next.config.ts want them. */
+export const ALLOWED_UA = `.*(?:${ALLOWED_BOTS.join("|")}).*`;
 
-export const isBlockedBot = (userAgent: string | null) => BLOCKED_RE.test(userAgent ?? "");
+/**
+ * What robots and scripts call themselves: a "(compatible; X; +https://…)" note, a telling word or
+ * an HTTP library. "ubot" is left out: Cubot is a phone brand.
+ */
+export const ROBOT_UA = "(?:.*(?:compatible;|https?://|[Cc]rawl|[Ss]pider|[Ss]crap|[Ss]lurp|[Ff]etch|GoogleOther|meta-external|[Hh]eadless|[Pp]hantom|[Hh]ttp[Cc]lient|[Pp]ython|[Oo]k[Hh]ttp|[Gg]o-http|libwww|[Aa]xios|[^Uu][Bb]ot).*|[Bb]ot.*|curl.*|[Ww]get.*|Java/.*|node.*|undici.*)";
+
+const robot = new RegExp(`^${ROBOT_UA}$`);
+const allowed = new RegExp(`^${ALLOWED_UA}$`);
+
+export const isUnwantedBot = (userAgent: string | null) => !userAgent || (robot.test(userAgent) && !allowed.test(userAgent));
