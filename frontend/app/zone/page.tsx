@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "../components/Link";
 import ChangeFigure from "../components/ChangeFigure";
 import { apiGet, type ZonesResponse } from "../lib/api";
 import { eur, eurM2, num } from "../lib/format";

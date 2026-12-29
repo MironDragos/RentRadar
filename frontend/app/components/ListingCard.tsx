@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./Link";
 import type { CardItem } from "../lib/api";
 import { eur, eurM2 } from "../lib/format";
 import { useT } from "../lib/i18n/client";

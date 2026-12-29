@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./Link";
 
 export default function EmptyState({ title, children, action }: {
   title: string; children?: React.ReactNode; action?: { href: string; label: string };
