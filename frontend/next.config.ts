@@ -1,16 +1,26 @@
 import type { NextConfig } from "next";
-import { BLOCKED_BOTS } from "./app/lib/bots";
+import { ALLOWED_UA, ROBOT_UA } from "./app/lib/bots";
 import { OLD_HOST } from "./app/lib/oldHost";
 import { SITE_URL } from "./app/lib/seo";
+
+const NOT_FOR_ROBOTS = "/:path((?!robots\\.txt$|\\.well-known/).*)";
 
 const nextConfig: NextConfig = {
   // Old addresses keep working (shared links, search engines).
   async redirects() {
     return [
-      // Redirects run on the CDN before proxy.ts, so these crawlers cost no function call or CPU.
+      // Redirects run on the CDN before proxy.ts, so unwanted robots cost no function call or CPU.
+      // /.well-known/ stays open for certificate checks.
       {
-        source: "/:path((?!robots\\.txt$).*)",
-        has: [{ type: "header", key: "user-agent", value: `.*(?:${BLOCKED_BOTS.join("|")}).*` }],
+        source: NOT_FOR_ROBOTS,
+        has: [{ type: "header", key: "user-agent", value: ROBOT_UA }],
+        missing: [{ type: "header", key: "user-agent", value: ALLOWED_UA }],
+        destination: "/robots.txt",
+        permanent: false,
+      },
+      {
+        source: NOT_FOR_ROBOTS,
+        missing: [{ type: "header", key: "user-agent" }],
         destination: "/robots.txt",
         permanent: false,
       },

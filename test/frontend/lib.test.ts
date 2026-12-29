@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { isBlockedBot } from "../../frontend/app/lib/bots";
+import { readFileSync } from "node:fs";
+import { ALLOWED_UA, isUnwantedBot } from "../../frontend/app/lib/bots";
 import { toApiParams, toUrlParams } from "../../frontend/app/lib/search";
 import { eur, eurM2, pct, relDate, listingLine } from "../../frontend/app/lib/format";
 import { photoUrl } from "../../frontend/app/lib/photos";
@@ -301,19 +302,35 @@ describe("the old site address", () => {
   });
 });
 
-describe("blocked crawlers", () => {
-  it("turns away crawlers that only burn function calls", () => {
-    expect(isBlockedBot("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; GoogleOther)")).toBe(true);
-    expect(isBlockedBot("meta-externalagent/1.1")).toBe(true);
-    expect(isBlockedBot("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))")).toBe(true);
+describe("robots on the site", () => {
+  const UNWANTED = [
+    "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; GoogleOther)",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))",
+    "meta-externalagent/1.1", "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.3; +https://openai.com/gptbot)",
+    "SomeNewBot/1.0", "newthing-crawler", "Mozilla/5.0 (compatible; NeverSeen/2.0)",
+  ];
+  const SCRIPTS = ["python-requests/2.32", "curl/8.5.0", "node", "Go-http-client/2.0", "okhttp/4.12", "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/159.0 Safari/537.36"];
+  const WELCOME = [
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Googlebot-Image/1.0",
+    "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+    "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", "TelegramBot (like TwitterBot)", "WhatsApp/2.23.20.0", "Twitterbot/1.0",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/24A437 Safari/604.1 [FBAN/FBIOS;FBAV/591.0.0.56.71;FBLC/ro_RO]",
+    "Mozilla/5.0 (Linux; Android 16; 25062RN2DE) AppleWebKit/537.36 Version/4.0 Chrome/159.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/591.1.0.61.56;IABMV/1;]",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/24A437 Instagram 400.0.0.1 (iPhone17,3; iOS 27_0; ro_RO)",
+    "Mozilla/5.0 (Linux; Android 13; CUBOT X70) AppleWebKit/537.36 Chrome/158.0 Mobile Safari/537.36", "Mozilla/5.0 (Linux; Android 13; Cubot P80) Chrome/158.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  ];
+  it("lets in people, search engines and link previews, and nobody else who says they are a robot", () => {
+    expect([...UNWANTED, ...SCRIPTS, "", null].filter((ua) => !isUnwantedBot(ua))).toEqual([]);
+    expect(WELCOME.filter((ua) => isUnwantedBot(ua))).toEqual([]);
   });
-  it("lets in Google Search, link previews and people", () => {
-    for (const ua of [
-      "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-      "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)",
-      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 [FBAN/FBIOS;FBAV/591.0]",
-      null,
-    ]) expect(isBlockedBot(ua)).toBe(false);
+  it("has the same rule on the API, but leaves our own scripts and the click counter alone", () => {
+    const rule = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")).redirects[0];
+    expect(rule.missing[0].value).toBe(ALLOWED_UA);
+    const turnedAway = (ua: string) => new RegExp(`^${rule.has[0].value}$`).test(ua) && !new RegExp(`^${ALLOWED_UA}$`).test(ua);
+    expect(UNWANTED.filter((ua) => !turnedAway(ua))).toEqual([]);
+    expect([...SCRIPTS, ...WELCOME].filter(turnedAway)).toEqual([]);
+    expect(rule.source).toContain("(?!promo/)");
   });
 });
