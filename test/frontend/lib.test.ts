@@ -305,6 +305,7 @@ describe("blocked crawlers", () => {
   it("turns away crawlers that only burn function calls", () => {
     expect(isBlockedBot("Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.107 Mobile Safari/537.36 (compatible; GoogleOther)")).toBe(true);
     expect(isBlockedBot("meta-externalagent/1.1")).toBe(true);
+    expect(isBlockedBot("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))")).toBe(true);
   });
   it("lets in Google Search, link previews and people", () => {
     for (const ua of [
