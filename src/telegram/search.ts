@@ -1,7 +1,8 @@
 // "Caută acum": the best deals right now, with filters. One message that edits
 // itself; the whole state travels in the button data:
-//   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>
-// <price> is a bucket number (0 = any) or a typed amount, "a450".
+//   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>[:<build>]
+// <price> is a bucket number (0 = any) or a typed amount, "a450". <build> is "n" (new
+// building) or "o" (old one), left out for any, so buttons sent before it still work.
 // Every button carries the state it leads to, so nothing is stored per chat.
 import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
@@ -15,8 +16,10 @@ import { isRent } from "./signals.js";
 /** r: monthly rent, s: buy a flat, h: buy a house, d: daily rent (site order). */
 export type Svc = "r" | "s" | "h" | "d";
 export const SERVICES: readonly Svc[] = ["r", "s", "h", "d"];
-/** k: search card, z: zones, r: rooms, p: price, l: results. */
-export type View = "k" | "z" | "r" | "p" | "l";
+/** n: new building, o: old one ("Secundar"). */
+export type Build = "n" | "o";
+/** k: search card, z: zones, r: rooms, p: price, b: building, l: results. */
+export type View = "k" | "z" | "r" | "p" | "b" | "l";
 
 export type SearchState = {
   svc: Svc;
@@ -31,7 +34,12 @@ export type SearchState = {
   /** A typed "from" amount, same unit: "de la 300", "300-400 €", "от 300 до 450". */
   min?: number;
   page: number;
+  /** New or old building; absent = any. Never set for houses: they have no housing_type. */
+  build?: Build;
 };
+
+/** listing.housing_type, spelled as the source does (with a cedilla). */
+export const HOUSING_TYPE: Record<Build, string> = { n: "Construcţii noi", o: "Secundar" };
 
 /** Button-data value for a studio; 0 already means "any rooms". */
 export const STUDIO = 5;
@@ -76,11 +84,11 @@ export const priceToken = (price: number, amount?: number, min?: number) =>
   amount || min ? `${amount ? `a${amount}` : ""}${min ? `m${min}` : ""}` : String(price);
 
 export function encodeSearch(view: View, s: SearchState): string {
-  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount, s.min)}:${s.page}`;
+  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount, s.min)}:${s.page}${s.build ? `:${s.build}` : ""}`;
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{1,8}(?:m\d{1,8})?|m\d{1,8}):(\d{1,4})$/.exec(data);
+  const m = /^c:([kzrpbl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{1,8}(?:m\d{1,8})?|m\d{1,8}):(\d{1,4})(?::([no]))?$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
@@ -92,6 +100,7 @@ export function decodeSearch(data: string): { view: View; state: SearchState } |
       svc, zones, rooms: svc === "h" ? 0 : Number(m[4]),
       ...(/^[am]/.test(m[5]!) ? typedPrice(m[5]!) : { price: Number(m[5]) }),
       page: Number(m[6]),
+      ...(m[7] && svc !== "h" ? { build: m[7] as Build } : {}),
     },
   };
 }
@@ -130,6 +139,7 @@ export function searchWhere(s: SearchState): { sql: string; params: unknown[] } 
     else add("c.rooms = ?", s.rooms);
     if (s.rooms === 1) where.push("NOT c.studio"); // studios have their own button
   }
+  if (s.build) add("c.housing_type = ?", HOUSING_TYPE[s.build]);
   const max = maxPrice(s);
   if (max) add("c.price <= ?", max);
   if (s.min) add("c.price >= ?", s.min);
@@ -207,6 +217,11 @@ export function siteSearchUrl(s: SearchState): string {
   const q = [OFFER[s.svc].tip, "sub_pret=1", "sort=valoare"];
   if (s.zones) q.push(`zona=${zoneNames(s.zones).map(slugify).join(",")}`);
   if (s.rooms && s.rooms !== STUDIO) q.push(`camere=${s.rooms}`);
+  if (s.build) {
+    // The site keeps houses next to flats under this filter; the bot leaves them out.
+    if (s.svc !== "s") q.push("proprietate=apartament");
+    q.push(`fond=${s.build === "n" ? "nou" : "secundar"}`);
+  }
   const max = maxPrice(s);
   if (s.min) q.push(`pret_min=${s.min}`);
   if (max) q.push(`pret_max=${max}`);
@@ -232,6 +247,7 @@ export function priceText(s: SearchState, d: Dict): string {
 export function summary(s: SearchState, d: Dict, lang: Lang): string {
   const parts = [d.search.svc[s.svc], s.zones ? zoneNames(s.zones).map((z) => zoneName(z, d)).join(", ") : d.search.allCity];
   if (s.svc !== "h") parts.push(s.rooms ? roomsLabel(s.rooms, d, lang) : d.search.anyRooms);
+  if (s.build) parts.push(d.search.build[s.build].toLowerCase());
   parts.push(priceText(s, d));
   return parts.join(" · ");
 }
@@ -259,8 +275,10 @@ export function servicePicker(d: Dict): { text: string; kb: InlineKeyboard } {
 export function searchCard(s: SearchState, d: Dict, lang: Lang): { text: string; kb: InlineKeyboard } {
   const at = { ...s, page: 0 };
   const kb = new InlineKeyboard().text(d.search.zones, encodeSearch("z", at));
-  if (s.svc !== "h") kb.text(d.search.rooms, encodeSearch("r", at));
-  kb.text(d.search.price, encodeSearch("p", at)).row()
+  if (s.svc !== "h") kb.text(d.search.rooms, encodeSearch("r", at)).row();
+  kb.text(d.search.price, encodeSearch("p", at));
+  if (s.svc !== "h") kb.text(d.search.building, encodeSearch("b", at));
+  kb.row()
     .text(d.search.show, encodeSearch("l", at)).row()
     .text(d.search.otherService, "c:s");
   return { text: `<b>${esc(summary(s, d, lang))}</b>\n\n${d.search.intro}`, kb };
@@ -296,6 +314,13 @@ export function priceScreen(s: SearchState, d: Dict): { text: string; kb: Inline
   return { text: d.search.pickPrice, kb };
 }
 
+export function buildScreen(s: SearchState, d: Dict): { text: string; kb: InlineKeyboard } {
+  const kb = new InlineKeyboard();
+  for (const b of ["n", "o"] as const) kb.text(check(s.build === b, d.search.build[b]), encodeSearch("k", { ...s, build: b }));
+  kb.row().text(check(!s.build, d.search.anyBuild), encodeSearch("k", { ...s, build: undefined }));
+  return { text: d.search.pickBuild, kb };
+}
+
 /** "1. Botanica, 2 camere, 54 m², et. 4/9 – 320 €/lună (−27%)"; ⚠ in front when a signal is on. */
 export function dealLine(i: number, r: Deal, d: Dict, lang: Lang): string {
   const kind = isStudioRow(r) ? d.card.studio.toLowerCase()
@@ -319,6 +344,7 @@ export function resultsScreen(
   if (!res.rows.length) {
     if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...s, zones: 0, page: 0 }));
     if (maxPrice(s) || s.min) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, amount: undefined, min: undefined, page: 0 }));
+    if (s.build) kb.text(d.search.anyBuild, encodeSearch("l", { ...s, build: undefined, page: 0 }));
     kb.row().text(d.search.filters, encodeSearch("k", { ...s, page: 0 }));
     return { text: `${head}\n\n${d.search.none}`, kb };
   }

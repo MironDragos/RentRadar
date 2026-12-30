@@ -6,6 +6,16 @@ import { STUDIO, ZONES } from "../src/telegram/search.js";
 const z = (...names: string[]) => names.reduce((m, n) => m | (1 << ZONES.indexOf(n as any)), 0);
 
 describe("search from typed text", () => {
+  it("reads the building: new, old, and «not old»", () => {
+    const b = (t: string) => searchFromText(t)?.build;
+    for (const t of ["chirie bloc nou Botanica", "2 camere în bloc nou 400", "construcții noi Ciocana", "Construcţie nouă", "chirie fără bloc vechi",
+      "2 camere, nu în bloc vechi", "снять новострой", "двушка в новострое", "квартира в новом доме", "только не старый фонд, Центр"]) expect(b(t), t).toBe("n");
+    for (const t of ["bloc vechi Botanica", "fond secundar", "старый фонд 2 комнаты", "вторичка Чеканы", "fără bloc nou"]) expect(b(t), t).toBe("o");
+    for (const t of ["2 camere Botanica 400", "bloc nou sau vechi, Botanica", "bloc nou sau bloc vechi", "chirie bloc", "купить новый дом", "cumpăr casă bloc nou"]) expect(b(t), t).toBeUndefined();
+    expect(searchFromText("2 camere Botanica bloc nou 400"))
+      .toEqual({ svc: "r", zones: z("Botanica"), rooms: 2, price: 0, amount: 400, page: 0, build: "n" });
+  });
+
   it("reads rooms, sectors and a price, in Romanian or Russian", () => {
     expect(searchFromText("2 camere Botanica 400")).toEqual({ svc: "r", zones: z("Botanica"), rooms: 2, price: 0, amount: 400, page: 0 });
     expect(searchFromText("caut chirie 1 cameră pe Râșcani sau Ciocana până la 350€"))

@@ -5,7 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, STUDIO, ZONES, dealLine, priceScreen, roomsScreen, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, STUDIO, ZONES, buildScreen, dealLine, priceScreen, roomsScreen, searchCard, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -41,6 +41,29 @@ describe("search state in button data", () => {
       expect(decodeSearch(bad), bad).toBeNull();
     }
     expect(decodeSearch("c:k:h:0:3:1:0")!.state.rooms).toBe(0);
+  });
+
+  it("carries the building at the end, keeps old buttons working, and never sets it for houses", () => {
+    const s: SearchState = { svc: "s", zones: 127, rooms: 5, price: 0, amount: 99999999, min: 99999999, page: 999, build: "n" };
+    for (const view of ["k", "z", "r", "p", "b", "l"] as View[]) {
+      const data = encodeSearch(view, s);
+      expect(decodeSearch(data)).toEqual({ view, state: s });
+      expect(Buffer.byteLength(data)).toBeLessThanOrEqual(64);
+    }
+    expect(encodeSearch("l", fresh("r"))).toBe("c:l:r:0:0:0:0");
+    expect(decodeSearch("c:l:h:0:0:0:0:n")!.state.build).toBeUndefined();
+    expect(decodeSearch("c:l:r:0:0:0:0:x")).toBeNull();
+    expect(summary({ ...fresh("r"), rooms: 2, build: "n" }, ro, "ro")).toBe("Chirie lunară · tot Chișinăul · 2 camere · bloc nou · orice preț");
+    expect(summary({ ...fresh("r"), build: "o" }, ru, "ru")).toContain("старый фонд");
+    expect(siteSearchUrl({ ...fresh("r"), build: "n" })).toContain("proprietate=apartament&fond=nou");
+    expect(siteSearchUrl({ ...fresh("s"), build: "o" })).toContain("proprietate=apartament&sub_pret=1&sort=valoare&fond=secundar");
+    const texts = (svc: "r" | "h") => searchCard(fresh(svc), ro, "ro").kb.inline_keyboard.map((r) => r.map((b) => b.text));
+    expect(texts("r").slice(0, 2)).toEqual([["Zone", "Camere"], ["Preț", "Bloc"]]);
+    expect(texts("h")[0]).toEqual(["Zone", "Preț"]);
+    expect(buildScreen({ ...fresh("r"), build: "n" }, ro).kb.inline_keyboard.flat()).toEqual([
+      { text: "✓ Bloc nou", callback_data: "c:k:r:0:0:0:0:n" }, { text: "Bloc vechi", callback_data: "c:k:r:0:0:0:0:o" },
+      { text: "Orice bloc", callback_data: "c:k:r:0:0:0:0" },
+    ]);
   });
 
   it("toggles zones in a bitmask; 0 is the whole city", () => {
@@ -211,6 +234,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     expect(dealLine(1, row, ro, "ro")).toContain("garsonieră");
   });
 
+  it("filters on a new or an old building; houses only show without the filter", async () => {
+    const NEW = "Construcţii noi";
+    await market(); // old buildings
+    for (let i = 0; i < 9; i++) await rent({ price: 500, housing_type: NEW });
+    for (let i = 0; i < 9; i++) await rent({ price: 500, kind: "house" });
+    const old = await rent({ price: 380 });
+    const neu = await rent({ price: 380, housing_type: NEW });
+    const house = await rent({ price: 380, kind: "house" });
+    await refresh();
+    const ids = async (st: object) => (await findDeals(pool, { ...fresh("r"), ...st })).rows.map((r) => r.id).sort();
+    expect(await ids({ build: "n" })).toEqual([neu]);
+    expect(await ids({ build: "o" })).toEqual([old]);
+    expect(await ids({})).toEqual([old, neu, house].sort());
+  });
+
   it("filters on a typed price range and a typed minimum", async () => {
     await market();
     const a = await rent({ price: 390 });
@@ -260,6 +298,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     expect(kb(b.last())).toContainEqual(["Botanica", "c:z:r:2:0:0:0"]);
     await b.press("c:z:r:2:0:0:0");
     expect(kb(b.last())).toContainEqual(["✓ Botanica", "c:z:r:0:0:0:0"]);
+
+    await b.press("c:b:r:2:0:0:0");
+    expect(b.last().text).toBe(ro.search.pickBuild);
+    expect(kb(b.last())).toContainEqual(["Bloc nou", "c:k:r:2:0:0:0:n"]);
 
     await b.press("c:l:r:2:0:0:0");
     const page0 = b.last();

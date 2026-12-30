@@ -10,7 +10,7 @@ import { staleSql } from "../api/listingFilters.js";
 import { verifyAd, type Verified } from "../api/verify.js";
 import { chisinauDate } from "../telegram/channel.js";
 import { readSearch } from "../telegram/intent.js";
-import { maxPrice, STUDIO, STUDIO_SQL, zoneNames, type SearchState } from "../telegram/search.js";
+import { HOUSING_TYPE, maxPrice, STUDIO, STUDIO_SQL, zoneNames, type SearchState } from "../telegram/search.js";
 import { takeVariant, trackedUrl } from "./links.js";
 import { pickVerified, type CheckLog, type Pick, type VerifyFn } from "./pick.js";
 import { roomsWord, textProblems } from "./text.js";
@@ -46,6 +46,7 @@ export async function replyCandidates(db: Pool, s: SearchState, limit = 20): Pro
     if (s.rooms >= 4) where.push("c.rooms >= 4");
     else add("c.rooms = ?", s.rooms);
   }
+  if (s.build) add("c.housing_type = ?", HOUSING_TYPE[s.build]);
   const max = maxPrice(s);
   if (max) add("c.price <= ?", max);
   if (s.min) add("c.price >= ?", s.min);
