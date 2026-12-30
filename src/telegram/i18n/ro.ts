@@ -140,7 +140,7 @@ export const ro = {
     from: "de la {price}",
     intro:
       "Îți arăt doar ofertele cu preț bun: mai ieftine decât locuințele asemănătoare. " +
-      "Poți alege zona, camerele și prețul, sau vezi direct ofertele.",
+      "Poți alege zona, camerele, prețul și blocul, sau vezi direct ofertele.",
     zones: "Zone",
     rooms: "Camere",
     price: "Preț",
@@ -153,6 +153,10 @@ export const ro = {
     any: "Oricâte",
     pickPrice: "Până la cât?",
     anyPriceBtn: "Orice preț",
+    building: "Bloc",
+    build: { n: "Bloc nou", o: "Bloc vechi" },
+    pickBuild: "Bloc nou sau vechi?",
+    anyBuild: "Orice bloc",
     found: "Cele mai bune oferte acum, cea mai mare reducere prima:",
     offers: ["ofertă", "oferte", "de oferte"] as readonly [string, string, string],
     openHint: "Apasă pe număr ca să vezi oferta.",

@@ -3,7 +3,7 @@
 // doesn't say stays "any". Text with none of these is not a search (null).
 import { toEur, type Currency } from "../config/currency.js";
 import { AMOUNT_RANGE } from "./budget.js";
-import { STUDIO, ZONES, type SearchState, type Svc } from "./search.js";
+import { STUDIO, ZONES, type Build, type SearchState, type Svc } from "./search.js";
 
 /** Lowercase, Romanian diacritics off (ă â î ș ț), "ё" as "е". */
 const norm = (s: string) =>
@@ -29,6 +29,27 @@ const ROOM_WORDS: readonly (readonly [number, RegExp])[] = [
   [2, new RegExp(`${START}(doua camere|двушк|двухкомнат|две комнат)`)],
   [3, new RegExp(`${START}(trei camere|трешк|трехкомнат|три комнат)`)],
 ];
+
+/** "bloc nou", "construcție nouă", "новострой"; the plain "новый дом" is left out: it may be a house to buy. */
+const NEW_BUILD = "(?:bloc\\w* nou|constructi\\w* no[iu]|новостро|нов\\S+ фонд|новом доме)";
+const OLD_BUILD = "(?:bloc\\w* vech|constructi\\w* vech|fond\\w* (?:vech|secundar)|вторичк|стар\\S+ фонд|старом доме)";
+const NOT = "(?:fara|nu|exclus|без|не|кроме)\\s+(?:in\\s+|в\\s+)?";
+const re = (body: string) => new RegExp(START + body);
+const NOT_NEW = re(NOT + NEW_BUILD);
+const NOT_OLD = re(NOT + OLD_BUILD);
+const IS_NEW = re(NEW_BUILD);
+const IS_OLD = re(OLD_BUILD);
+/** "bloc nou sau vechi", "bloc vechi/nou": both are fine. */
+const EITHER = /(nou\w*\s*(sau|ori|si|\/)\s*vech|vech\w*\s*(sau|ori|si|\/)\s*no[iu])/;
+
+/** The kind of building a (normalized) text asks for; "fără bloc vechi" means a new one. */
+function readBuild(s: string): Build | undefined {
+  if (NOT_OLD.test(s)) return "n";
+  if (NOT_NEW.test(s)) return "o";
+  const isNew = IS_NEW.test(s);
+  if (EITHER.test(s) || isNew === IS_OLD.test(s)) return undefined;
+  return isNew ? "n" : "o";
+}
 
 const DAILY = new RegExp(`${START}(pe zi|zilnic|посуточ|на сутки|сутк)`);
 const HOUSE = new RegExp(`${START}(casa|case|дом|дома|коттедж)(?![a-zа-я])`);
@@ -89,6 +110,7 @@ export function searchFromText(text: string): SearchState | null {
 /**
  * The search a text asks for. full: it says what kind of offer (a service word, or a
  * price that tells rent from sale) and at least one filter, so the offers can be shown at once.
+ * The building alone doesn't count: full also decides which Facebook comments get an answer.
  */
 export function readSearch(text: string): { state: SearchState; full: boolean } | null {
   let s = norm(text);
@@ -119,7 +141,8 @@ export function readSearch(text: string): { state: SearchState; full: boolean } 
   const house = HOUSE.test(s);
   const buy = BUY.test(s);
   const svc: Svc | null = DAILY.test(s) ? "d" : house && !RENT.test(s) ? "h" : buy ? "s" : RENT.test(s) ? "r" : null;
-  if (!svc && !rooms && !zones && amount === null) return null;
+  const build = readBuild(s);
+  if (!svc && !rooms && !zones && !build && amount === null) return null;
   // No service word: a sale-sized price means buying a flat, otherwise monthly rent.
   const service: Svc = svc ?? (amount !== null && amount >= AMOUNT_RANGE.s[0] ? "s" : "r");
 
@@ -134,6 +157,7 @@ export function readSearch(text: string): { state: SearchState; full: boolean } 
     amount: ok(price.max) ? price.max : undefined,
     ...(ok(price.min) ? { min: price.min } : {}),
     page: 0,
+    ...(build && service !== "h" ? { build } : {}),
   };
   const filters = !!(zones || state.rooms || state.amount || state.min);
   return { state, full: (svc !== null || fits) && filters };

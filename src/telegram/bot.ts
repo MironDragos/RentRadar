@@ -20,7 +20,7 @@ import {
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
-  decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, searchLike, servicePicker,
+  buildScreen, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, searchLike, servicePicker,
   zonesScreen, type SearchState,
 } from "./search.js";
 import { ownerIntent, readSearch } from "./intent.js";
@@ -271,7 +271,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   const replyResults = async (ctx: BotContext & { chat: { id: number } }, state: SearchState) => {
     const res = await findDeals(db, state);
     await logEvent(db, ctx.chat.id, "search", {
-      svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: 0, results: res.total,
+      svc: state.svc, zones: state.zones, rooms: state.rooms, ...(state.build ? { build: state.build } : {}), price: state.price, page: 0, results: res.total,
     });
     const screen = resultsScreen(state, res, ctx.d, ctx.lang);
     const text = res.rows.length ? await withChannelLine(ctx, screen.text) : screen.text;
@@ -307,10 +307,11 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (view === "z") return editScreen(ctx, zonesScreen(state, ctx.d));
     if (view === "r") return editScreen(ctx, roomsScreen(state, ctx.d));
     if (view === "p") return editScreen(ctx, priceScreen(state, ctx.d));
+    if (view === "b") return editScreen(ctx, buildScreen(state, ctx.d));
     if (view === "k") return editScreen(ctx, searchCard(state, ctx.d, ctx.lang));
     const res = await findDeals(db, state);
     await logEvent(db, ctx.chat.id, "search", {
-      svc: state.svc, zones: state.zones, rooms: state.rooms, price: state.price, page: state.page, results: res.total,
+      svc: state.svc, zones: state.zones, rooms: state.rooms, ...(state.build ? { build: state.build } : {}), price: state.price, page: state.page, results: res.total,
     });
     const screen = resultsScreen(state, res, ctx.d, ctx.lang);
     return editScreen(ctx, res.rows.length ? { ...screen, text: await withChannelLine(ctx, screen.text) } : screen);
@@ -499,7 +500,7 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     if (typed) {
       const s = typed.state;
       await logEvent(db, ctx.chat.id, "text_search", {
-        svc: s.svc, zones: s.zones, rooms: s.rooms, amount: s.amount ?? null, direct: typed.full,
+        svc: s.svc, zones: s.zones, rooms: s.rooms, ...(s.build ? { build: s.build } : {}), amount: s.amount ?? null, direct: typed.full,
       });
       if (typed.full) return replyResults(ctx, s);
       const card = searchCard(s, ctx.d, ctx.lang);
