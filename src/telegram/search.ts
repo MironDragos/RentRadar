@@ -1,8 +1,9 @@
 // "Caută acum": the best deals right now, with filters. One message that edits
 // itself; the whole state travels in the button data:
-//   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>[:<build>]
+//   c:<view>:<svc>:<zones>:<rooms>:<price>:<page>[:<build>][:x<seed>]
 // <price> is a bucket number (0 = any) or a typed amount, "a450". <build> is "n" (new
 // building) or "o" (old one), left out for any, so buttons sent before it still work.
+// <seed> is the shuffle of one search (withSeed): its pages carry it, a new search gets another.
 // Every button carries the state it leads to, so nothing is stored per chat.
 import { InlineKeyboard } from "grammy";
 import type { Pool } from "pg";
@@ -36,6 +37,8 @@ export type SearchState = {
   page: number;
   /** New or old building; absent = any. Never set for houses: they have no housing_type. */
   build?: Build;
+  /** Which shuffle of the results this is; absent = biggest discount first. */
+  seed?: number;
 };
 
 /** listing.housing_type, spelled as the source does (with a cedilla). */
@@ -84,11 +87,11 @@ export const priceToken = (price: number, amount?: number, min?: number) =>
   amount || min ? `${amount ? `a${amount}` : ""}${min ? `m${min}` : ""}` : String(price);
 
 export function encodeSearch(view: View, s: SearchState): string {
-  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount, s.min)}:${s.page}${s.build ? `:${s.build}` : ""}`;
+  return `c:${view}:${s.svc}:${s.zones}:${s.rooms}:${priceToken(s.price, s.amount, s.min)}:${s.page}${s.build ? `:${s.build}` : ""}${s.seed ? `:x${s.seed}` : ""}`;
 }
 
 export function decodeSearch(data: string): { view: View; state: SearchState } | null {
-  const m = /^c:([kzrpbl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{1,8}(?:m\d{1,8})?|m\d{1,8}):(\d{1,4})(?::([no]))?$/.exec(data);
+  const m = /^c:([kzrpbl]):([rshd]):(\d{1,3}):([0-5]):([0-6]|a\d{1,8}(?:m\d{1,8})?|m\d{1,8}):(\d{1,4})(?::([no]))?(?::x([1-9]\d{0,3}))?$/.exec(data);
   if (!m) return null;
   const zones = Number(m[3]);
   if (zones >= 1 << ZONES.length) return null;
@@ -101,9 +104,20 @@ export function decodeSearch(data: string): { view: View; state: SearchState } |
       ...(/^[am]/.test(m[5]!) ? typedPrice(m[5]!) : { price: Number(m[5]) }),
       page: Number(m[6]),
       ...(m[7] && svc !== "h" ? { build: m[7] as Build } : {}),
+      ...(m[8] ? { seed: Number(m[8]) } : {}),
     },
   };
 }
+
+const MAX_SEED = 9999;
+
+/**
+ * A new search gets a random seed, so the same filters don't show everyone the same
+ * five listings. A later page, or going back to the first one, keeps its own order
+ * (a button from before seeds has none: the old order).
+ */
+export const withSeed = (s: SearchState): SearchState =>
+  s.seed || s.page > 0 ? s : { ...s, seed: 1 + Math.floor(Math.random() * MAX_SEED) };
 
 /** "a450" / "m300" / "a450m300" → the typed amounts. */
 function typedPrice(token: string): { price: 0; amount?: number; min?: number } {
@@ -178,13 +192,17 @@ export type Deal = CardRow & { flagged: boolean };
 
 /**
  * One page of deals: believable discounts (down to −30%) first, biggest first,
- * then deeper ones, closest first. Inside each 10-point band, listings with a
+ * then deeper ones, closest first. Inside each 10-point band (−20 to −29.9, −30 to
+ * −39.9: ceil, so a round −20.0% isn't a band of its own), listings with a
  * warning signal (reused photos, new and very cheap) go last. Old ads (staleSql:
  * first seen 60+ days ago or reposted 3+ times) come after all fresh ones, same order.
+ * With a seed, only the order inside a band changes: shuffled instead of by discount.
  */
 export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[]; total: number }> {
   const q = dealsSql(s);
   const n = q.params.length;
+  const order = (pct: string, id: string) =>
+    s.seed ? `md5(${id}::text || ':${Math.trunc(s.seed)}')` : `CASE WHEN ${pct} > ${DEEP_DISCOUNT} THEN ${pct} ELSE -${pct} END`;
   const [rows, total] = await Promise.all([
     db.query(
       `WITH ids AS (${q.sql}),
@@ -196,15 +214,15 @@ export async function findDeals(db: Pool, s: SearchState): Promise<{ rows: Deal[
        page AS (
          SELECT id, flagged, stale FROM f
          ORDER BY stale, (pct <= ${DEEP_DISCOUNT}),
-           CASE WHEN pct > ${DEEP_DISCOUNT} THEN floor(pct / 10) ELSE -floor(pct / 10) END,
-           flagged, CASE WHEN pct > ${DEEP_DISCOUNT} THEN pct ELSE -pct END, id
+           CASE WHEN pct > ${DEEP_DISCOUNT} THEN ceil(pct / 10) ELSE -ceil(pct / 10) END,
+           flagged, ${order("pct", "id")}, id
          LIMIT $${n + 1} OFFSET $${n + 2}
        )
        SELECT ${CARD_SQL}, false AS was_copy, page.flagged
        FROM page JOIN listing_card c ON c.id = page.id ${DROPS_JOIN}
        ORDER BY page.stale, (c.sim_diff_pct <= ${DEEP_DISCOUNT}),
-         CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN floor(c.sim_diff_pct / 10) ELSE -floor(c.sim_diff_pct / 10) END,
-         page.flagged, CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN c.sim_diff_pct ELSE -c.sim_diff_pct END, c.id`,
+         CASE WHEN c.sim_diff_pct > ${DEEP_DISCOUNT} THEN ceil(c.sim_diff_pct / 10) ELSE -ceil(c.sim_diff_pct / 10) END,
+         page.flagged, ${order("c.sim_diff_pct", "c.id")}, c.id`,
       [...q.params, PAGE_SIZE, s.page * PAGE_SIZE],
     ),
     countDeals(db, s),
@@ -341,11 +359,13 @@ export function resultsScreen(
 ): { text: string; kb: InlineKeyboard } {
   const head = `<b>${esc(summary(s, d, lang))}</b>`;
   const kb = new InlineKeyboard();
+  // Changed filters are a new search: they leave the seed behind.
+  const anew = { ...s, page: 0, seed: undefined };
   if (!res.rows.length) {
-    if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...s, zones: 0, page: 0 }));
-    if (maxPrice(s) || s.min) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...s, price: 0, amount: undefined, min: undefined, page: 0 }));
-    if (s.build) kb.text(d.search.anyBuild, encodeSearch("l", { ...s, build: undefined, page: 0 }));
-    kb.row().text(d.search.filters, encodeSearch("k", { ...s, page: 0 }));
+    if (s.zones) kb.text(d.search.widenZone, encodeSearch("l", { ...anew, zones: 0 }));
+    if (maxPrice(s) || s.min) kb.text(d.search.anyPriceBtn, encodeSearch("l", { ...anew, price: 0, amount: undefined, min: undefined }));
+    if (s.build) kb.text(d.search.anyBuild, encodeSearch("l", { ...anew, build: undefined }));
+    kb.row().text(d.search.filters, encodeSearch("k", anew));
     return { text: `${head}\n\n${d.search.none}`, kb };
   }
   const first = s.page * PAGE_SIZE + 1;
@@ -353,7 +373,7 @@ export function resultsScreen(
   res.rows.forEach((r, i) => kb.text(String(first + i), `o:${r.id}`));
   kb.row();
   if (s.page > 0) kb.text(d.search.prev, encodeSearch("l", { ...s, page: s.page - 1 }));
-  else kb.text(d.search.filters, encodeSearch("k", s));
+  else kb.text(d.search.filters, encodeSearch("k", anew));
   if (first - 1 + res.rows.length < res.total) kb.text(d.search.more, encodeSearch("l", { ...s, page: s.page + 1 }));
   kb.row().url(d.search.site, siteSearchUrl(s));
   const warn = res.rows.some((r) => r.flagged) ? `\n\n${d.search.flagged}` : "";
