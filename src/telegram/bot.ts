@@ -20,7 +20,7 @@ import {
 } from "./budget.js";
 import { addWatch, cardButtonsWithWatch, isWatched, listWatches, removeWatch, watchesScreen } from "./watch.js";
 import {
-  buildScreen, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, searchLike, servicePicker,
+  buildScreen, decodeSearch, findDeals, fresh, priceScreen, resultsScreen, roomsScreen, searchCard, searchLike, servicePicker, withSeed,
   zonesScreen, type SearchState,
 } from "./search.js";
 import { ownerIntent, readSearch } from "./intent.js";
@@ -268,7 +268,8 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
   });
 
   /** Search results as a new message (the message with the button stays). */
-  const replyResults = async (ctx: BotContext & { chat: { id: number } }, state: SearchState) => {
+  const replyResults = async (ctx: BotContext & { chat: { id: number } }, search: SearchState) => {
+    const state = withSeed(search);
     const res = await findDeals(db, state);
     await logEvent(db, ctx.chat.id, "search", {
       svc: state.svc, zones: state.zones, rooms: state.rooms, ...(state.build ? { build: state.build } : {}), price: state.price, page: 0, results: res.total,
@@ -303,7 +304,8 @@ export function createBot(pool: Pool, token: string, opts: BotOptions = {}): Bot
     const q = decodeSearch(ctx.callbackQuery.data);
     if (!q) return ctx.answerCallbackQuery({ text: ctx.d.oldButton });
     await ctx.answerCallbackQuery();
-    const { view, state } = q;
+    const { view } = q;
+    const state = view === "l" ? withSeed(q.state) : q.state;
     if (view === "z") return editScreen(ctx, zonesScreen(state, ctx.d));
     if (view === "r") return editScreen(ctx, roomsScreen(state, ctx.d));
     if (view === "p") return editScreen(ctx, priceScreen(state, ctx.d));

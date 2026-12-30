@@ -5,7 +5,7 @@ import { getTestPool, resetTestDb } from "./helpers/db.js";
 import { seed, type SeedRow } from "./helpers/seed.js";
 import { botHarness } from "./helpers/telegram.js";
 import {
-  PRICE_BUCKETS, STUDIO, ZONES, buildScreen, dealLine, priceScreen, roomsScreen, searchCard, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone,
+  PRICE_BUCKETS, STUDIO, ZONES, buildScreen, dealLine, priceScreen, roomsScreen, searchCard, zonesScreen, decodeSearch, encodeSearch, findDeals, fresh, siteSearchUrl, summary, toggleZone, withSeed,
   type SearchState, type View,
 } from "../src/telegram/search.js";
 import { ro } from "../src/telegram/i18n/ro.js";
@@ -25,6 +25,17 @@ describe("search state in button data", () => {
     expect(summary({ ...fresh("r"), min: 300 }, ro, "ro")).toContain("de la 300 €/lună");
     expect(summary({ ...fresh("r"), min: 300 }, ru, "ru")).toContain("от 300");
     expect(siteSearchUrl({ ...fresh("r"), amount: 400, min: 300 })).toContain("pret_min=300&pret_max=400");
+  });
+
+  it("carries the shuffle in the button data; a page without one keeps the old order", () => {
+    const s: SearchState = { svc: "s", zones: 127, rooms: 4, price: 0, amount: 99999999, min: 99999999, page: 9999, build: "n", seed: 9999 };
+    const data = encodeSearch("l", s);
+    expect(data.length).toBeLessThanOrEqual(64);
+    expect(decodeSearch(data)).toEqual({ view: "l", state: s });
+    expect(withSeed(fresh("r")).seed).toBeGreaterThan(0);
+    expect(withSeed({ ...fresh("r"), seed: 7 }).seed).toBe(7);
+    expect(withSeed({ ...fresh("r"), page: 1 }).seed).toBeUndefined();
+    expect(decodeSearch("c:l:r:0:0:0:0:x0")).toBeNull();
   });
 
   it("survives a round trip for every view, within Telegram's 64 bytes", () => {
@@ -280,6 +291,37 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     expect(new Set([...p0.rows, ...p1.rows].map((r) => r.id)).size).toBe(7);
   });
 
+  it("shuffles each search inside its band, keeps the order while paging, and starts anew from the filters", async () => {
+    for (let i = 0; i < 4; i++) await market(); // enough at 500 to keep the median there
+    for (let i = 0; i < 12; i++) await rent({ price: i ? 360 + i : 400 }); // −20.0% (same band) and −28% to −26%
+    const deep = await rent({ price: 280 }); // −44%
+    await refresh();
+    const ids = async (seed: number) => {
+      const pages = await Promise.all([0, 1, 2].map((page) => findDeals(pool, { ...fresh("r"), page, seed })));
+      return pages.flatMap((p) => p.rows.map((r) => r.id));
+    };
+    const orders = await Promise.all([1, 2, 3, 4].map(ids));
+    for (const o of orders) {
+      expect(new Set(o).size).toBe(13); // no listing twice or lost between pages
+      expect(o.at(-1)).toBe(deep); // shuffled inside the band only
+    }
+    expect(new Set(orders.map((o) => o.slice(0, 5).join())).size).toBe(4);
+    expect(await ids(1)).toEqual(orders[0]);
+    const round = (await pool.query("SELECT id FROM listing WHERE price = 400")).rows[0].id;
+    expect(new Set(orders.map((o) => o.indexOf(round))).size).toBeGreaterThan(1); // not stuck at the end of the band
+
+    // Through the bot: back to page 1 shows the same five; the filters button drops the seed.
+    const b = await botHarness(pool, { id: 42 });
+    const btn = (label: string) => b.last().reply_markup.inline_keyboard.flat().find((x: any) => x.text === label)!.callback_data;
+    await b.press("c:l:r:0:0:0:0");
+    const first = b.last().text;
+    expect(btn("← Filtre")).toBe("c:k:r:0:0:0:0");
+    await b.press(btn("Mai multe →"));
+    expect(b.last().text).not.toBe(first);
+    await b.press(btn("← Înapoi"));
+    expect(b.last().text.split("\n\n")[1]).toBe(first.split("\n\n")[1]);
+  });
+
   it("goes from service to results to page 2 to a card, in one message", async () => {
     await market();
     for (let i = 0; i < 6; i++) await rent({ price: 300 + i * 10 });
@@ -306,10 +348,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await b.press("c:l:r:2:0:0:0");
     const page0 = b.last();
     expect(b.sent().at(-1)!.method).toBe("editMessageText");
-    expect(page0.text).toMatch(/Cele mai bune oferte acum, cea mai mare reducere prima:\n\n1\. Botanica, 2 camere, 50 m², et\. \d+ – 350 €\/lună \(−30%\)/);
+    expect(page0.text).toMatch(/Oferte cu preț bun acum:\n\n1\. Botanica, 2 camere, 50 m², et\. \d+ – 3\d0 €\/lună \(−\d+%\)/);
     expect(kb(page0).map((x: any) => x[0])).toEqual(["1", "2", "3", "4", "5", "← Filtre", "Mai multe →", "Vezi toate pe site"]);
 
-    await b.press("c:l:r:2:0:0:1");
+    const more = kb(page0).find((x: any) => x[0] === "Mai multe →")![1];
+    expect(more).toMatch(/^c:l:r:2:0:0:1:x\d+$/);
+    await b.press(more);
     expect(b.last().text).toContain("6. Botanica");
     expect(kb(b.last()).map((x: any) => x[0])).toEqual(["6", "← Înapoi", "Vezi toate pe site"]);
 
@@ -332,7 +376,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("search with the database", () =
     await refresh();
     const b = await botHarness(pool, { id: 42 });
     await b.say("2 camere Botanica 400");
-    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>\nCele mai bune oferte acum/);
+    expect(b.last().text).toMatch(/^<b>Chirie lunară · Botanica · 2 camere · până la 400 €\/lună<\/b>\nOferte cu preț bun acum/);
     expect(b.last().reply_markup.inline_keyboard[0]).toContainEqual({ text: "1", callback_data: `o:${deal}` });
     await b.say("2 camere Botanica"); // no price, no service word: the card, to pick the rest
     expect(b.last().text).toContain(ro.search.intro);

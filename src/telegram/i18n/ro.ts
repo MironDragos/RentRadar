@@ -157,7 +157,7 @@ export const ro = {
     build: { n: "Bloc nou", o: "Bloc vechi" },
     pickBuild: "Bloc nou sau vechi?",
     anyBuild: "Orice bloc",
-    found: "Cele mai bune oferte acum, cea mai mare reducere prima:",
+    found: "Oferte cu preț bun acum:",
     offers: ["ofertă", "oferte", "de oferte"] as readonly [string, string, string],
     openHint: "Apasă pe număr ca să vezi oferta.",
     flagged: "⚠ = verifică-l cu atenție: vezi de ce pe cardul ofertei.",
